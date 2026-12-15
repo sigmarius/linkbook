@@ -18,6 +18,14 @@ cp .env.example .env
 docker compose up --build
 ```
 
+Остановка:
+
+```bash
+docker compose down
+```
+
+Чтобы также удалить volume с данными Postgres: `docker compose down -v`.
+
 Сервисы:
 
 | Сервис | URL |
