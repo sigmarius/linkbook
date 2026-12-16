@@ -36,6 +36,22 @@ docker compose down
 
 Hot reload: Air для Go, `next dev` для фронта (исходники смонтированы volume'ами).
 
+## Тесты
+
+Go на хосте не обязателен - тесты API через образ Compose:
+
+```bash
+docker compose run --rm --no-deps api go test ./...
+```
+
+Один пакет, например нормализация URL:
+
+```bash
+docker compose run --rm --no-deps api go test ./internal/urlnormalize/...
+```
+
+Подробности для агента: [AGENTS.md](AGENTS.md).
+
 ## Структура
 
 ```
