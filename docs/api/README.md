@@ -1,0 +1,58 @@
+# HTTP API
+
+Источник правды - OpenAPI/Swagger-спека, сгенерированная **swaggo** из аннотаций в Go:
+
+| Файл | Назначение |
+|------|------------|
+| [swagger.yaml](swagger.yaml) | Спека (Swagger 2.0) |
+| [swagger.json](swagger.json) | Та же спека в JSON |
+| [index.html](index.html) | HTML-документация ReDoc (коммитится в репо) |
+
+Базовый URL локально: `http://localhost:8080`.
+
+ReDoc в браузере (когда поднят `docker compose up`): [http://localhost:8080/docs/](http://localhost:8080/docs/).
+
+Исходники спеки также лежат в этой папке. Кратко:
+
+| Метод | Путь | Описание |
+|-------|------|----------|
+| `GET` | `/health` | Живость API и доступность БД |
+| `POST` | `/api/users/register` | Регистрация (без сессии/токена) |
+
+Ошибки API:
+
+```json
+{
+  "error": {
+    "code": "invalid_email",
+    "message": "email is invalid"
+  }
+}
+```
+
+Схема БД на старте API - GORM `AutoMigrate` (отдельных SQL-миграций пока нет).
+
+## Перегенерация
+
+После изменения эндпоинтов, DTO или swag-аннотаций:
+
+```bash
+# из корня репозитория
+docker compose run --rm --no-deps api sh -c \
+  'go install github.com/swaggo/swag/cmd/swag@v1.16.6 && swag init -g main.go -d ./cmd/api,./internal/httpapi -o ./docs --outputTypes yaml,json'
+
+mkdir -p docs/api
+cp -f backend/api/docs/swagger.yaml docs/api/swagger.yaml
+cp -f backend/api/docs/swagger.json docs/api/swagger.json
+rm -rf backend/api/docs
+
+npx --yes @redocly/cli@1.25.0 lint docs/api/swagger.yaml --config docs/api/redocly.yaml
+npx --yes @redocly/cli@1.25.0 build-docs docs/api/swagger.yaml -o docs/api/index.html
+```
+
+Или одной командой: `bash scripts/generate-api-docs.sh`.
+
+
+`swagger.yaml`, `swagger.json` и `index.html` руками не редактируй - только через аннотации и эту перегенерацию.
+
+Аннотации: `backend/api/cmd/api/main.go` (meta), `backend/api/internal/httpapi/*.go` (роуты и модели в `dto.go`).

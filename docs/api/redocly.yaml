@@ -1,0 +1,9 @@
+# Lint config for Linkbook API. Auth is not required yet - security-defined is off until login lands.
+extends:
+  - recommended
+
+rules:
+  security-defined: off
+  info-license: warn
+  operation-operationId: warn
+  operation-4xx-response: warn
