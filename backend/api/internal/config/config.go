@@ -12,6 +12,8 @@ type Config struct {
 	DatabaseURL string
 	// Addr is the HTTP listen address, for example ":8080".
 	Addr string
+	// DocsDir is the directory with ReDoc HTML (index.html). Empty disables /docs.
+	DocsDir string
 }
 
 // FromEnv loads config from environment variables.
@@ -20,6 +22,7 @@ func FromEnv() (Config, error) {
 	cfg := Config{
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		Addr:        os.Getenv("API_ADDR"),
+		DocsDir:     os.Getenv("API_DOCS_DIR"),
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
