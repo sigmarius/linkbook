@@ -1,0 +1,24 @@
+---
+description: После изменений HTTP API обновлять swag/docs и Postman Spec Hub без напоминания
+alwaysApply: true
+---
+
+# Синхронизация API docs и Postman
+
+Триггер: в задаче менялись эндпоинты, валидация, формат ответа/запроса, коды ошибок или swag-теги/DTO в `backend/api`.
+
+Язык swag-аннотаций для пользователя:
+
+- на русском все **описания**: API (`@description`), папок (`@tag.description`) и методов (`@Description`);
+- имена папок (`@tag.name`) - английский, с большой буквы (`Users`, `System`);
+- имена методов (`@Summary`) и всё остальное (`@Param`, `@Success`, `@Failure`, `@title`) - на английском.
+
+Обязательно в той же задаче (без ожидания напоминания пользователя):
+
+1. Обновить swag-аннотации рядом с кодом (с учетом языка выше).
+2. `bash scripts/generate-api-docs.sh` - закоммитить/включить в изменения `docs/api/swagger.yaml`, `swagger.json`, `index.html`.
+3. Через Postman MCP обновить Spec **Linkbook API** и Collection **Linkbook API** в workspace `8d856386-7322-4b25-865c-3df92b344025` (Team Workspace) из актуального `docs/api/swagger.yaml` (updateSpecFile + sync/regenerate collection; при недоступности sync - recreate).
+
+Не трогать руками сгенерированные swagger/ReDoc. Детали: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
+
+Если Postman MCP недоступен - всё равно сделать шаги 1-2 и явно написать, что Spec/Collection не обновлены и почему.

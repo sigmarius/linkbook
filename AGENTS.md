@@ -1,16 +1,8 @@
 # Agent notes (Linkbook)
 
-Краткие инструкции для агента: как поднять стек и гонять Go-тесты в этом репозитории.
+Краткая шпаргалка для агента. Детали и соглашения - в [docs/rules/](docs/rules/).
 
-## Локальный Go
-
-На Windows в PATH часто нет `go`. Не предполагай локальный toolchain - по умолчанию гоняй тесты через Docker Compose (образ API уже на `golang:1.27-alpine`).
-
-Если вызываешь `docker run` с `-v`/`-w` из Git Bash, пути ломаются (`MSYS` path conversion). Предпочитай `docker compose run` из корня репо.
-
-## Запуск проекта
-
-Из корня репозитория:
+## Запуск
 
 ```bash
 cp .env.example .env
@@ -19,31 +11,31 @@ docker compose up --build
 
 - Frontend: http://localhost:3000
 - API health: http://localhost:8080/health
+- API docs (ReDoc): http://localhost:8080/docs/
 - Postgres: localhost:5432
 
-Остановка: `docker compose down`. С данными БД: `docker compose down -v`.
+Остановка: `docker compose down` (с данными: `docker compose down -v`). Подробнее: [README.md](README.md), toolchain: [docs/rules/go-and-docker.md](docs/rules/go-and-docker.md).
 
-## Тесты backend/api
-
-Из корня репозитория (образ `api` должен быть собран хотя бы раз через `docker compose build api` или `up --build`):
+## Тесты
 
 ```bash
-docker compose run --rm --no-deps api go test ./...
-```
-
-Один пакет:
-
-```bash
+# unit без БД
 docker compose run --rm --no-deps api go test ./internal/urlnormalize/...
+
+# httpapi / весь api - с Postgres
+docker compose run --rm api go test ./internal/httpapi/...
+docker compose run --rm api go test ./...
 ```
 
-`--no-deps` - без поднятия Postgres; для unit-тестов без БД этого достаточно.
+Правила и worker: [docs/rules/testing.md](docs/rules/testing.md).
 
-## Тесты backend/worker
+## Документация API
 
-```bash
-docker compose run --rm --no-deps worker go test ./...
-```
+Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
+
+## Правила проекта
+
+Оглавление: [docs/rules/README.md](docs/rules/README.md). Структура `docs/` - по skill `project-docs`.
 
 ## Модули
 
