@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/_pages/register/model/validate.test.ts",
+    "test": "node --experimental-strip-types --test src/_pages/register/model/validate.test.ts src/_pages/login/model/validate.test.ts",
     "test:e2e": "playwright test --config=e2e/playwright.config.ts"
   },
   "dependencies": {

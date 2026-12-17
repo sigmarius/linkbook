@@ -191,15 +191,21 @@ export function RegisterForm() {
           <p className="text-sm leading-6 text-muted">
             Зарегистрирован адрес{" "}
             <span className="font-medium text-foreground">{created.email}</span>.
-            Вход пока не подключен - можно вернуться на главную.
+            Теперь можно войти в аккаунт.
           </p>
         </div>
         <Link
-          href="/"
+          href="/login"
           className="inline-flex h-12 w-full items-center justify-between rounded-[var(--radius)] bg-foreground px-5 text-sm font-medium text-background transition-colors hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         >
-          На главную
+          Войти
           <ArrowUpRight className="size-4" />
+        </Link>
+        <Link
+          href="/"
+          className="text-sm font-medium text-foreground underline-offset-4 hover:underline"
+        >
+          На главную
         </Link>
       </div>
     );
@@ -357,7 +363,13 @@ export function RegisterForm() {
       </Button>
 
       <p className="text-sm leading-6 text-muted">
-        Ваш email нужен только для аккаунта. Пароль хранится в защищенном виде.
+        Уже есть аккаунт?{" "}
+        <Link
+          href="/login"
+          className="font-medium text-foreground underline-offset-4 hover:underline"
+        >
+          Войти
+        </Link>
       </p>
     </form>
   );

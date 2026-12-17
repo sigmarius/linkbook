@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { ArrowUpRight, BrandMark } from "@/shared/ui";
+import { BrandMark } from "@/shared/ui";
+import { HomeAuthLinks } from "./HomeAuthLinks";
 
 export function HomePage() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
@@ -23,14 +23,8 @@ export function HomePage() {
         <p className="max-w-xl text-lg leading-8 text-muted">
           Место для ссылок на статьи: сохрани сейчас, обработай и найди позже.
         </p>
-        <div className="flex flex-wrap items-center gap-4">
-          <Link
-            href="/register"
-            className="inline-flex h-12 items-center justify-between gap-4 rounded-[var(--radius)] bg-foreground px-5 text-sm font-medium text-background transition-colors hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
-            Регистрация
-            <ArrowUpRight className="size-4" />
-          </Link>
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+          <HomeAuthLinks />
           <p className="text-sm text-muted">
             API:{" "}
             <a

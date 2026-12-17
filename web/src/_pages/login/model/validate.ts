@@ -1,0 +1,39 @@
+import type { LoginFieldErrors, LoginFormValues } from "./types";
+
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 72;
+
+function isNonEmptyEmail(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return false;
+  }
+  // Lightweight client check; server applies the real ASCII/email rules.
+  return trimmed.includes("@") && !trimmed.includes(" ");
+}
+
+/** Client-side checks aligned with API limits (8..72 password runes). */
+export function validateLoginForm(values: LoginFormValues): LoginFieldErrors {
+  const errors: LoginFieldErrors = {};
+
+  if (!isNonEmptyEmail(values.email)) {
+    errors.email = "Укажи корректный email";
+  }
+
+  const passwordLength = [...values.password].length;
+  if (passwordLength < MIN_PASSWORD_LENGTH) {
+    errors.password = `Пароль не короче ${MIN_PASSWORD_LENGTH} символов`;
+  } else if (passwordLength > MAX_PASSWORD_LENGTH) {
+    errors.password = `Пароль не длиннее ${MAX_PASSWORD_LENGTH} символов`;
+  }
+
+  return errors;
+}
+
+/** Single-field check for blur / clear-on-fix; uses the same rules as full validate. */
+export function validateLoginField(
+  field: keyof LoginFormValues,
+  values: LoginFormValues,
+): string | undefined {
+  return validateLoginForm(values)[field];
+}

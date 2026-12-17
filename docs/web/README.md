@@ -9,7 +9,7 @@ Next.js App Router + TypeScript + Tailwind. Структура кода - Featur
 | `web/app/` | Только роутинг Next: thin re-export страниц и layout |
 | `web/src/_app/` | FSD app: layout, глобальные стили |
 | `web/src/_pages/` | FSD pages: экраны (`home`, `register`, ...) |
-| `web/src/shared/` | Инфраструктура без бизнес-логики: `api`, `ui`, `lib` |
+| `web/src/shared/` | Инфраструктура без бизнес-логики: `api`, `auth`, `ui`, `lib` |
 
 Слои `features/` и `entities/` появляются только когда код реально переиспользуется между страницами.
 
@@ -22,7 +22,7 @@ Next.js App Router + TypeScript + Tailwind. Структура кода - Featur
 | Переменная | Где | Зачем |
 |------------|-----|--------|
 | `API_URL` | сервер Next | destination rewrite (`http://api:8080` в Compose, `http://localhost:8080` локально) |
-| `NEXT_PUBLIC_API_URL` | браузер | внешние ссылки на health/docs, не для формы регистрации |
+| `NEXT_PUBLIC_API_URL` | браузер | внешние ссылки на health/docs, не для форм auth |
 
 `API_URL` и rewrite в `next.config.ts` читаются при старте Next. После изменения `API_URL`, rewrite или структуры `app/` пересоздай контейнер web, иначе можно поймать старый бандл:
 
@@ -30,10 +30,13 @@ Next.js App Router + TypeScript + Tailwind. Структура кода - Featur
 docker compose up -d web --force-recreate
 ```
 
+После успешного входа сессия пишется в `localStorage` (`linkbook.session`) через `shared/auth`. `apiFetch` при наличии токена добавляет `Authorization: Bearer ...`.
+
 ## Страницы
 
 - `/` - главная
 - `/register` - регистрация (`POST /api/users/register`)
+- `/login` - вход (`POST /api/users/login`), JWT в `shared/auth`, редирект на `/`
 
 ## UI/UX
 
