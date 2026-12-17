@@ -190,8 +190,8 @@ export function RegisterForm() {
           </h1>
           <p className="text-sm leading-6 text-muted">
             Зарегистрирован адрес{" "}
-            <span className="font-medium text-foreground">{created.email}</span>.
-            Теперь можно войти в аккаунт.
+            <span className="font-medium text-foreground">{created.email}</span>
+            . Теперь можно войти в аккаунт.
           </p>
         </div>
         <Link
@@ -357,7 +357,11 @@ export function RegisterForm() {
         ) : null}
       </div>
 
-      <Button type="submit" disabled={pending} className="w-full justify-between">
+      <Button
+        type="submit"
+        disabled={pending}
+        className="w-full justify-between"
+      >
         <span>{pending ? "Создаю..." : "Создать аккаунт"}</span>
         <ArrowUpRight className="size-4" />
       </Button>

@@ -18,11 +18,15 @@ test.describe("registration", () => {
 
     const summary = page.getByRole("alert", { name: "Исправь ошибки в форме" });
     await expect(summary).toBeVisible();
-    await expect(summary.getByRole("link", { name: "Укажи корректный email" })).toBeVisible();
+    await expect(
+      summary.getByRole("link", { name: "Укажи корректный email" }),
+    ).toBeVisible();
     await expect(
       summary.getByRole("link", { name: "Пароль не короче 8 символов" }),
     ).toBeVisible();
-    await expect(summary.getByRole("link", { name: "Повтори пароль" })).toBeVisible();
+    await expect(
+      summary.getByRole("link", { name: "Повтори пароль" }),
+    ).toBeVisible();
   });
 
   test("creates account and shows success state", async ({ page }) => {

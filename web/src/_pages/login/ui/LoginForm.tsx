@@ -37,7 +37,9 @@ function mapApiError(error: ApiError): LoginFieldErrors {
     case "invalid_credentials":
       return { form: "Неверный email или пароль" };
     case "rate_limited":
-      return { form: "Слишком много попыток. Подожди минуту и попробуй снова." };
+      return {
+        form: "Слишком много попыток. Подожди минуту и попробуй снова.",
+      };
     case "invalid_body":
       return { form: "Некорректное тело запроса" };
     default:
@@ -272,7 +274,11 @@ export function LoginForm() {
         )}
       </div>
 
-      <Button type="submit" disabled={pending} className="w-full justify-between">
+      <Button
+        type="submit"
+        disabled={pending}
+        className="w-full justify-between"
+      >
         <span>{pending ? "Вхожу..." : "Войти"}</span>
         <ArrowUpRight className="size-4" />
       </Button>

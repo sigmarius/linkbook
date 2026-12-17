@@ -23,8 +23,7 @@ export function RegisterPage() {
             </p>
             <p className="max-w-md text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
               Хорошие ссылки.
-              <br />
-              В одном месте.
+              <br />В одном месте.
             </p>
             <p className="max-w-md text-base leading-7 text-muted">
               Статьи, идеи и находки, к которым хочется вернуться. Начните свою
