@@ -61,6 +61,17 @@ docker compose run --rm api go test ./...
 
 Контракт API: [docs/api/README.md](docs/api/README.md), в браузере: http://localhost:8080/docs/. Перегенерация: `bash scripts/generate-api-docs.sh`. Подробности для агента: [AGENTS.md](AGENTS.md).
 
+## Git hooks
+
+В корне - конфиг [Lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`): на `commit` - lint / format / typecheck (web) и gofmt / go vet (backend через Docker); на `push` - unit/integration-тесты без Playwright e2e. CLI ставится глобально на машину, не через корневой `package.json`.
+
+```bash
+npm install -g lefthook   # один раз на машину
+lefthook install          # в корне этого репо
+```
+
+Гайд (в том числе локальная установка в проект и сравнение с Husky): [docs/guides/lefthook.md](docs/guides/lefthook.md).
+
 ## Структура
 
 ```
