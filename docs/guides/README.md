@@ -5,4 +5,4 @@
 | Документ | О чем |
 |----------|-------|
 | [playwright-cli.md](playwright-cli.md) | Playwright CLI: установка, headed/headless, attach к своему Chrome |
-| [ui-ux-pro-max.md](ui-ux-pro-max.md) | UI/UX Pro Max: зачем скилл, как просить агента, Python и search.py |
+| [ui-ux-pro-max.md](ui-ux-pro-max.md) | UI/UX Pro Max: нужен ли скилл, установка, Python, поиск, заметки Linkbook |

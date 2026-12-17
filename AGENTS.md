@@ -27,7 +27,8 @@ docker compose run --rm api go test ./internal/httpapi/...
 docker compose run --rm api go test ./...
 ```
 
-Правила и worker: [docs/rules/testing.md](docs/rules/testing.md).
+Правила и worker: [docs/rules/testing.md](docs/rules/testing.md).  
+TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red-green-refactor/`](.agents/skills/tdd-red-green-refactor/).
 
 ## Документация API
 
