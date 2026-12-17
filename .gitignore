@@ -23,6 +23,10 @@ tmp/
 backend/api/tmp/
 backend/worker/tmp/
 
+# Python (ui-ux-pro-max search.py и др.)
+__pycache__/
+*.py[cod]
+
 # IDE / OS
 .idea/
 .openidea/

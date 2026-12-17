@@ -43,6 +43,10 @@ playwright-cli open http://localhost:3000 --headed --browser=chrome
 
 Гайд: [docs/guides/playwright-cli.md](docs/guides/playwright-cli.md). Правило: [`.cursor/rules/playwright-cli.mdc`](.cursor/rules/playwright-cli.mdc).
 
+## UI/UX Pro Max
+
+При дизайне, ревью или правках UI - skill `.agents/skills/ui-ux-pro-max/` (`search.py`, нужен Python 3 на хосте). Гайд: [docs/guides/ui-ux-pro-max.md](docs/guides/ui-ux-pro-max.md).
+
 ## Правила проекта
 
 Оглавление: [docs/rules/README.md](docs/rules/README.md). Структура `docs/` - по skill `project-docs`.

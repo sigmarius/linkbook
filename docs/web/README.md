@@ -34,3 +34,7 @@ docker compose up -d web --force-recreate
 
 - `/` - главная
 - `/register` - регистрация (`POST /api/users/register`)
+
+## UI/UX
+
+Для дизайна и ревью интерфейса - скилл UI/UX Pro Max. Гайд: [../guides/ui-ux-pro-max.md](../guides/ui-ux-pro-max.md).

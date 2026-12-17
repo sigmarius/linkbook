@@ -6,6 +6,7 @@
 | [api/index.html](api/index.html) | Просмотр контракта API в браузере |
 | [guides/](guides/) | Пошаговые гайды (установка и использование инструментов) |
 | [guides/playwright-cli.md](guides/playwright-cli.md) | Playwright CLI: установка, headed/headless, attach |
+| [guides/ui-ux-pro-max.md](guides/ui-ux-pro-max.md) | UI/UX Pro Max: скилл дизайна UI, Python, поиск рекомендаций |
 | [rules/](rules/) | Правила и соглашения проекта (для агентов и команды) |
 | [web/](web/) | Frontend: FSD-слои, роутинг Next, переменные окружения API |
 | `tmp/` | Рабочие файлы (планы, заметки) - вне git |
