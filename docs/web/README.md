@@ -24,6 +24,12 @@ Next.js App Router + TypeScript + Tailwind. Структура кода - Featur
 | `API_URL` | сервер Next | destination rewrite (`http://api:8080` в Compose, `http://localhost:8080` локально) |
 | `NEXT_PUBLIC_API_URL` | браузер | внешние ссылки на health/docs, не для формы регистрации |
 
+`API_URL` и rewrite в `next.config.ts` читаются при старте Next. После изменения `API_URL`, rewrite или структуры `app/` пересоздай контейнер web, иначе можно поймать старый бандл:
+
+```bash
+docker compose up -d web --force-recreate
+```
+
 ## Страницы
 
 - `/` - главная

@@ -7,7 +7,7 @@ export function HomePage() {
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-        <BrandMark href={undefined} />
+        <BrandMark asLink={false} />
         <p className="text-sm text-muted">Личная библиотека ссылок</p>
       </header>
 
