@@ -42,6 +42,10 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 Открытые вопросы PRD → отчет в `docs/tmp/research/`, принятые решения в [docs/decisions/](docs/decisions/). Только по явному запросу скиллом [`.agents/skills/research/`](.agents/skills/research/) (проверка источников, без догадок).
 
+## Feature plan
+
+План реализации фичи по фазам из PRD, ADR и кода: [docs/plans/](docs/plans/) (под git). Только по **явному** запросу скиллом [`.agents/skills/feature-plan/`](.agents/skills/feature-plan/). Не путать с режимом Plan Cursor и операционными планами в `docs/tmp/plans/`.
+
 ## Документация API
 
 Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).

@@ -9,7 +9,7 @@
 ## Зачем нужен
 
 - Память проекта: через полгода видно, почему взяли X, а не Y.
-- Вход для плана реализации: скилл plan опирается на принятые решения, а не на догадки.
+- Вход для плана реализации: скилл feature-plan опирается на принятые решения, а не на догадки.
 
 ## Как устроено в репо
 
@@ -18,9 +18,10 @@
 | PRD фич | [`docs/prd/`](../prd/) (под git) |
 | Отчет и прототипы research | `docs/tmp/research/` (вне git, на время фичи) |
 | Принятые решения | этот каталог `docs/decisions/` (под git, навсегда) |
-| План реализации | `docs/tmp/plans/` (вне git) |
+| План реализации фичи | [`docs/plans/`](../plans/) (под git, скилл feature-plan) |
+| Операционный план задачи | `docs/tmp/plans/` (вне git, режим Plan Cursor) |
 
-Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) после явного выбора пользователя. Скилл запускается только по явному запросу.
+Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) после явного выбора пользователя. Скилл запускается только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/) (только явный вызов; не режим Plan Cursor).
 
 Шаблон: [`.agents/skills/research/references/decision.md`](../../.agents/skills/research/references/decision.md).
 
