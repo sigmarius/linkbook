@@ -39,7 +39,7 @@ export function BrandMark({
     <Link
       href={href}
       className={cn(
-        "inline-flex items-center gap-2.5 text-foreground transition-opacity hover:opacity-80",
+        "inline-flex items-center gap-2.5 text-foreground transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
         className,
       )}
     >

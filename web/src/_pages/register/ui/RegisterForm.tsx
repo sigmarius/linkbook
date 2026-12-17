@@ -1,11 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { ApiError } from "@/shared/api";
 import { ArrowUpRight, Button, Input, Label } from "@/shared/ui";
 import { registerUser } from "../api/register";
 import {
+  validateRegisterField,
   validateRegisterForm,
   type RegisterFieldErrors,
   type RegisterFormValues,
@@ -23,7 +30,9 @@ function mapApiError(error: ApiError): RegisterFieldErrors {
     case "invalid_email":
       return { email: "Email некорректен или уже в недопустимом формате" };
     case "invalid_password":
-      return { password: "Пароль не проходит требования сервера" };
+      return {
+        password: "Пароль не проходит требования: от 8 до 72 символов",
+      };
     case "email_taken":
       return { email: "Этот email уже зарегистрирован" };
     case "invalid_body":
@@ -33,19 +42,97 @@ function mapApiError(error: ApiError): RegisterFieldErrors {
   }
 }
 
+function hasFieldErrors(errors: RegisterFieldErrors): boolean {
+  return Boolean(
+    errors.email || errors.password || errors.passwordConfirm || errors.form,
+  );
+}
+
 export function RegisterForm() {
+  const idPrefix = useId();
+  const emailErrorId = `${idPrefix}-email-error`;
+  const passwordErrorId = `${idPrefix}-password-error`;
+  const passwordHintId = `${idPrefix}-password-hint`;
+  const passwordConfirmErrorId = `${idPrefix}-passwordConfirm-error`;
+  const formErrorId = `${idPrefix}-form-error`;
+  const errorTitleId = `${idPrefix}-error-title`;
+
   const [values, setValues] = useState<RegisterFormValues>(initialValues);
   const [errors, setErrors] = useState<RegisterFieldErrors>({});
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [created, setCreated] = useState<RegisterResponse | null>(null);
+  const [focusErrorNonce, setFocusErrorNonce] = useState(0);
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (focusErrorNonce === 0) {
+      return;
+    }
+    errorSummaryRef.current?.focus();
+  }, [focusErrorNonce]);
+
+  function showErrors(next: RegisterFieldErrors) {
+    setErrors(next);
+    if (hasFieldErrors(next)) {
+      setFocusErrorNonce((n) => n + 1);
+    }
+  }
+
+  function updateField(field: keyof RegisterFormValues, value: string) {
+    const nextValues = { ...values, [field]: value };
+    setValues(nextValues);
+
+    if (!hasFieldErrors(errors)) {
+      return;
+    }
+
+    setErrors((prev) => {
+      const next = { ...prev };
+      const syncField = (name: keyof RegisterFormValues) => {
+        if (prev[name] === undefined) {
+          return;
+        }
+        const message = validateRegisterField(name, nextValues);
+        if (message) {
+          next[name] = message;
+        } else {
+          delete next[name];
+        }
+      };
+
+      syncField(field);
+      if (field === "password" && prev.passwordConfirm !== undefined) {
+        syncField("passwordConfirm");
+      }
+      return next;
+    });
+  }
+
+  function onBlurField(field: keyof RegisterFormValues) {
+    const raw = values[field];
+    if (raw.trim() === "") {
+      return;
+    }
+
+    const message = validateRegisterField(field, values);
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (message) {
+        next[field] = message;
+      } else {
+        delete next[field];
+      }
+      return next;
+    });
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const nextErrors = validateRegisterForm(values);
     if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
+      showErrors(nextErrors);
       return;
     }
 
@@ -60,9 +147,9 @@ export function RegisterForm() {
       setCreated(result);
     } catch (error) {
       if (error instanceof ApiError) {
-        setErrors(mapApiError(error));
+        showErrors(mapApiError(error));
       } else {
-        setErrors({ form: "Не удалось создать аккаунт. Попробуй позже." });
+        showErrors({ form: "Не удалось создать аккаунт. Попробуй позже." });
       }
     } finally {
       setPending(false);
@@ -71,14 +158,14 @@ export function RegisterForm() {
 
   if (created) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5" aria-live="polite">
         <div className="flex flex-col gap-2">
           <p className="text-xs font-medium tracking-[0.18em] text-muted uppercase">
             Готово
           </p>
-          <h2 className="text-3xl font-semibold tracking-tight text-foreground">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             Аккаунт создан
-          </h2>
+          </h1>
           <p className="text-sm leading-6 text-muted">
             Зарегистрирован адрес{" "}
             <span className="font-medium text-foreground">{created.email}</span>.
@@ -87,7 +174,7 @@ export function RegisterForm() {
         </div>
         <Link
           href="/"
-          className="inline-flex h-12 w-full items-center justify-between rounded-[var(--radius)] bg-foreground px-5 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
+          className="inline-flex h-12 w-full items-center justify-between rounded-[var(--radius)] bg-foreground px-5 text-sm font-medium text-background transition-colors hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         >
           На главную
           <ArrowUpRight className="size-4" />
@@ -95,6 +182,8 @@ export function RegisterForm() {
       </div>
     );
   }
+
+  const showSummary = hasFieldErrors(errors);
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-6" noValidate>
@@ -110,6 +199,55 @@ export function RegisterForm() {
         </p>
       </div>
 
+      {showSummary ? (
+        <div
+          ref={errorSummaryRef}
+          tabIndex={-1}
+          role="alert"
+          aria-labelledby={errorTitleId}
+          className="rounded-[var(--radius)] border border-danger/40 bg-danger/5 px-4 py-3 outline-none"
+        >
+          <p
+            id={errorTitleId}
+            className="text-sm font-medium text-danger"
+          >
+            Исправь ошибки в форме
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-danger">
+            {errors.email ? (
+              <li>
+                <a className="underline-offset-2 hover:underline" href="#email">
+                  {errors.email}
+                </a>
+              </li>
+            ) : null}
+            {errors.password ? (
+              <li>
+                <a
+                  className="underline-offset-2 hover:underline"
+                  href="#password"
+                >
+                  {errors.password}
+                </a>
+              </li>
+            ) : null}
+            {errors.passwordConfirm ? (
+              <li>
+                <a
+                  className="underline-offset-2 hover:underline"
+                  href="#passwordConfirm"
+                >
+                  {errors.passwordConfirm}
+                </a>
+              </li>
+            ) : null}
+            {errors.form ? (
+              <li id={formErrorId}>{errors.form}</li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-2">
         <Label htmlFor="email">Email</Label>
         <Input
@@ -120,12 +258,12 @@ export function RegisterForm() {
           placeholder="you@example.com"
           value={values.email}
           invalid={Boolean(errors.email)}
-          onChange={(event) =>
-            setValues((prev) => ({ ...prev, email: event.target.value }))
-          }
+          aria-describedby={errors.email ? emailErrorId : undefined}
+          onChange={(event) => updateField("email", event.target.value)}
+          onBlur={() => onBlurField("email")}
         />
         {errors.email ? (
-          <p className="text-sm text-danger" role="alert">
+          <p id={emailErrorId} className="text-sm text-danger">
             {errors.email}
           </p>
         ) : null}
@@ -142,26 +280,29 @@ export function RegisterForm() {
             placeholder="Придумайте пароль"
             value={values.password}
             invalid={Boolean(errors.password)}
-            className="pr-24"
-            onChange={(event) =>
-              setValues((prev) => ({ ...prev, password: event.target.value }))
+            className="pr-28"
+            aria-describedby={
+              errors.password ? passwordErrorId : passwordHintId
             }
+            onChange={(event) => updateField("password", event.target.value)}
+            onBlur={() => onBlurField("password")}
           />
           <button
             type="button"
-            className="absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted transition-colors hover:text-foreground"
+            className="absolute top-1/2 right-2 inline-flex min-h-11 -translate-y-1/2 items-center rounded-[var(--radius)] px-2.5 text-sm text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-pressed={showPassword}
+            aria-controls="password"
           >
             {showPassword ? "Скрыть" : "Показать"}
           </button>
         </div>
         {errors.password ? (
-          <p className="text-sm text-danger" role="alert">
+          <p id={passwordErrorId} className="text-sm text-danger">
             {errors.password}
           </p>
         ) : (
-          <p className="text-sm text-muted">
+          <p id={passwordHintId} className="text-sm text-muted">
             Минимум 8 символов. Можно использовать пробелы.
           </p>
         )}
@@ -177,25 +318,20 @@ export function RegisterForm() {
           placeholder="Повторите пароль"
           value={values.passwordConfirm}
           invalid={Boolean(errors.passwordConfirm)}
-          onChange={(event) =>
-            setValues((prev) => ({
-              ...prev,
-              passwordConfirm: event.target.value,
-            }))
+          aria-describedby={
+            errors.passwordConfirm ? passwordConfirmErrorId : undefined
           }
+          onChange={(event) =>
+            updateField("passwordConfirm", event.target.value)
+          }
+          onBlur={() => onBlurField("passwordConfirm")}
         />
         {errors.passwordConfirm ? (
-          <p className="text-sm text-danger" role="alert">
+          <p id={passwordConfirmErrorId} className="text-sm text-danger">
             {errors.passwordConfirm}
           </p>
         ) : null}
       </div>
-
-      {errors.form ? (
-        <p className="text-sm text-danger" role="alert">
-          {errors.form}
-        </p>
-      ) : null}
 
       <Button type="submit" disabled={pending} className="w-full justify-between">
         <span>{pending ? "Создаю..." : "Создать аккаунт"}</span>

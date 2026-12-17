@@ -4,4 +4,4 @@ export type {
   RegisterRequest,
   RegisterResponse,
 } from "./types";
-export { validateRegisterForm } from "./validate";
+export { validateRegisterField, validateRegisterForm } from "./validate";
