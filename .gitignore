@@ -41,3 +41,9 @@ Thumbs.db
 *.bak-*
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# Playwright e2e (web)
+web/e2e/test-results/
+web/e2e/playwright-report/
+web/e2e/blob-report/
+web/e2e/playwright/.cache/

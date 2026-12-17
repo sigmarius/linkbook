@@ -1,3 +1,18 @@
+# Agent notes (web)
+
+Шпаргалка по фронтенду Linkbook. Корневой [AGENTS.md](../AGENTS.md) - запуск стека и backend. Детали проверки UI: [docs/rules/frontend-verification.md](../docs/rules/frontend-verification.md).
+
+## Проверка фронтенда
+
+После изменений UI (страницы, компоненты, стили, клиентские сценарии) - в этом порядке:
+
+1. Визуально на нескольких разрешениях (минимум 375, 768, 1440): Playwright CLI `resize` + headed Chrome, затронутые страницы - нет ли поломок верстки.
+2. UX через skill UI/UX Pro Max (`.agents/skills/ui-ux-pro-max/`).
+3. Написать или обновить Playwright e2e в [`e2e/`](e2e/) под измененный функционал и прогнать перед сдачей (`npm run test:e2e` из `web/`).
+4. Для нового пользовательского сценария - дополнительно записать видео прогона тестов и сохранить в `docs/tmp/playwright-videos/` (вне git).
+
+Детали: [docs/rules/frontend-verification.md](../docs/rules/frontend-verification.md).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

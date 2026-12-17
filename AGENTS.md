@@ -33,6 +33,10 @@ docker compose run --rm api go test ./...
 
 Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
 
+## Проверка фронтенда
+
+После правок UI - чеклист в [`web/AGENTS.md`](web/AGENTS.md). Детали: [docs/rules/frontend-verification.md](docs/rules/frontend-verification.md). E2e: [`web/e2e/`](web/e2e/).
+
 ## Playwright CLI
 
 Проверка UI из терминала/чата. Если пользователь должен видеть окно - всегда `--headed`:
@@ -45,7 +49,7 @@ playwright-cli open http://localhost:3000 --headed --browser=chrome
 
 ## UI/UX Pro Max
 
-При дизайне, ревью или правках UI - skill `.agents/skills/ui-ux-pro-max/` (`search.py`, нужен Python 3 на хосте). Гайд: [docs/guides/ui-ux-pro-max.md](docs/guides/ui-ux-pro-max.md).
+При дизайне, ревью или правках UI - skill `.agents/skills/ui-ux-pro-max/` (`search.py`, нужен Python 3 на хосте). Гайд: [docs/guides/ui-ux-pro-max.md](docs/guides/ui-ux-pro-max.md). После правок UI - шаг 2 в [`web/AGENTS.md`](web/AGENTS.md).
 
 ## Правила проекта
 

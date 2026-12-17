@@ -11,5 +11,6 @@ Always-on правила Cursor (только этот репо):
 |----------|-------|
 | [go-and-docker.md](go-and-docker.md) | Toolchain Go, Compose vs `docker run`, MSYS |
 | [testing.md](testing.md) | Unit и интеграционные тесты api/worker |
+| [frontend-verification.md](frontend-verification.md) | После правок UI: верстка, UX Pro Max, e2e в `web/e2e/`, видео сценария |
 | [api-docs-and-postman.md](api-docs-and-postman.md) | swaggo/ReDoc и синхронизация со Spec Hub / Collection в Postman |
 | [../guides/playwright-cli.md](../guides/playwright-cli.md) | Playwright CLI: установка и использование в проекте |

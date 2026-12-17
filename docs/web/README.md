@@ -38,3 +38,5 @@ docker compose up -d web --force-recreate
 ## UI/UX
 
 Для дизайна и ревью интерфейса - скилл UI/UX Pro Max. Гайд: [../guides/ui-ux-pro-max.md](../guides/ui-ux-pro-max.md).
+
+После правок UI - чеклист в [`web/AGENTS.md`](../../web/AGENTS.md) и [../rules/frontend-verification.md](../rules/frontend-verification.md). E2e: [`web/e2e/`](../../web/e2e/) (`npm run test:e2e` из `web/`).
