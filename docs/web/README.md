@@ -1,0 +1,30 @@
+# Frontend (web)
+
+Next.js App Router + TypeScript + Tailwind. Структура кода - Feature-Sliced Design (FSD) v2.1.
+
+## Слои
+
+| Путь | Назначение |
+|------|------------|
+| `web/app/` | Только роутинг Next: thin re-export страниц и layout |
+| `web/src/_app/` | FSD app: layout, глобальные стили |
+| `web/src/_pages/` | FSD pages: экраны (`home`, `register`, ...) |
+| `web/src/shared/` | Инфраструктура без бизнес-логики: `api`, `ui`, `lib` |
+
+Слои `features/` и `entities/` появляются только когда код реально переиспользуется между страницами.
+
+Импорты идут через алиас `@/*` → `web/src/*` (например `@/_pages/register`, `@/shared/api`).
+
+## API с фронта
+
+Браузер ходит на same-origin `/api/...`. Next проксирует запросы на Go API через rewrite в `next.config.ts` (в Go CORS не настроен).
+
+| Переменная | Где | Зачем |
+|------------|-----|--------|
+| `API_URL` | сервер Next | destination rewrite (`http://api:8080` в Compose, `http://localhost:8080` локально) |
+| `NEXT_PUBLIC_API_URL` | браузер | внешние ссылки на health/docs, не для формы регистрации |
+
+## Страницы
+
+- `/` - главная
+- `/register` - регистрация (`POST /api/users/register`)
