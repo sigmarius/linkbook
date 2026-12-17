@@ -65,12 +65,19 @@ docker compose run --rm api go test ./...
 
 В корне - конфиг [Lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`): на `commit` - lint / format / typecheck (web) и gofmt / go vet (backend через Docker); на `push` - unit/integration-тесты без Playwright e2e. CLI ставится глобально на машину, не через корневой `package.json`.
 
+**Обязательно после клона** - без `lefthook install` git hooks молча не работают (проверки не запускаются и ошибки нет):
+
 ```bash
-npm install -g lefthook   # один раз на машину
-lefthook install          # в корне этого репо
+cp .env.example .env      # нужен JWT_SECRET для Go-jobs через Compose
+npm install -g lefthook   # один раз на машину (если еще нет)
+lefthook install          # в корне этого репо - иначе hooks не активны
+cd web && npm install
+docker compose build      # образы для gofmt / go vet / go test
 ```
 
-Гайд (в том числе локальная установка в проект и сравнение с Husky): [docs/guides/lefthook.md](docs/guides/lefthook.md).
+Проверка, что hooks встали: в `.git/hooks/pre-commit` и `pre-push` должен вызываться lefthook (или `lefthook run pre-commit --all-files` не пишет, что hook не установлен).
+
+Гайд (локальный npm, Husky, CRLF/LF, glob'ы): [docs/guides/lefthook.md](docs/guides/lefthook.md).
 
 ## Структура
 

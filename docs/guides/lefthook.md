@@ -155,6 +155,8 @@ lefthook run pre-push --force
 
 Команда с `glob` запускается, только если в коммите есть файлы под маску. Так pre-commit не гоняет фронт при правках только backend и наоборот.
 
+Узкий glob - это дыра в gate: например только `*.ts` пропустит правку одного `tsconfig.json`, только `*.go` - коммит с `go.mod` / `Dockerfile`. Включай в маску и конфиги, от которых зависит проверка, либо убирай glob у критичных jobs.
+
 ### Параллельность
 
 `parallel: true` ускоряет независимые jobs. Зависимые шаги (сначала codegen, потом lint) лучше сделать последовательными или одним `run`.
@@ -172,25 +174,37 @@ LEFTHOOK=0 git push
 
 ## В Linkbook
 
-CLI ставится **глобально** на машину разработчика (не в корне репо). В git - только [`lefthook.yml`](../../lefthook.yml) и скрипты проверок. Корневого `package.json` ради Lefthook нет.
+CLI ставится **глобально** на машину разработчика (не в корне репо). В git - [`lefthook.yml`](../../lefthook.yml), [`.gitattributes`](../../.gitattributes) и скрипты проверок. Корневого `package.json` ради Lefthook нет.
 
-После клона:
+**Без `lefthook install` hooks не активны:** commit и push проходят без lint/тестов и без ошибки. Это нужно сделать в каждом клоне.
+
+После клона (порядок важен):
 
 ```bash
-# один раз на машину, если еще нет:
-npm install -g lefthook
-
-# в корне этого репо:
-lefthook install
-
+cp .env.example .env          # JWT_SECRET и др. - без этого Compose/api падает на Go-jobs
+npm install -g lefthook       # один раз на машину, если еще нет
+lefthook install              # обязательно в корне этого репо
 cd web && npm install
+docker compose build          # или up --build; нужны образы api/worker
 ```
 
-Для Go-проверок и pre-push нужны Docker и собранные образы (`docker compose build` / `up --build`). Локальный `go` в PATH не обязателен.
+Проверка, что hooks встали:
+
+```bash
+# в файлах должны быть вызовы lefthook (не дефолтные sample hooks)
+head -n 5 .git/hooks/pre-commit .git/hooks/pre-push
+lefthook run pre-commit --all-files
+```
+
+Для Go-проверок и pre-push нужны Docker, `.env` и собранные образы. Локальный `go` и `bash` на хосте **не** обязательны: gofmt/vet зовутся через `docker compose`, `sh` выполняется **внутри** контейнера ([`backend/api/scripts/check-gofmt.sh`](../../backend/api/scripts/check-gofmt.sh)). Обёртка с хоста: [`scripts/check-gofmt.sh`](../../scripts/check-gofmt.sh).
+
+### LF для Go и shell
+
+[`.gitattributes`](../../.gitattributes) задает `eol=lf` для `*.go` и `*.sh`. Иначе при `core.autocrlf=true` `gofmt` в Linux-контейнере видит CRLF как "нужно переформатировать" и pre-commit начинает врать или шуметь. После смены attributes при странных EOL: `git add --renormalize '*.go' '*.sh'`.
 
 | Hook | Что запускается |
 |------|-----------------|
-| pre-commit | `web`: lint, format:check, typecheck; `backend/api` и `backend/worker`: `gofmt` ([`scripts/check-gofmt.sh`](../../scripts/check-gofmt.sh)), `go vet` через Compose |
+| pre-commit | `web`: lint, format:check, typecheck (в т.ч. при правках `tsconfig` / `package.json`); `backend/api` и `backend/worker`: gofmt / go vet при `.go`, `go.mod` / `go.sum`, `Dockerfile` |
 | pre-push | `web` unit (`npm test`); `api` `go test ./...` (с Postgres); `worker` `go test ./...` |
 
 Поправить формат Go вручную (из корня):
@@ -212,4 +226,4 @@ npm run typecheck
 npm run lint
 ```
 
-Если pre-push падает из-за недоступного Docker или неподнятого `db` - подними стек или временно `LEFTHOOK=0 git push`, но не оставляй это нормой для обычных пушей.
+Если pre-push падает из-за недоступного Docker, отсутствующего `.env` или неподнятого `db` - почини окружение или временно `LEFTHOOK=0 git push`, но не оставляй это нормой для обычных пушей.

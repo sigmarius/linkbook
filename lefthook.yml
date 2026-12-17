@@ -15,23 +15,25 @@ pre-commit:
 
     - name: web-typecheck
       root: web/
-      glob: "*.{ts,tsx}"
+      # tsconfig/package.json тоже влияют на tsc - не только *.ts/*.tsx
+      glob: "{**/*.{ts,tsx},tsconfig*.json,package.json}"
       run: npm run typecheck
 
     - name: go-fmt-api
-      glob: "backend/api/**/*.go"
-      run: bash scripts/check-gofmt.sh api
+      glob: "{backend/api/**/*.go,backend/api/go.mod,backend/api/go.sum,backend/api/Dockerfile}"
+      # Только docker compose: sh внутри контейнера, bash на хосте не нужен
+      run: docker compose run --rm --no-deps -T api sh scripts/check-gofmt.sh
 
     - name: go-fmt-worker
-      glob: "backend/worker/**/*.go"
-      run: bash scripts/check-gofmt.sh worker
+      glob: "{backend/worker/**/*.go,backend/worker/go.mod,backend/worker/go.sum,backend/worker/Dockerfile}"
+      run: docker compose run --rm --no-deps -T worker sh scripts/check-gofmt.sh
 
     - name: go-vet-api
-      glob: "backend/api/**/*.go"
+      glob: "{backend/api/**/*.go,backend/api/go.mod,backend/api/go.sum,backend/api/Dockerfile}"
       run: docker compose run --rm --no-deps -T api go vet ./...
 
     - name: go-vet-worker
-      glob: "backend/worker/**/*.go"
+      glob: "{backend/worker/**/*.go,backend/worker/go.mod,backend/worker/go.sum,backend/worker/Dockerfile}"
       run: docker compose run --rm --no-deps -T worker go vet ./...
 
 pre-push:
