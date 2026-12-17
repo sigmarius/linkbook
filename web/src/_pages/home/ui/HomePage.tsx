@@ -17,8 +17,7 @@ export function HomePage() {
         </p>
         <h1 className="text-5xl font-semibold tracking-tight text-foreground">
           Хорошие ссылки.
-          <br />
-          В одном месте.
+          <br />В одном месте.
         </h1>
         <p className="max-w-xl text-lg leading-8 text-muted">
           Место для ссылок на статьи: сохрани сейчас, обработай и найди позже.

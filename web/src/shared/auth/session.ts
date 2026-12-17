@@ -16,7 +16,9 @@ let snapshot: Session | null | undefined;
 const listeners = new Set<() => void>();
 
 function canUseStorage(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  return (
+    typeof window !== "undefined" && typeof window.localStorage !== "undefined"
+  );
 }
 
 function readSessionFromStorage(): Session | null {

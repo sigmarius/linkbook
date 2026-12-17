@@ -24,7 +24,9 @@ export function HomeAuthLinks() {
     return (
       <p className="text-sm text-muted">
         Вы вошли как{" "}
-        <span className="font-medium text-foreground">{session.user.email}</span>
+        <span className="font-medium text-foreground">
+          {session.user.email}
+        </span>
       </p>
     );
   }

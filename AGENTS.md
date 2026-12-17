@@ -16,6 +16,10 @@ docker compose up --build
 
 Остановка: `docker compose down` (с данными: `docker compose down -v`). Подробнее: [README.md](README.md), toolchain: [docs/rules/go-and-docker.md](docs/rules/go-and-docker.md).
 
+## Git hooks
+
+Lefthook (CLI глобально): после клона нужны `.env`, `lefthook install`, `cd web && npm install`, собранные Docker-образы. Без `lefthook install` проверки на commit/push **не запускаются**. Гайд: [docs/guides/lefthook.md](docs/guides/lefthook.md).
+
 ## Тесты
 
 ```bash
