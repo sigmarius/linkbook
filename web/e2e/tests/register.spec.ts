@@ -16,15 +16,13 @@ test.describe("registration", () => {
     await page.goto("/register");
     await page.getByRole("button", { name: "Создать аккаунт" }).click();
 
+    const summary = page.getByRole("alert", { name: "Исправь ошибки в форме" });
+    await expect(summary).toBeVisible();
+    await expect(summary.getByRole("link", { name: "Укажи корректный email" })).toBeVisible();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Укажи корректный email" }),
+      summary.getByRole("link", { name: "Пароль не короче 8 символов" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("alert").filter({ hasText: "Пароль не короче 8 символов" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("alert").filter({ hasText: "Повтори пароль" }),
-    ).toBeVisible();
+    await expect(summary.getByRole("link", { name: "Повтори пароль" })).toBeVisible();
   });
 
   test("creates account and shows success state", async ({ page }) => {
@@ -35,7 +33,9 @@ test.describe("registration", () => {
     await fillRegisterForm(page, { email, password });
     await page.getByRole("button", { name: "Создать аккаунт" }).click();
 
-    await expect(page.getByRole("heading", { name: "Аккаунт создан" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Аккаунт создан" }),
+    ).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
   });
 
@@ -46,14 +46,18 @@ test.describe("registration", () => {
     await page.goto("/register");
     await fillRegisterForm(page, { email, password });
     await page.getByRole("button", { name: "Создать аккаунт" }).click();
-    await expect(page.getByRole("heading", { name: "Аккаунт создан" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Аккаунт создан" }),
+    ).toBeVisible();
 
     await page.goto("/register");
     await fillRegisterForm(page, { email, password });
     await page.getByRole("button", { name: "Создать аккаунт" }).click();
 
     await expect(
-      page.getByRole("alert").filter({ hasText: "Этот email уже зарегистрирован" }),
+      page
+        .getByRole("alert", { name: "Исправь ошибки в форме" })
+        .getByRole("link", { name: "Этот email уже зарегистрирован" }),
     ).toBeVisible();
   });
 });

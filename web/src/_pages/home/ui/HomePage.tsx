@@ -26,7 +26,7 @@ export function HomePage() {
         <div className="flex flex-wrap items-center gap-4">
           <Link
             href="/register"
-            className="inline-flex h-12 items-center justify-between gap-4 rounded-[var(--radius)] bg-foreground px-5 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
+            className="inline-flex h-12 items-center justify-between gap-4 rounded-[var(--radius)] bg-foreground px-5 text-sm font-medium text-background transition-colors hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             Регистрация
             <ArrowUpRight className="size-4" />

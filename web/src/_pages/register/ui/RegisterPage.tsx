@@ -21,11 +21,11 @@ export function RegisterPage() {
             <p className="text-xs font-medium tracking-[0.18em] text-muted uppercase">
               Сохраняйте то, что важно
             </p>
-            <h2 className="max-w-md text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+            <p className="max-w-md text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
               Хорошие ссылки.
               <br />
               В одном месте.
-            </h2>
+            </p>
             <p className="max-w-md text-base leading-7 text-muted">
               Статьи, идеи и находки, к которым хочется вернуться. Начните свою
               коллекцию с Linkbook.

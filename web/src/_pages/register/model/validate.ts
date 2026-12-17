@@ -37,3 +37,11 @@ export function validateRegisterForm(
 
   return errors;
 }
+
+/** Single-field check for blur / clear-on-fix; uses the same rules as full validate. */
+export function validateRegisterField(
+  field: keyof RegisterFormValues,
+  values: RegisterFormValues,
+): string | undefined {
+  return validateRegisterForm(values)[field];
+}
