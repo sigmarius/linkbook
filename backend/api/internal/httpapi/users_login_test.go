@@ -222,13 +222,40 @@ func TestLoginUser(t *testing.T) {
 		assertError(t, second, http.StatusUnauthorized, "invalid_credentials")
 		assertError(t, third, http.StatusTooManyRequests, "rate_limited")
 	})
+
+	t.Run("rate_limited_uses_forwarded_for", func(t *testing.T) {
+		testutil.TruncateUsers(t, gdb)
+
+		lim := ratelimit.New(2, time.Minute)
+		limited := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, lim)
+		body := `{"email":"nobody@example.com","password":"password1"}`
+
+		// Same peer (proxy), different clients via X-Forwarded-For.
+		a1 := postLoginWithHeaders(t, limited, body, map[string]string{"X-Forwarded-For": "203.0.113.10"})
+		a2 := postLoginWithHeaders(t, limited, body, map[string]string{"X-Forwarded-For": "203.0.113.10"})
+		b1 := postLoginWithHeaders(t, limited, body, map[string]string{"X-Forwarded-For": "203.0.113.20"})
+		a3 := postLoginWithHeaders(t, limited, body, map[string]string{"X-Forwarded-For": "203.0.113.10"})
+
+		assertError(t, a1, http.StatusUnauthorized, "invalid_credentials")
+		assertError(t, a2, http.StatusUnauthorized, "invalid_credentials")
+		assertError(t, b1, http.StatusUnauthorized, "invalid_credentials")
+		assertError(t, a3, http.StatusTooManyRequests, "rate_limited")
+	})
 }
 
 func postLogin(t *testing.T, handler http.Handler, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return postLoginWithHeaders(t, handler, body, nil)
+}
+
+func postLoginWithHeaders(t *testing.T, handler http.Handler, body string, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
 
 	req := httptest.NewRequest(http.MethodPost, loginPath, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

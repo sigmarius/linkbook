@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 
 	"linkbook/api/internal/auth"
 	"linkbook/api/internal/ratelimit"
@@ -177,7 +178,18 @@ func loginUserHandler(svc *user.Service, jwtSecret string, loginLimiter *ratelim
 	}
 }
 
+// clientIP returns the caller IP for rate limiting.
+// Behind Next rewrite the peer is the web process, so prefer X-Forwarded-For
+// (leftmost) or X-Real-IP when present.
 func clientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if ip := strings.TrimSpace(strings.Split(xff, ",")[0]); ip != "" {
+			return ip
+		}
+	}
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		return xri
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
