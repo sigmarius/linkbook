@@ -33,3 +33,5 @@ Thumbs.db
 
 # Docker
 *.bak-*
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

@@ -1,0 +1,38 @@
+---
+description: Как открывать браузер через Playwright CLI так, чтобы пользователь его видел
+alwaysApply: true
+---
+
+# Playwright CLI - видимый браузер
+
+Триггер: пользователь просит открыть страницу, проверить UI, кликнуть/заполнить форму или иначе использовать Playwright CLI / playwright-cli.
+
+Полный гайд: [docs/guides/playwright-cli.md](docs/guides/playwright-cli.md). Skill: `.agents/skills/playwright-cli/SKILL.md`.
+
+## Когда пользователь должен видеть окно
+
+По умолчанию открывай **видимый** браузер:
+
+```bash
+playwright-cli open http://localhost:3000 --headed --browser=chrome
+```
+
+- Без `--headed` сессия headless: страница загружается, но пользователь ее не видит.
+- Frontend Linkbook: `http://localhost:3000`. API docs: `http://localhost:8080/docs/`.
+
+Не считай успехом один только снимок/URL в выводе CLI, если пользователь явно ждал видимое окно - подтверди, что окно headed и где его искать (новое окно Chrome, не обязательно вкладка в уже открытом профиле).
+
+## Подключение к браузеру пользователя
+
+`attach --extension` / remote debugging - только если пользователь явно просит работать **в своем** Chrome/Edge.
+
+После успешного attach:
+
+- навигируй через `goto`, не через `open` (иначе поднимется отдельная сессия и attach потеряется);
+- команды с именем сессии: `playwright-cli -s=<session> …`;
+- если вкладка не появилась у пользователя: проверь профиль (`list --all`), наличие Playwright Extension в этом профиле, либо предложи remote debugging (`chrome://inspect/#remote-debugging`).
+
+## Не делать
+
+- Не обещать, что headless-сессия появится во вкладках пользователя.
+- Не путать headed-окно агента с attach к уже открытому профилю пользователя - это разные режимы.

@@ -33,6 +33,16 @@ docker compose run --rm api go test ./...
 
 Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
 
+## Playwright CLI
+
+Проверка UI из терминала/чата. Если пользователь должен видеть окно - всегда `--headed`:
+
+```bash
+playwright-cli open http://localhost:3000 --headed --browser=chrome
+```
+
+Гайд: [docs/guides/playwright-cli.md](docs/guides/playwright-cli.md). Правило: [`.cursor/rules/playwright-cli.mdc`](.cursor/rules/playwright-cli.mdc).
+
 ## Правила проекта
 
 Оглавление: [docs/rules/README.md](docs/rules/README.md). Структура `docs/` - по skill `project-docs`.

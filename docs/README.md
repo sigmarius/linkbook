@@ -4,5 +4,7 @@
 |--------|------------|
 | [api/](api/) | HTTP API: Swagger/OpenAPI (swaggo), ReDoc HTML |
 | [api/index.html](api/index.html) | Просмотр контракта API в браузере |
+| [guides/](guides/) | Пошаговые гайды (установка и использование инструментов) |
+| [guides/playwright-cli.md](guides/playwright-cli.md) | Playwright CLI: установка, headed/headless, attach |
 | [rules/](rules/) | Правила и соглашения проекта (для агентов и команды) |
 | `tmp/` | Рабочие файлы (планы, заметки) - вне git |
