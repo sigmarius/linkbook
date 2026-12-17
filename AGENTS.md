@@ -34,6 +34,10 @@ docker compose run --rm api go test ./...
 Правила и worker: [docs/rules/testing.md](docs/rules/testing.md).  
 TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red-green-refactor/`](.agents/skills/tdd-red-green-refactor/).
 
+## PRD
+
+Продуктовые требования фич: [docs/prd/](docs/prd/). Пишется только по явному запросу скиллом [`.agents/skills/prd/`](.agents/skills/prd/) (интервью, без выдуманных требований).
+
 ## Документация API
 
 Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).

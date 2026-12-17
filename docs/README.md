@@ -8,6 +8,7 @@
 | [guides/playwright-cli.md](guides/playwright-cli.md) | Playwright CLI: установка, headed/headless, attach |
 | [guides/ui-ux-pro-max.md](guides/ui-ux-pro-max.md) | UI/UX Pro Max: установка скилла, Python, поиск рекомендаций |
 | [guides/lefthook.md](guides/lefthook.md) | Lefthook: git hooks, установка и настройка |
+| [prd/](prd/) | PRD фич: что и зачем (вход для research и plan) |
 | [rules/](rules/) | Правила и соглашения проекта (для агентов и команды) |
 | [web/](web/) | Frontend: FSD-слои, роутинг Next, переменные окружения API |
 | `tmp/` | Рабочие файлы (планы, заметки) - вне git |
