@@ -1,4 +1,4 @@
-# Lint config for Linkbook API. Auth is not required yet - security-defined is off until login lands.
+# Lint config for Linkbook API. Endpoints are mostly public; security-defined stays off until Bearer is required on protected routes.
 extends:
   - recommended
 

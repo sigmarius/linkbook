@@ -23,6 +23,47 @@ definitions:
         example: ok
         type: string
     type: object
+  httpapi.LoginRequest:
+    properties:
+      email:
+        example: alice@example.com
+        type: string
+      password:
+        example: password1
+        maxLength: 72
+        minLength: 8
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  httpapi.LoginResponse:
+    properties:
+      access_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        type: string
+      token_type:
+        example: Bearer
+        type: string
+      user:
+        $ref: '#/definitions/httpapi.LoginUser'
+    required:
+    - access_token
+    - token_type
+    - user
+    type: object
+  httpapi.LoginUser:
+    properties:
+      email:
+        example: alice@example.com
+        type: string
+      id:
+        example: 550e8400-e29b-41d4-a716-446655440000
+        type: string
+    required:
+    - email
+    - id
+    type: object
   httpapi.RegisterRequest:
     properties:
       email:
@@ -46,13 +87,59 @@ definitions:
 host: localhost:8080
 info:
   contact: {}
-  description: HTTP API Linkbook (сервис отложенного чтения ссылок). Регистрация не
-    выдает сессию и токен.
+  description: HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает
+    JWT; регистрация токен не выдает.
   license:
     name: MIT
   title: Linkbook API
   version: "1.0"
 paths:
+  /api/users/login:
+    post:
+      consumes:
+      - application/json
+      description: Проверяет email и пароль и возвращает JWT (HS256). Неверный email
+        и неверный пароль дают один ответ 401 invalid_credentials. Не больше 10 попыток
+        с одного IP за минуту (429 rate_limited). Тело запроса не больше 1024 байт.
+        Email обрезается и приводится к нижнему регистру.
+      operationId: loginUser
+      parameters:
+      - description: Login payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.LoginResponse'
+        "400":
+          description: invalid_body, invalid_email, or invalid_password
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: invalid_credentials
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "413":
+          description: invalid_body (body too large)
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "429":
+          description: rate_limited
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      summary: Login user
+      tags:
+      - Users
   /api/users/register:
     post:
       consumes:
@@ -113,9 +200,11 @@ paths:
       summary: Health check
       tags:
       - System
+schemes:
+- http
 swagger: "2.0"
 tags:
-- description: Регистрация и управление аккаунтами пользователей
+- description: Регистрация, вход и управление аккаунтами пользователей
   name: Users
 - description: 'Служебные эндпоинты: health-check и состояние инфраструктуры'
   name: System

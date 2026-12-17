@@ -24,6 +24,8 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       API_ADDR: ${API_ADDR:-:8080}
       API_DOCS_DIR: ${API_DOCS_DIR:-/docs-api}
+      # No default: a shared published secret would let anyone forge access tokens.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     ports:
       - "${API_PORT:-8080}:8080"
     volumes:

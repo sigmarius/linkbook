@@ -14,6 +14,8 @@ type Config struct {
 	Addr string
 	// DocsDir is the directory with ReDoc HTML (index.html). Empty disables /docs.
 	DocsDir string
+	// JWTSecret signs HS256 access tokens for login.
+	JWTSecret string
 }
 
 // FromEnv loads config from environment variables.
@@ -23,9 +25,13 @@ func FromEnv() (Config, error) {
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		Addr:        os.Getenv("API_ADDR"),
 		DocsDir:     os.Getenv("API_DOCS_DIR"),
+		JWTSecret:   os.Getenv("JWT_SECRET"),
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
+	}
+	if cfg.JWTSecret == "" {
+		return Config{}, fmt.Errorf("JWT_SECRET is required")
 	}
 	if cfg.Addr == "" {
 		cfg.Addr = ":8080"

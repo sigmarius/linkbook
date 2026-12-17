@@ -4,15 +4,23 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 
+	"linkbook/api/internal/auth"
+	"linkbook/api/internal/ratelimit"
 	"linkbook/api/internal/user"
 )
 
-// Caps register JSON so huge email/password strings cannot be buffered into memory.
-const maxRegisterBodyBytes = 1024
+// Caps auth JSON so huge email/password strings cannot be buffered into memory.
+const maxAuthBodyBytes = 1024
 
 type registerRequest struct {
+	Email    *string `json:"email"`
+	Password *string `json:"password"`
+}
+
+type loginRequest struct {
 	Email    *string `json:"email"`
 	Password *string `json:"password"`
 }
@@ -34,7 +42,7 @@ type registerRequest struct {
 // @Router			/api/users/register [post]
 func registerUserHandler(svc *user.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxRegisterBodyBytes)
+		r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
 
 		var req registerRequest
 		dec := json.NewDecoder(r.Body)
@@ -80,4 +88,99 @@ func registerUserHandler(svc *user.Service) http.HandlerFunc {
 			Email: created.Email,
 		})
 	}
+}
+
+// loginUserHandler authenticates POST /api/users/login.
+//
+// @Summary		Login user
+// @Description	Проверяет email и пароль и возвращает JWT (HS256). Неверный email и неверный пароль дают один ответ 401 invalid_credentials. Не больше 10 попыток с одного IP за минуту (429 rate_limited). Тело запроса не больше 1024 байт. Email обрезается и приводится к нижнему регистру.
+// @Tags			Users
+// @ID				loginUser
+// @Accept			json
+// @Produce		json
+// @Param			body	body		LoginRequest	true	"Login payload"
+// @Success		200		{object}	LoginResponse
+// @Failure		400		{object}	ErrorBody	"invalid_body, invalid_email, or invalid_password"
+// @Failure		401		{object}	ErrorBody	"invalid_credentials"
+// @Failure		413		{object}	ErrorBody	"invalid_body (body too large)"
+// @Failure		429		{object}	ErrorBody	"rate_limited"
+// @Failure		500		{object}	ErrorBody	"internal_error"
+// @Router			/api/users/login [post]
+func loginUserHandler(svc *user.Service, jwtSecret string, loginLimiter *ratelimit.Limiter) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if loginLimiter != nil && !loginLimiter.Allow(clientIP(r)) {
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many login attempts")
+			return
+		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+
+		var req loginRequest
+		dec := json.NewDecoder(r.Body)
+		if err := dec.Decode(&req); err != nil {
+			var maxBytesErr *http.MaxBytesError
+			switch {
+			case errors.Is(err, io.EOF):
+				writeError(w, http.StatusBadRequest, "invalid_body", "request body is required")
+			case errors.As(err, &maxBytesErr):
+				writeError(w, http.StatusRequestEntityTooLarge, "invalid_body", "request body is too large")
+			default:
+				writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+			}
+			return
+		}
+
+		if req.Email == nil {
+			writeError(w, http.StatusBadRequest, "invalid_email", "email is required")
+			return
+		}
+		if req.Password == nil {
+			writeError(w, http.StatusBadRequest, "invalid_password", "password is required")
+			return
+		}
+
+		// Fail before credential checks so a missing secret cannot leak account existence via 401 vs 500.
+		if jwtSecret == "" {
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+
+		loggedIn, err := svc.Login(*req.Email, *req.Password)
+		if err != nil {
+			switch {
+			case errors.Is(err, user.ErrInvalidEmail):
+				writeError(w, http.StatusBadRequest, "invalid_email", "email is invalid")
+			case errors.Is(err, user.ErrInvalidPassword):
+				writeError(w, http.StatusBadRequest, "invalid_password", "password is invalid")
+			case errors.Is(err, user.ErrInvalidCredentials):
+				writeError(w, http.StatusUnauthorized, "invalid_credentials", "email or password is incorrect")
+			default:
+				writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			}
+			return
+		}
+
+		token, err := auth.IssueAccessToken(jwtSecret, loggedIn.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+
+		writeJSON(w, http.StatusOK, LoginResponse{
+			AccessToken: token,
+			TokenType:   "Bearer",
+			User: LoginUser{
+				ID:    loggedIn.ID,
+				Email: loggedIn.Email,
+			},
+		})
+	}
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }

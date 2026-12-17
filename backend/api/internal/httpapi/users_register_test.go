@@ -30,7 +30,7 @@ type registerOK struct {
 
 func TestRegisterUser(t *testing.T) {
 	gdb := testutil.OpenDB(t)
-	handler := httpapi.NewRouter(gdb, "")
+	handler := httpapi.NewRouter(gdb, "", "")
 
 	t.Run("success", func(t *testing.T) {
 		testutil.TruncateUsers(t, gdb)
@@ -230,7 +230,7 @@ func TestRegisterUser(t *testing.T) {
 	t.Run("body_too_large", func(t *testing.T) {
 		testutil.TruncateUsers(t, gdb)
 
-		// Over maxRegisterBodyBytes (1024) so MaxBytesReader rejects before field validation.
+		// Over maxAuthBodyBytes (1024) so MaxBytesReader rejects before field validation.
 		body := `{"email":"big@example.com","password":"` + strings.Repeat("a", 2000) + `"}`
 		rec := postRegister(t, handler, body)
 		assertError(t, rec, http.StatusRequestEntityTooLarge, "invalid_body")
