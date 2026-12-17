@@ -7,4 +7,5 @@
 | [guides/](guides/) | Пошаговые гайды (установка и использование инструментов) |
 | [guides/playwright-cli.md](guides/playwright-cli.md) | Playwright CLI: установка, headed/headless, attach |
 | [rules/](rules/) | Правила и соглашения проекта (для агентов и команды) |
+| [web/](web/) | Frontend: FSD-слои, роутинг Next, переменные окружения API |
 | `tmp/` | Рабочие файлы (планы, заметки) - вне git |

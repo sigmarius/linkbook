@@ -1,13 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f4ef;
-  --foreground: #1c1917;
-  --muted: #78716c;
-  --accent: #0f766e;
+  --background: #f4f4f2;
+  --foreground: #111111;
+  --muted: #6b6b6b;
+  --accent: #111111;
   --card: #ffffff;
-  --border: #e7e5e4;
-  --radius: 0.75rem;
+  --border: #d6d6d2;
+  --danger: #b91c1c;
+  --surface-dark: #1a1a1a;
+  --surface-soft: #ecece8;
+  --radius: 0.25rem;
 }
 
 @theme inline {
@@ -17,6 +20,9 @@
   --color-accent: var(--accent);
   --color-card: var(--card);
   --color-border: var(--border);
+  --color-danger: var(--danger);
+  --color-surface-dark: var(--surface-dark);
+  --color-surface-soft: var(--surface-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --radius-lg: var(--radius);
