@@ -38,6 +38,10 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 Продуктовые требования фич: [docs/prd/](docs/prd/). Пишется только по явному запросу скиллом [`.agents/skills/prd/`](.agents/skills/prd/) (интервью, без выдуманных требований).
 
+## Research
+
+Открытые вопросы PRD → отчет в `docs/tmp/research/`, принятые решения в [docs/decisions/](docs/decisions/). Только по явному запросу скиллом [`.agents/skills/research/`](.agents/skills/research/) (проверка источников, без догадок).
+
 ## Документация API
 
 Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).

@@ -18,9 +18,9 @@ PRD (Product Requirements Document) - продуктовое описание ф
 |-----|-----|
 | PRD фич | этот каталог `docs/prd/` (под git, навсегда) |
 | Временный план реализации | `docs/tmp/plans/` (вне git) |
-| Технические решения | `docs/decisions/` (ADR) |
+| Технические решения | [`docs/decisions/`](../decisions/) (ADR, скилл research) |
 
-Пишется скиллом [`.agents/skills/prd/`](../../.agents/skills/prd/) через интервью с пользователем. Скилл запускается только по явному запросу, не на любую правку.
+Пишется скиллом [`.agents/skills/prd/`](../../.agents/skills/prd/) через интервью с пользователем. Скилл запускается только по явному запросу, не на любую правку. Research по «Открытым вопросам» - скилл [`.agents/skills/research/`](../../.agents/skills/research/).
 
 Шаблон разделов: [`.agents/skills/prd/references/template.md`](../../.agents/skills/prd/references/template.md).
 
