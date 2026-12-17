@@ -27,6 +27,8 @@ backend/worker/tmp/
 .idea/
 .openidea/
 .vscode/
+# Agent-specific skill symlinks (canonical copy lives in .agents/skills/)
+.grok/
 *.swp
 .DS_Store
 Thumbs.db
