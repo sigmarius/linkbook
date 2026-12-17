@@ -1,6 +1,7 @@
 package user
 
 import (
+	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 const (
@@ -17,12 +19,23 @@ const (
 	maxPasswordBytes = 72
 )
 
-// Service registers users with validation and password hashing.
+// Precomputed so unknown-email logins still pay bcrypt cost (timing parity with wrong password).
+var dummyPasswordHash = mustBcryptHash("timing-dummy-password-not-a-real-secret")
+
+func mustBcryptHash(plain string) string {
+	hash, err := bcrypt.GenerateFromPassword([]byte(plain), bcrypt.DefaultCost)
+	if err != nil {
+		panic("user: bcrypt dummy hash: " + err.Error())
+	}
+	return string(hash)
+}
+
+// Service registers and authenticates users with validation and password hashing.
 type Service struct {
 	repo *Repository
 }
 
-// NewService constructs a registration service.
+// NewService constructs a user auth service.
 func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
@@ -48,6 +61,32 @@ func (s *Service) Register(rawEmail, rawPassword string) (*User, error) {
 	}
 	if err := s.repo.Create(u); err != nil {
 		return nil, err
+	}
+	return u, nil
+}
+
+// Login validates credentials and returns the matching user.
+// Unknown email and wrong password both yield ErrInvalidCredentials.
+func (s *Service) Login(rawEmail, rawPassword string) (*User, error) {
+	email, err := normalizeEmail(rawEmail)
+	if err != nil {
+		return nil, err
+	}
+	if err := validatePassword(rawPassword); err != nil {
+		return nil, err
+	}
+
+	u, err := s.repo.FindByEmail(email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			_ = bcrypt.CompareHashAndPassword([]byte(dummyPasswordHash), []byte(rawPassword))
+			return nil, ErrInvalidCredentials
+		}
+		return nil, fmt.Errorf("find user: %w", err)
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(rawPassword)); err != nil {
+		return nil, ErrInvalidCredentials
 	}
 	return u, nil
 }

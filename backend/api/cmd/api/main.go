@@ -2,13 +2,14 @@
 //
 // @title			Linkbook API
 // @version		1.0
-// @description	HTTP API Linkbook (сервис отложенного чтения ссылок). Регистрация не выдает сессию и токен.
+// @description	HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает.
 // @license.name	MIT
 // @host			localhost:8080
 // @BasePath		/
+// @schemes		http
 //
 // @tag.name		Users
-// @tag.description	Регистрация и управление аккаунтами пользователей
+// @tag.description	Регистрация, вход и управление аккаунтами пользователей
 // @tag.name		System
 // @tag.description	Служебные эндпоинты: health-check и состояние инфраструктуры
 package main
@@ -40,7 +41,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:    cfg.Addr,
-		Handler: httpapi.NewRouter(gdb, cfg.DocsDir),
+		Handler: httpapi.NewRouter(gdb, cfg.DocsDir, cfg.JWTSecret),
 	}
 
 	log.Printf("api listening on %s", cfg.Addr)

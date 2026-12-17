@@ -1,7 +1,10 @@
 {
+    "schemes": [
+        "http"
+    ],
     "swagger": "2.0",
     "info": {
-        "description": "HTTP API Linkbook (сервис отложенного чтения ссылок). Регистрация не выдает сессию и токен.",
+        "description": "HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает.",
         "title": "Linkbook API",
         "contact": {},
         "license": {
@@ -12,6 +15,71 @@
     "host": "localhost:8080",
     "basePath": "/",
     "paths": {
+        "/api/users/login": {
+            "post": {
+                "description": "Проверяет email и пароль и возвращает JWT (HS256). Неверный email и неверный пароль дают один ответ 401 invalid_credentials. Не больше 10 попыток с одного IP за минуту (429 rate_limited). Тело запроса не больше 1024 байт. Email обрезается и приводится к нижнему регистру.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Login user",
+                "operationId": "loginUser",
+                "parameters": [
+                    {
+                        "description": "Login payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.LoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.LoginResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_body, invalid_email, or invalid_password",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "401": {
+                        "description": "invalid_credentials",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "413": {
+                        "description": "invalid_body (body too large)",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "429": {
+                        "description": "rate_limited",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
         "/api/users/register": {
             "post": {
                 "description": "Создает аккаунт по email и паролю. Сессию и токен не возвращает. Тело запроса не больше 1024 байт. Email только ASCII, обрезается и приводится к нижнему регистру; адреса с +tag и точками считаются разными. Пароль: 8..72 руны и не больше 72 байт UTF-8.",
@@ -134,6 +202,63 @@
                 }
             }
         },
+        "httpapi.LoginRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "alice@example.com"
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 72,
+                    "minLength": 8,
+                    "example": "password1"
+                }
+            }
+        },
+        "httpapi.LoginResponse": {
+            "type": "object",
+            "required": [
+                "access_token",
+                "token_type",
+                "user"
+            ],
+            "properties": {
+                "access_token": {
+                    "type": "string",
+                    "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                },
+                "token_type": {
+                    "type": "string",
+                    "example": "Bearer"
+                },
+                "user": {
+                    "$ref": "#/definitions/httpapi.LoginUser"
+                }
+            }
+        },
+        "httpapi.LoginUser": {
+            "type": "object",
+            "required": [
+                "email",
+                "id"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "alice@example.com"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                }
+            }
+        },
         "httpapi.RegisterRequest": {
             "type": "object",
             "properties": {
@@ -165,7 +290,7 @@
     },
     "tags": [
         {
-            "description": "Регистрация и управление аккаунтами пользователей",
+            "description": "Регистрация, вход и управление аккаунтами пользователей",
             "name": "Users"
         },
         {

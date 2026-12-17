@@ -20,7 +20,7 @@ func TestDocsIndex(t *testing.T) {
 		t.Fatalf("write index: %v", err)
 	}
 
-	handler := httpapi.NewRouter(gdb, dir)
+	handler := httpapi.NewRouter(gdb, dir, "")
 
 	t.Run("redirect_docs", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/docs", nil)

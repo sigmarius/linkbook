@@ -12,6 +12,25 @@ type RegisterResponse struct {
 	Email string `json:"email" example:"alice@example.com"`
 }
 
+// LoginRequest is the JSON body for POST /api/users/login.
+type LoginRequest struct {
+	Email    string `json:"email" binding:"required" example:"alice@example.com"`
+	Password string `json:"password" binding:"required" example:"password1" minLength:"8" maxLength:"72"`
+}
+
+// LoginUser is the authenticated user embedded in a login response.
+type LoginUser struct {
+	ID    string `json:"id" binding:"required" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Email string `json:"email" binding:"required" example:"alice@example.com"`
+}
+
+// LoginResponse is returned after a successful login.
+type LoginResponse struct {
+	AccessToken string    `json:"access_token" binding:"required" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."`
+	TokenType   string    `json:"token_type" binding:"required" example:"Bearer"`
+	User        LoginUser `json:"user" binding:"required"`
+}
+
 // ErrorBody is the standard API error envelope.
 type ErrorBody struct {
 	Error APIError `json:"error"`

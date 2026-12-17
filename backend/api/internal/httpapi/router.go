@@ -2,21 +2,38 @@ package httpapi
 
 import (
 	"net/http"
+	"time"
 
+	"linkbook/api/internal/ratelimit"
 	"linkbook/api/internal/user"
 
 	"gorm.io/gorm"
 )
 
+const (
+	loginRateLimit  = 10
+	loginRateWindow = time.Minute
+)
+
 // NewRouter builds the HTTP mux for the API.
 // docsDir is the filesystem path to ReDoc assets (docs/api); empty disables /docs.
-func NewRouter(gdb *gorm.DB, docsDir string) http.Handler {
+// jwtSecret signs access tokens for login; empty makes every credentialed login attempt return 500
+// (no 401/500 oracle). Production loads a non-empty value via JWT_SECRET.
+// Login is limited to loginRateLimit attempts per client IP per loginRateWindow.
+func NewRouter(gdb *gorm.DB, docsDir, jwtSecret string) http.Handler {
+	return NewRouterWithLoginLimiter(gdb, docsDir, jwtSecret, ratelimit.New(loginRateLimit, loginRateWindow))
+}
+
+// NewRouterWithLoginLimiter is like NewRouter but uses the given login limiter.
+// Pass nil to disable login rate limiting (tests).
+func NewRouterWithLoginLimiter(gdb *gorm.DB, docsDir, jwtSecret string, loginLimiter *ratelimit.Limiter) http.Handler {
 	repo := user.NewRepository(gdb)
 	svc := user.NewService(repo)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler(gdb))
 	mux.HandleFunc("POST /api/users/register", registerUserHandler(svc))
+	mux.HandleFunc("POST /api/users/login", loginUserHandler(svc, jwtSecret, loginLimiter))
 	mountDocs(mux, docsDir)
 	return mux
 }
