@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"sync"
+	"time"
 )
 
 // MemoryStore is an in-memory queue used by unit tests.
@@ -35,8 +36,12 @@ func (s *MemoryStore) Claim(ctx context.Context) (*Card, error) {
 }
 
 // Finalize writes the terminal status. A later write must not wipe a card
-// that is already ready or error.
+// that is already ready or error. A canceled context fails the write, matching Postgres.
 func (s *MemoryStore) Finalize(ctx context.Context, card Card) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -51,6 +56,32 @@ func (s *MemoryStore) Finalize(ctx context.Context, card Card) error {
 		return nil
 	}
 	return nil
+}
+
+// ReapExpired marks processing cards whose deadline is at or before now as error.
+func (s *MemoryStore) ReapExpired(ctx context.Context, now time.Time) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	n := 0
+	for i := range s.cards {
+		if s.cards[i].Status != StatusProcessing {
+			continue
+		}
+		deadline := s.cards[i].ProcessingDeadlineAt
+		if deadline == nil || deadline.After(now) {
+			continue
+		}
+		s.cards[i].Status = StatusError
+		s.cards[i].Title = ""
+		s.cards[i].HTML = ""
+		n++
+	}
+	return n, nil
 }
 
 // Get returns a card by id.

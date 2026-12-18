@@ -3,6 +3,7 @@ package link
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -27,6 +28,30 @@ func (r *Repository) Create(item *Link) error {
 		return ErrAlreadySaved
 	}
 	return fmt.Errorf("create link: %w", err)
+}
+
+// ExpireOverdue marks processing cards as error when their deadline has passed.
+// Cards created before the deadline column existed use created_at plus ProcessingLimit.
+func (r *Repository) ExpireOverdue(now time.Time) error {
+	cutoff := now.Add(-ProcessingLimit)
+	err := r.db.Model(&Link{}).
+		Where(
+			"status = ? AND ((processing_deadline_at IS NOT NULL AND processing_deadline_at <= ?) OR (processing_deadline_at IS NULL AND created_at <= ?))",
+			StatusProcessing,
+			now,
+			cutoff,
+		).
+		Updates(map[string]any{
+			"status":       StatusError,
+			"title":        "",
+			"content_html": "",
+			"claimed_at":   nil,
+			"updated_at":   now,
+		}).Error
+	if err != nil {
+		return fmt.Errorf("expire overdue links: %w", err)
+	}
+	return nil
 }
 
 // ListByUser returns the owner's links, newest first.
