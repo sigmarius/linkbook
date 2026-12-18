@@ -40,7 +40,7 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 ## Research
 
-Открытые вопросы PRD → отчет в `docs/tmp/research/`, принятые решения в [docs/decisions/](docs/decisions/). Только по явному запросу скиллом [`.agents/skills/research/`](.agents/skills/research/) (проверка источников, без догадок).
+Открытые вопросы PRD → отчет в [docs/research/](docs/research/), прототип при необходимости в `docs/tmp/research/`, принятые решения в [docs/decisions/](docs/decisions/). Только по явному запросу скиллом [`.agents/skills/research/`](.agents/skills/research/) (проверка источников, без догадок).
 
 ## Feature plan
 

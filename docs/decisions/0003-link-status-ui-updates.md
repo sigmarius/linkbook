@@ -13,7 +13,7 @@ updated: 2026-12-17
 
 После сохранения карточка сразу в статусе "Обрабатываем ссылку..."; UI должен узнать о появлении заголовка, готовности текста или ошибке, не блокируя список. В веб-клиенте access token хранится в `localStorage`, запросы идут с `Authorization: Bearer`. Открытый вопрос research: как UI узнает об обновлении карточки.
 
-Отчет: `docs/tmp/research/link-processing-after-save/report.md`.
+Отчет: `docs/research/link-processing-after-save/report.md`.
 
 ## Варианты
 

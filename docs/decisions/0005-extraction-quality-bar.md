@@ -13,7 +13,7 @@ updated: 2026-12-17
 
 PRD допускает сбой обработки (сеть, 404, paywall, не статья): карточка со статусом ошибки, URL сохранен. Нужно договориться, что считать достаточным успехом извлечения на разных сайтах, включая paywall и нетипичную разметку. Открытый вопрос research: качество извлечения.
 
-Отчет: `docs/tmp/research/link-processing-after-save/report.md`. Экстрактор: go-domdistiller (`0001`).
+Отчет: `docs/research/link-processing-after-save/report.md`. Экстрактор: go-domdistiller (`0001`).
 
 ## Варианты
 

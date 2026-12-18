@@ -4,7 +4,7 @@
 
 Архитектурные и технические решения (ADR): **что выбрали и почему**, плюс отвергнутые варианты.
 
-Документ фиксирует итог research по одному открытому вопросу PRD. Подробный отчет, прототипы и сырые заметки сюда не кладем - они во временном `docs/tmp/research/` (вне git).
+Документ фиксирует итог research по одному открытому вопросу PRD. Подробный отчет, сравнение и источники кладем в [`docs/research/`](../research/) (под git). Прототипы - во временном `docs/tmp/research/` (вне git). Сюда, в `docs/decisions/`, - только короткий канон выбора.
 
 ## Зачем нужен
 
@@ -16,14 +16,15 @@
 | Что | Где |
 |-----|-----|
 | PRD фич | [`docs/prd/`](../prd/) (под git) |
-| Отчет и прототипы research | `docs/tmp/research/` (вне git, на время фичи) |
+| Отчет research | [`docs/research/`](../research/) (под git) |
+| Прототипы research | `docs/tmp/research/` (вне git, на время фичи) |
 | Принятые решения | этот каталог `docs/decisions/` (под git, навсегда) |
 | План реализации фичи | [`docs/plans/`](../plans/) (под git, скилл feature-plan) |
 | Операционный план задачи | `docs/tmp/plans/` (вне git, режим Plan Cursor) |
 
 Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) после явного выбора пользователя. Скилл запускается только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/) (только явный вызов; не режим Plan Cursor).
 
-Шаблон: [`.agents/skills/research/references/decision.md`](../../.agents/skills/research/references/decision.md).
+Шаблон отчета research: [`.agents/skills/research/references/reference.md`](../../.agents/skills/research/references/reference.md). ADR повторяет сжато те же разделы: контекст, варианты, решение, последствия.
 
 ## Именование и статусы
 
@@ -31,3 +32,4 @@
 - **Один открытый вопрос PRD - один файл решения.**
 - `status` в frontmatter: `proposed` → `accepted`; при смене решения - новый файл, у старого `superseded by NNNN`.
 - Принятый ADR не переписывать по месту.
+- Пока пользователь не выбрал вариант, ADR не создавать.

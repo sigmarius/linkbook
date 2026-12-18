@@ -9,6 +9,7 @@
 | [guides/ui-ux-pro-max.md](guides/ui-ux-pro-max.md) | UI/UX Pro Max: установка скилла, Python, поиск рекомендаций |
 | [guides/lefthook.md](guides/lefthook.md) | Lefthook: git hooks, установка и настройка |
 | [prd/](prd/) | PRD фич: что и зачем (вход для research и feature-plan) |
+| [research/](research/) | Отчеты research: варианты, сравнение, источники (под git) |
 | [decisions/](decisions/) | ADR: что выбрали и почему (итог research) |
 | [plans/](plans/) | Планы реализации фич по фазам (скилл feature-plan, под git) |
 | [rules/](rules/) | Правила и соглашения проекта (для агентов и команды) |

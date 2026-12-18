@@ -69,5 +69,5 @@ disable-model-invocation: true
 ## Чего не делать
 
 - Не выдумывать сценарии, критерии и границы "для полноты".
-- Не смешивать PRD с планом реализации фичи (скилл `feature-plan` / `docs/plans/`), операционным планом задачи (`docs/tmp/plans/`, режим Plan Cursor) и с ADR (`docs/decisions/`).
+- Не смешивать PRD с планом реализации фичи (скилл `feature-plan` / `docs/plans/`), операционным планом задачи (`docs/tmp/plans/`, режим Plan Cursor), отчетами research (`docs/research/`) и с ADR (`docs/decisions/`).
 - Не переходить к коду в рамках этого скилла, пока пользователь отдельно не попросит.

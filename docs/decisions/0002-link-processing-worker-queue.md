@@ -13,7 +13,7 @@ updated: 2026-12-17
 
 В репозитории уже есть сервис `worker` (заглушка с ticker) и Postgres в docker compose; Redis нет. После сохранения ссылки обработка должна идти в фоне. Открытый вопрос research: как worker подхватывает сохраненные ссылки.
 
-Отчет: `docs/tmp/research/link-processing-after-save/report.md`.
+Отчет: `docs/research/link-processing-after-save/report.md`.
 
 ## Варианты
 
