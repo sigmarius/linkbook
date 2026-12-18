@@ -100,6 +100,83 @@ func TestPostgresClaimAndIdempotentFinalize(t *testing.T) {
 	}
 }
 
+func TestPostgresReapExpiredProcessing(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	if !strings.Contains(dsn, "dbname=linkbook_test") {
+		t.Fatalf("refusing to run store tests against DSN %q", dsn)
+	}
+
+	gdb := openTestDB(t, dsn)
+	pg, err := store.Open(dsn)
+	if err != nil {
+		t.Skipf("test database unavailable: %v", err)
+	}
+
+	if err := gdb.Exec("TRUNCATE TABLE links").Error; err != nil {
+		t.Fatalf("truncate links: %v", err)
+	}
+
+	now := time.Now().UTC()
+	expiredID := uuid.NewString()
+	freshID := uuid.NewString()
+	past := now.Add(-time.Minute)
+	future := now.Add(2 * time.Minute)
+
+	expired := store.Link{
+		ID:                   expiredID,
+		UserID:               uuid.NewString(),
+		URL:                  "https://example.com/expired",
+		NormalizedURL:        "https://example.com/expired",
+		Status:               process.StatusProcessing,
+		ProcessingDeadlineAt: &past,
+		CreatedAt:            now.Add(-3 * time.Minute),
+		UpdatedAt:            now.Add(-3 * time.Minute),
+	}
+	fresh := store.Link{
+		ID:                   freshID,
+		UserID:               uuid.NewString(),
+		URL:                  "https://example.com/fresh",
+		NormalizedURL:        "https://example.com/fresh",
+		Status:               process.StatusProcessing,
+		ProcessingDeadlineAt: &future,
+		CreatedAt:            now,
+		UpdatedAt:            now,
+	}
+	if err := gdb.Create(&expired).Error; err != nil {
+		t.Fatalf("insert expired: %v", err)
+	}
+	if err := gdb.Create(&fresh).Error; err != nil {
+		t.Fatalf("insert fresh: %v", err)
+	}
+
+	n, err := pg.ReapExpired(context.Background(), now)
+	if err != nil {
+		t.Fatalf("ReapExpired: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("reaped = %d, want 1", n)
+	}
+
+	var gotExpired store.Link
+	if err := gdb.First(&gotExpired, "id = ?", expiredID).Error; err != nil {
+		t.Fatalf("reload expired: %v", err)
+	}
+	if gotExpired.Status != process.StatusError {
+		t.Fatalf("expired status = %q, want error", gotExpired.Status)
+	}
+
+	var gotFresh store.Link
+	if err := gdb.First(&gotFresh, "id = ?", freshID).Error; err != nil {
+		t.Fatalf("reload fresh: %v", err)
+	}
+	if gotFresh.Status != process.StatusProcessing {
+		t.Fatalf("fresh status = %q, want processing", gotFresh.Status)
+	}
+}
+
 func openTestDB(t *testing.T, dsn string) *gorm.DB {
 	t.Helper()
 	gdb, err := gorm.Open(postgres.Open(dsn), &gorm.Config{

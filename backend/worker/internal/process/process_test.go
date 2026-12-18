@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"linkbook/worker/internal/process"
 )
@@ -154,6 +155,114 @@ func TestFinalizeTwiceDoesNotBreakReadyCard(t *testing.T) {
 	}
 	if got.HTML != first.HTML {
 		t.Fatal("cleaned HTML was overwritten by the second write")
+	}
+}
+
+type hangFetcher struct{}
+
+func (hangFetcher) Fetch(ctx context.Context, pageURL string) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+// ctxStore fails Finalize on a canceled context, the same way Postgres does.
+type ctxStore struct {
+	*process.MemoryStore
+}
+
+func (s ctxStore) Finalize(ctx context.Context, card process.Card) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.MemoryStore.Finalize(ctx, card)
+}
+
+func TestRunOnceFinalizesErrorAfterProcessingTimeout(t *testing.T) {
+	store := ctxStore{process.NewMemoryStore(process.Card{
+		ID:     "card-timeout",
+		URL:    "https://example.com/slow",
+		Status: process.StatusProcessing,
+	})}
+	worker := &process.Worker{
+		Store:   store,
+		Fetcher: hangFetcher{},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+
+	claimed, err := worker.RunOnce(ctx)
+	if err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+	if !claimed {
+		t.Fatal("expected worker to claim the processing card")
+	}
+
+	got, ok := store.Get("card-timeout")
+	if !ok {
+		t.Fatal("card disappeared")
+	}
+	if got.Status != process.StatusError {
+		t.Fatalf("status = %q, want error after processing timeout", got.Status)
+	}
+	if got.URL != "https://example.com/slow" {
+		t.Fatalf("url = %q, want original URL kept", got.URL)
+	}
+}
+
+func TestReapExpiredMovesProcessingToError(t *testing.T) {
+	past := time.Now().UTC().Add(-time.Second)
+	future := time.Now().UTC().Add(2 * time.Minute)
+	store := process.NewMemoryStore(
+		process.Card{
+			ID:                   "expired",
+			URL:                  "https://example.com/expired",
+			Status:               process.StatusProcessing,
+			ProcessingDeadlineAt: &past,
+		},
+		process.Card{
+			ID:                   "fresh",
+			URL:                  "https://example.com/fresh",
+			Status:               process.StatusProcessing,
+			ProcessingDeadlineAt: &future,
+		},
+		process.Card{
+			ID:                   "ready",
+			URL:                  "https://example.com/ready",
+			Status:               process.StatusReady,
+			Title:                "Already done",
+			ProcessingDeadlineAt: &past,
+		},
+	)
+
+	n, err := store.ReapExpired(context.Background(), time.Now().UTC())
+	if err != nil {
+		t.Fatalf("ReapExpired: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("reaped = %d, want 1", n)
+	}
+
+	expired, _ := store.Get("expired")
+	if expired.Status != process.StatusError {
+		t.Fatalf("expired status = %q, want error", expired.Status)
+	}
+	if expired.URL != "https://example.com/expired" {
+		t.Fatalf("expired url = %q, want original URL kept", expired.URL)
+	}
+
+	fresh, _ := store.Get("fresh")
+	if fresh.Status != process.StatusProcessing {
+		t.Fatalf("fresh status = %q, want processing", fresh.Status)
+	}
+
+	ready, _ := store.Get("ready")
+	if ready.Status != process.StatusReady {
+		t.Fatalf("ready status = %q, want ready", ready.Status)
+	}
+	if ready.Title != "Already done" {
+		t.Fatalf("ready title = %q, want Already done", ready.Title)
 	}
 }
 

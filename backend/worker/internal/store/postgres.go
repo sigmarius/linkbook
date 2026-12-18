@@ -16,17 +16,18 @@ import (
 // Link maps the shared links table. Schema is owned by API AutoMigrate;
 // the worker keeps the same columns so claim and result writes stay compatible.
 type Link struct {
-	ID            string     `gorm:"type:uuid;primaryKey"`
-	UserID        string     `gorm:"type:uuid;not null"`
-	URL           string     `gorm:"not null"`
-	NormalizedURL string     `gorm:"not null"`
-	Status        string     `gorm:"not null"`
-	Title         string     `gorm:"not null;default:''"`
-	ContentHTML   string     `gorm:"column:content_html;not null;default:''"`
-	Domain        string     `gorm:"not null;default:''"`
-	ClaimedAt     *time.Time `gorm:"column:claimed_at"`
-	CreatedAt     time.Time  `gorm:"not null"`
-	UpdatedAt     time.Time  `gorm:"not null"`
+	ID                   string     `gorm:"type:uuid;primaryKey"`
+	UserID               string     `gorm:"type:uuid;not null"`
+	URL                  string     `gorm:"not null"`
+	NormalizedURL        string     `gorm:"not null"`
+	Status               string     `gorm:"not null"`
+	Title                string     `gorm:"not null;default:''"`
+	ContentHTML          string     `gorm:"column:content_html;not null;default:''"`
+	Domain               string     `gorm:"not null;default:''"`
+	ClaimedAt            *time.Time `gorm:"column:claimed_at"`
+	ProcessingDeadlineAt *time.Time `gorm:"column:processing_deadline_at"`
+	CreatedAt            time.Time  `gorm:"not null"`
+	UpdatedAt            time.Time  `gorm:"not null"`
 }
 
 // TableName keeps the worker model on the API links table.
@@ -67,8 +68,13 @@ func (p *Postgres) Claim(ctx context.Context) (*process.Card, error) {
 
 	err := p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row Link
+		now := time.Now().UTC()
 		result := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
-			Where("status = ? AND claimed_at IS NULL", process.StatusProcessing).
+			Where(
+				"status = ? AND claimed_at IS NULL AND (processing_deadline_at IS NULL OR processing_deadline_at > ?)",
+				process.StatusProcessing,
+				now,
+			).
 			Order("created_at ASC").
 			Limit(1).
 			Find(&row)
@@ -79,7 +85,6 @@ func (p *Postgres) Claim(ctx context.Context) (*process.Card, error) {
 			return nil
 		}
 
-		now := time.Now().UTC()
 		if err := tx.Model(&Link{}).Where("id = ?", row.ID).Updates(map[string]any{
 			"claimed_at": now,
 			"updated_at": now,
@@ -121,4 +126,28 @@ func (p *Postgres) Finalize(ctx context.Context, card process.Card) error {
 		return fmt.Errorf("finalize link: %w", result.Error)
 	}
 	return nil
+}
+
+// ReapExpired marks processing cards as error when the deadline has passed.
+// Rows without a deadline expire from created_at plus the same processing limit.
+func (p *Postgres) ReapExpired(ctx context.Context, now time.Time) (int64, error) {
+	cutoff := now.Add(-process.ProcessingTimeout)
+	result := p.db.WithContext(ctx).Model(&Link{}).
+		Where(
+			"status = ? AND ((processing_deadline_at IS NOT NULL AND processing_deadline_at <= ?) OR (processing_deadline_at IS NULL AND created_at <= ?))",
+			process.StatusProcessing,
+			now,
+			cutoff,
+		).
+		Updates(map[string]any{
+			"status":       process.StatusError,
+			"title":        "",
+			"content_html": "",
+			"claimed_at":   nil,
+			"updated_at":   now,
+		})
+	if result.Error != nil {
+		return 0, fmt.Errorf("reap expired links: %w", result.Error)
+	}
+	return result.RowsAffected, nil
 }

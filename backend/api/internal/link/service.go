@@ -3,6 +3,7 @@ package link
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"linkbook/api/internal/urlnormalize"
 )
@@ -35,11 +36,13 @@ func (s *Service) Create(userID, rawURL string) (*Link, error) {
 		}
 	}
 
+	deadline := time.Now().UTC().Add(ProcessingLimit)
 	item := &Link{
-		UserID:        userID,
-		URL:           strings.TrimSpace(rawURL),
-		NormalizedURL: normalized,
-		Status:        StatusProcessing,
+		UserID:               userID,
+		URL:                  strings.TrimSpace(rawURL),
+		NormalizedURL:        normalized,
+		Status:               StatusProcessing,
+		ProcessingDeadlineAt: &deadline,
 	}
 	if err := s.repo.Create(item); err != nil {
 		if errors.Is(err, ErrAlreadySaved) {
@@ -51,7 +54,12 @@ func (s *Service) Create(userID, rawURL string) (*Link, error) {
 }
 
 // List returns the owner's cards. Other users' links are never included.
+// Overdue processing cards are persisted as error before the list is read, so a
+// stopped worker still lets polling and reload leave "processing".
 func (s *Service) List(userID string) ([]Link, error) {
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return nil, err
+	}
 	return s.repo.ListByUser(userID)
 }
 

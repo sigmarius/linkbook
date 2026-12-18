@@ -38,8 +38,22 @@ func main() {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 
+	reapOnce := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		n, err := pg.ReapExpired(ctx, time.Now().UTC())
+		if err != nil {
+			log.Printf("reap: %v", err)
+			return
+		}
+		if n > 0 {
+			log.Printf("reaped %d expired card(s)", n)
+		}
+	}
+
 	processOnce := func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		reapOnce()
+		ctx, cancel := context.WithTimeout(context.Background(), process.ProcessingTimeout)
 		defer cancel()
 		claimed, err := worker.RunOnce(ctx)
 		if err != nil {

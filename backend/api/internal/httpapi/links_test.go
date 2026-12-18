@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"linkbook/api/internal/httpapi"
 	"linkbook/api/internal/testutil"
@@ -109,6 +110,67 @@ func TestCreateAndListLinks(t *testing.T) {
 		}
 		if got.Links[0].URL != "https://example.com/article" {
 			t.Fatalf("list url = %q, want https://example.com/article", got.Links[0].URL)
+		}
+
+		var deadline *time.Time
+		if err := gdb.Raw(
+			"SELECT processing_deadline_at FROM links WHERE id = ?",
+			created.ID,
+		).Scan(&deadline).Error; err != nil {
+			t.Fatalf("read processing_deadline_at: %v", err)
+		}
+		if deadline == nil || deadline.IsZero() {
+			t.Fatal("expected processing_deadline_at to be set on create")
+		}
+		delta := deadline.Sub(time.Now().UTC())
+		if delta < 90*time.Second || delta > 150*time.Second {
+			t.Fatalf("processing deadline delta = %s, want about 2 minutes", delta)
+		}
+	})
+
+	t.Run("list_expires_overdue_processing", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "deadline@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/stuck"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+
+		past := time.Now().UTC().Add(-time.Minute)
+		if err := gdb.Exec(
+			"UPDATE links SET processing_deadline_at = ? WHERE id = ?",
+			past,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("set expired deadline: %v", err)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		var got listLinksOK
+		decodeJSON(t, list.Body, &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].Status != "error" {
+			t.Fatalf("status = %q, want error after expired deadline", got.Links[0].Status)
+		}
+		if got.Links[0].URL != "https://example.com/stuck" {
+			t.Fatalf("url = %q, want saved URL", got.Links[0].URL)
+		}
+
+		again := getLinks(t, handler, token)
+		if again.Code != http.StatusOK {
+			t.Fatalf("reload list status = %d, body = %s", again.Code, again.Body.String())
+		}
+		decodeJSON(t, again.Body, &got)
+		if len(got.Links) != 1 || got.Links[0].Status != "error" {
+			t.Fatalf("reload status = %+v, want persisted error", got.Links)
 		}
 	})
 

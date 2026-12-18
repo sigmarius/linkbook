@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"strings"
+	"time"
 
 	"linkbook/worker/internal/extract"
 )
@@ -14,14 +15,21 @@ const (
 	StatusError      = "error"
 )
 
+// ProcessingTimeout is how long fetch and extract may run before the card is failed.
+const ProcessingTimeout = 2 * time.Minute
+
+// finalizeTimeout is a short write window after the processing context has already expired.
+const finalizeTimeout = 5 * time.Second
+
 // Card is a saved link claimed by the worker.
 type Card struct {
-	ID     string
-	URL    string
-	Status string
-	Title  string
-	HTML   string
-	Domain string
+	ID                   string
+	URL                  string
+	Status               string
+	Title                string
+	HTML                 string
+	Domain               string
+	ProcessingDeadlineAt *time.Time
 }
 
 // Store claims processing cards and writes the terminal status.
@@ -61,7 +69,7 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 		updated.Status = StatusError
 		updated.Title = ""
 		updated.HTML = ""
-		if err := w.Store.Finalize(ctx, updated); err != nil {
+		if err := finalizeCard(w.Store, ctx, updated); err != nil {
 			return true, err
 		}
 		return true, nil
@@ -72,7 +80,7 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 		updated.Status = StatusError
 		updated.Title = ""
 		updated.HTML = ""
-		if err := w.Store.Finalize(ctx, updated); err != nil {
+		if err := finalizeCard(w.Store, ctx, updated); err != nil {
 			return true, err
 		}
 		return true, nil
@@ -81,10 +89,18 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 	updated.Status = StatusReady
 	updated.Title = extracted.Title
 	updated.HTML = extracted.HTML
-	if err := w.Store.Finalize(ctx, updated); err != nil {
+	if err := finalizeCard(w.Store, ctx, updated); err != nil {
 		return true, err
 	}
 	return true, nil
+}
+
+// finalizeCard writes the terminal status on a fresh context so an expired
+// processing timeout cannot leave the card stuck in processing.
+func finalizeCard(store Store, parent context.Context, card Card) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), finalizeTimeout)
+	defer cancel()
+	return store.Finalize(ctx, card)
 }
 
 func domainOf(raw string) string {
