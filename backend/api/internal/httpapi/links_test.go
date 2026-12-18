@@ -105,6 +105,42 @@ func TestCreateAndListLinks(t *testing.T) {
 		if got.Links[0].Status != "processing" {
 			t.Fatalf("list status = %q, want processing", got.Links[0].Status)
 		}
+		if got.Links[0].URL != "https://example.com/article" {
+			t.Fatalf("list url = %q, want https://example.com/article", got.Links[0].URL)
+		}
+	})
+
+	t.Run("create_returns_normalized_url_without_tracking", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "normalize@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://habr.com/ru/articles/724556/?ysclid=mxri95suwg229120725"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+		want := "https://habr.com/ru/articles/724556"
+		if created.URL != want {
+			t.Fatalf("url = %q, want %q", created.URL, want)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		var got listLinksOK
+		decodeJSON(t, list.Body, &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].URL != want {
+			t.Fatalf("list url = %q, want %q", got.Links[0].URL, want)
+		}
+
+		dup := postLink(t, handler, token, `{"url":"https://habr.com/ru/articles/724556"}`)
+		assertError(t, dup, http.StatusConflict, "link_already_saved")
 	})
 
 	t.Run("invalid_url_does_not_create_card", func(t *testing.T) {

@@ -25,6 +25,16 @@ func (s *Service) Create(userID, rawURL string) (*Link, error) {
 		return nil, ErrInvalidURL
 	}
 
+	existing, err := s.repo.ListByUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range existing {
+		if sameNormalizedURL(&existing[i], normalized) {
+			return nil, ErrAlreadySaved
+		}
+	}
+
 	item := &Link{
 		UserID:        userID,
 		URL:           strings.TrimSpace(rawURL),
@@ -43,4 +53,12 @@ func (s *Service) Create(userID, rawURL string) (*Link, error) {
 // List returns the owner's cards. Other users' links are never included.
 func (s *Service) List(userID string) ([]Link, error) {
 	return s.repo.ListByUser(userID)
+}
+
+func sameNormalizedURL(item *Link, normalized string) bool {
+	if item.NormalizedURL == normalized {
+		return true
+	}
+	current, err := urlnormalize.NormalizeURL(item.URL)
+	return err == nil && current == normalized
 }

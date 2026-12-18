@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"linkbook/api/internal/link"
+	"linkbook/api/internal/urlnormalize"
 )
 
 // Caps link JSON so oversized URL strings cannot be buffered into memory.
@@ -19,7 +20,7 @@ type createLinkRequest struct {
 // createLinkHandler saves POST /api/links for the authenticated owner.
 //
 // @Summary		Create link
-// @Description	Сохраняет URL в списке текущего пользователя. Без Bearer отвечает 401. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Тело запроса не больше 4096 байт.
+// @Description	Сохраняет URL в списке текущего пользователя. Без Bearer отвечает 401. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Тело запроса не больше 4096 байт.
 // @Tags			Links
 // @ID				createLink
 // @Accept			json
@@ -77,7 +78,7 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает карточки ссылок текущего пользователя, новые сверху. Без Bearer отвечает 401. Чужие карточки в список не попадают. Пустой список - пустой массив links.
+// @Description	Возвращает карточки ссылок текущего пользователя, новые сверху. В поле url - нормализованный адрес без трекинг-меток. Без Bearer отвечает 401. Чужие карточки в список не попадают. Пустой список - пустой массив links.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
@@ -103,9 +104,13 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 }
 
 func linkCardFromModel(item *link.Link) LinkCard {
+	normalized := item.NormalizedURL
+	if next, err := urlnormalize.NormalizeURL(item.URL); err == nil {
+		normalized = next
+	}
 	return LinkCard{
 		ID:     item.ID,
-		URL:    item.URL,
+		URL:    normalized,
 		Status: item.Status,
 	}
 }
