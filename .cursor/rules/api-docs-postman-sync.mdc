@@ -17,8 +17,8 @@ alwaysApply: true
 
 1. Обновить swag-аннотации рядом с кодом (с учетом языка выше).
 2. `bash scripts/generate-api-docs.sh` - закоммитить/включить в изменения `docs/api/swagger.yaml`, `swagger.json`, `index.html`.
-3. Через Postman MCP обновить Spec **Linkbook API** и Collection **Linkbook API** в workspace `8d856386-7322-4b25-865c-3df92b344025` (Team Workspace) из актуального `docs/api/swagger.yaml` (updateSpecFile + sync/regenerate collection; при недоступности sync - recreate).
+3. Через Postman CLI обновить Spec **Linkbook API** и Collection **Linkbook API** в workspace `8d856386-7322-4b25-865c-3df92b344025` (Team Workspace) из актуального `docs/api/swagger.yaml`. Сначала `postman whoami`. Затем залить `docs/api/swagger.yaml` в файл спеки `index.yaml` и синхронизировать коллекцию. Если sync не проходит - сгенерировать коллекцию из спеки с `--folder-strategy Tags`. Команды, id артефактов и запасной путь: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
 
-Не трогать руками сгенерированные swagger/ReDoc. Детали: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
+Не трогать руками сгенерированные swagger/ReDoc. Не вызывать Postman MCP. API-ключ Postman в репозиторий, правила и чат не писать.
 
-Если Postman MCP недоступен - всё равно сделать шаги 1-2 и явно написать, что Spec/Collection не обновлены и почему.
+Если Postman CLI недоступен или `postman whoami` не показывает аккаунт - всё равно сделать шаги 1-2 и явно написать, что Spec/Collection не обновлены и почему.

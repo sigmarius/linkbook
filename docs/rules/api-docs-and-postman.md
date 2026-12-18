@@ -25,7 +25,7 @@
 // @Description     Создает аккаунт по email и паролю. ...
 ```
 
-После смены тегов нужна перегенерация спеки и обновление Collection (из Spec или recreate).
+После смены тегов нужна перегенерация спеки и обновление Collection (sync из Spec или generate).
 
 ## Когда обновлять
 
@@ -33,9 +33,27 @@
 
 1. Обновить swag-аннотации рядом с хендлером / DTO / tags.
 2. `bash scripts/generate-api-docs.sh` (lint + ReDoc).
-3. Залить `docs/api/swagger.yaml` в Spec Hub workspace и обновить Collection (generate или sync).
+3. Через Postman CLI залить `docs/api/swagger.yaml` в Spec Hub и обновить Collection.
 
 Для агента это же закреплено always-on правилом [`.cursor/rules/api-docs-postman-sync.mdc`](../../.cursor/rules/api-docs-postman-sync.mdc) - синхронизацию не ждать по напоминанию пользователя.
+
+Postman MCP для этой синхронизации не использовать.
+
+## Postman CLI
+
+Нужен установленный `postman` в `PATH`. Проверка аккаунта:
+
+```bash
+postman whoami
+```
+
+Если CLI не залогинен:
+
+```bash
+postman login --with-api-key "$POSTMAN_API_KEY"
+```
+
+Ключ хранится в переменной окружения пользователя Windows `POSTMAN_API_KEY`, не в репозитории. Значение ключа в документацию, git, правила и чат не писать. После `postman login` CLI помнит сессию; агенту достаточно, что `postman whoami` показывает аккаунт.
 
 Workspace Postman (Team Workspace):
 
@@ -43,6 +61,36 @@ Workspace Postman (Team Workspace):
 - ID: `8d856386-7322-4b25-865c-3df92b344025`
 
 Имена артефактов: Spec и Collection - **Linkbook API**.
+
+| Артефакт | ID |
+|----------|----|
+| Spec Linkbook API | `79a88d26-d1ce-4920-953f-ffbef8f604ab` |
+| Файл спеки в Spec Hub | `index.yaml` |
+| Collection Linkbook API | `60905167-da19560d-60ae-43e4-9cf9-c2aa1b9d6da1` |
+
+Если id перестали совпадать с workspace, сначала найти актуальные:
+
+```bash
+postman spec list -w 8d856386-7322-4b25-865c-3df92b344025 --json
+postman collection list --workspace 8d856386-7322-4b25-865c-3df92b344025 --json
+```
+
+Обновить спеку и коллекцию из корня репозитория:
+
+```bash
+postman spec file update 79a88d26-d1ce-4920-953f-ffbef8f604ab index.yaml < docs/api/swagger.yaml
+postman spec sync collection 79a88d26-d1ce-4920-953f-ffbef8f604ab --collection-id 60905167-da19560d-60ae-43e4-9cf9-c2aa1b9d6da1
+```
+
+Если sync не проходит, сгенерировать коллекцию из спеки. Папки коллекции должны совпадать с OpenAPI tags:
+
+```bash
+postman spec generate collection 79a88d26-d1ce-4920-953f-ffbef8f604ab -n "Linkbook API" -w 8d856386-7322-4b25-865c-3df92b344025 --folder-strategy Tags
+```
+
+В облаке `generate` может создать вторую коллекцию с тем же именем. Старую **Linkbook API** не удалять без отдельного подтверждения. После generate проверить `postman collection list` и при дубликате явно написать об этом.
+
+Если CLI нет, нет логина или команда завершилась ошибкой - локальные swagger/ReDoc все равно обновить и явно написать, что Spec/Collection в Postman не обновлены и почему.
 
 ## ReDoc локально
 

@@ -56,7 +56,7 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 ## Документация API
 
-Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
+Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md). Spec Hub и Collection синхронизировать через Postman CLI, не через MCP. Правило: [`.cursor/rules/api-docs-postman-sync.mdc`](.cursor/rules/api-docs-postman-sync.mdc).
 
 ## Проверка фронтенда
 
