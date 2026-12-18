@@ -4,6 +4,7 @@
 |--------|------------|
 | [api/](api/) | HTTP API: Swagger/OpenAPI (swaggo), ReDoc HTML |
 | [api/index.html](api/index.html) | Просмотр контракта API в браузере |
+| [postman/](postman/) | Скрипты коллекции Postman, которых нет в OpenAPI |
 | [guides/](guides/) | Пошаговые гайды (установка и использование инструментов) |
 | [guides/feature-delivery.md](guides/feature-delivery.md) | Цепочка фичи: PRD → research → план → GitHub Issues → PR |
 | [guides/playwright-cli.md](guides/playwright-cli.md) | Playwright CLI: установка, headed/headless, attach |

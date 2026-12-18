@@ -34,6 +34,7 @@
 1. Обновить swag-аннотации рядом с хендлером / DTO / tags.
 2. `bash scripts/generate-api-docs.sh` (lint + ReDoc).
 3. Через Postman CLI залить `docs/api/swagger.yaml` в Spec Hub и обновить Collection.
+4. Накатить post-response скрипт логина из [docs/postman/save-login-token.js](../postman/save-login-token.js) на запрос **Login user**.
 
 Для агента это же закреплено always-on правилом [`.cursor/rules/api-docs-postman-sync.mdc`](../../.cursor/rules/api-docs-postman-sync.mdc) - синхронизацию не ждать по напоминанию пользователя.
 
@@ -67,6 +68,7 @@ Workspace Postman (Team Workspace):
 | Spec Linkbook API | `79a88d26-d1ce-4920-953f-ffbef8f604ab` |
 | Файл спеки в Spec Hub | `index.yaml` |
 | Collection Linkbook API | `60905167-da19560d-60ae-43e4-9cf9-c2aa1b9d6da1` |
+| Request Login user | `60905167-9ba01880-a3e5-4a53-8339-e4ac8cefed96` |
 
 Если id перестали совпадать с workspace, сначала найти актуальные:
 
@@ -89,6 +91,17 @@ postman spec generate collection 79a88d26-d1ce-4920-953f-ffbef8f604ab -n "Linkbo
 ```
 
 В облаке `generate` может создать вторую коллекцию с тем же именем. Старую **Linkbook API** не удалять без отдельного подтверждения. После generate проверить `postman collection list` и при дубликате явно написать об этом.
+
+После sync или generate накатить скрипт логина. Он сохраняет JWT в `bearerToken`, запросы Links уже подставляют эту переменную в Bearer. Скрипт в OpenAPI не хранится: канон - файл в репозитории.
+
+```bash
+postman collection request update 60905167-9ba01880-a3e5-4a53-8339-e4ac8cefed96 \
+  --collection 60905167-da19560d-60ae-43e4-9cf9-c2aa1b9d6da1 \
+  -w 8d856386-7322-4b25-865c-3df92b344025 \
+  --scripts "test:@docs/postman/save-login-token.js"
+```
+
+Если id запроса **Login user** сменился, взять актуальный из `postman collection get 60905167-da19560d-60ae-43e4-9cf9-c2aa1b9d6da1 --json`. В CLI событие `test` - это post-response скрипт Postman.
 
 Если CLI нет, нет логина или команда завершилась ошибкой - локальные swagger/ReDoc все равно обновить и явно написать, что Spec/Collection в Postman не обновлены и почему.
 
