@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"linkbook/api/internal/db"
+	"linkbook/api/internal/link"
 	"linkbook/api/internal/user"
 
 	"gorm.io/gorm"
@@ -24,7 +25,7 @@ func OpenDB(t *testing.T) *gorm.DB {
 		t.Fatalf("open database: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&user.User{}); err != nil {
+	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}); err != nil {
 		t.Fatalf("automigrate: %v", err)
 	}
 
@@ -35,7 +36,19 @@ func OpenDB(t *testing.T) *gorm.DB {
 func TruncateUsers(t *testing.T, gdb *gorm.DB) {
 	t.Helper()
 
-	if err := gdb.Exec("TRUNCATE TABLE users").Error; err != nil {
+	if err := gdb.Exec("TRUNCATE TABLE users CASCADE").Error; err != nil {
 		t.Fatalf("truncate users: %v", err)
+	}
+}
+
+// TruncateLinks removes saved links. No-op until the links table exists.
+func TruncateLinks(t *testing.T, gdb *gorm.DB) {
+	t.Helper()
+
+	if !gdb.Migrator().HasTable("links") {
+		return
+	}
+	if err := gdb.Exec("TRUNCATE TABLE links").Error; err != nil {
+		t.Fatalf("truncate links: %v", err)
 	}
 }

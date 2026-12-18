@@ -1,0 +1,233 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"linkbook/api/internal/httpapi"
+	"linkbook/api/internal/testutil"
+
+	"gorm.io/gorm"
+)
+
+const linksPath = "/api/links"
+
+type linkCard struct {
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Status string `json:"status"`
+}
+
+type listLinksOK struct {
+	Links []linkCard `json:"links"`
+}
+
+func TestLinksRequireBearer(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+	testutil.TruncateLinks(t, gdb)
+	testutil.TruncateUsers(t, gdb)
+
+	t.Run("list_without_bearer", func(t *testing.T) {
+		rec := getLinks(t, handler, "")
+		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+	})
+
+	t.Run("create_without_bearer", func(t *testing.T) {
+		rec := postLink(t, handler, "", `{"url":"https://example.com/article"}`)
+		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+	})
+
+	t.Run("list_with_invalid_bearer", func(t *testing.T) {
+		rec := getLinks(t, handler, "not-a-jwt")
+		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+	})
+}
+
+func TestCreateAndListLinks(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("empty_list", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "empty@example.com")
+
+		rec := getLinks(t, handler, token)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+
+		var got listLinksOK
+		decodeJSON(t, rec.Body, &got)
+		if got.Links == nil {
+			t.Fatal("expected links array, got null")
+		}
+		if len(got.Links) != 0 {
+			t.Fatalf("links len = %d, want 0", len(got.Links))
+		}
+	})
+
+	t.Run("create_valid_url", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "save@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/article"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+		if created.ID == "" {
+			t.Fatal("expected non-empty id")
+		}
+		if created.URL != "https://example.com/article" {
+			t.Fatalf("url = %q, want https://example.com/article", created.URL)
+		}
+		if created.Status != "processing" {
+			t.Fatalf("status = %q, want processing", created.Status)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		var got listLinksOK
+		decodeJSON(t, list.Body, &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].ID != created.ID {
+			t.Fatalf("list id = %q, want %q", got.Links[0].ID, created.ID)
+		}
+		if got.Links[0].Status != "processing" {
+			t.Fatalf("list status = %q, want processing", got.Links[0].Status)
+		}
+	})
+
+	t.Run("invalid_url_does_not_create_card", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "invalid@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"not a url"}`)
+		assertError(t, rec, http.StatusBadRequest, "invalid_url")
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		var got listLinksOK
+		decodeJSON(t, list.Body, &got)
+		if len(got.Links) != 0 {
+			t.Fatalf("links len = %d, want 0 after invalid url", len(got.Links))
+		}
+	})
+
+	t.Run("duplicate_normalized_url", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "dup@example.com")
+
+		first := postLink(t, handler, token, `{"url":"https://Example.COM/Path/?utm_source=x"}`)
+		if first.Code != http.StatusCreated {
+			t.Fatalf("first status = %d, body = %s", first.Code, first.Body.String())
+		}
+
+		second := postLink(t, handler, token, `{"url":"http://example.com/Path"}`)
+		assertError(t, second, http.StatusConflict, "link_already_saved")
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		var got listLinksOK
+		decodeJSON(t, list.Body, &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1 after duplicate", len(got.Links))
+		}
+	})
+
+	t.Run("owner_isolation", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "owner-a@example.com")
+		tokenB := registerAndLogin(t, handler, "owner-b@example.com")
+
+		created := postLink(t, handler, tokenA, `{"url":"https://example.com/a-only"}`)
+		if created.Code != http.StatusCreated {
+			t.Fatalf("create status = %d, body = %s", created.Code, created.Body.String())
+		}
+
+		listB := getLinks(t, handler, tokenB)
+		if listB.Code != http.StatusOK {
+			t.Fatalf("list B status = %d, body = %s", listB.Code, listB.Body.String())
+		}
+		var gotB listLinksOK
+		decodeJSON(t, listB.Body, &gotB)
+		if len(gotB.Links) != 0 {
+			t.Fatalf("user B saw %d links, want 0", len(gotB.Links))
+		}
+
+		listA := getLinks(t, handler, tokenA)
+		if listA.Code != http.StatusOK {
+			t.Fatalf("list A status = %d, body = %s", listA.Code, listA.Body.String())
+		}
+		var gotA listLinksOK
+		decodeJSON(t, listA.Body, &gotA)
+		if len(gotA.Links) != 1 {
+			t.Fatalf("user A links len = %d, want 1", len(gotA.Links))
+		}
+	})
+}
+
+func resetLinkFixtures(t *testing.T, gdb *gorm.DB) {
+	t.Helper()
+	testutil.TruncateLinks(t, gdb)
+	testutil.TruncateUsers(t, gdb)
+}
+
+func registerAndLogin(t *testing.T, handler http.Handler, email string) string {
+	t.Helper()
+
+	reg := postRegister(t, handler, `{"email":"`+email+`","password":"password1"}`)
+	if reg.Code != http.StatusCreated {
+		t.Fatalf("register status = %d, body = %s", reg.Code, reg.Body.String())
+	}
+
+	login := postLogin(t, handler, `{"email":"`+email+`","password":"password1"}`)
+	if login.Code != http.StatusOK {
+		t.Fatalf("login status = %d, body = %s", login.Code, login.Body.String())
+	}
+
+	var got loginOK
+	decodeJSON(t, login.Body, &got)
+	if got.AccessToken == "" {
+		t.Fatal("expected access_token")
+	}
+	return got.AccessToken
+}
+
+func postLink(t *testing.T, handler http.Handler, token, body string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodPost, linksPath, bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func getLinks(t *testing.T, handler http.Handler, token string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodGet, linksPath, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}

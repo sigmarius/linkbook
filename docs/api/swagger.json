@@ -4,7 +4,7 @@
     ],
     "swagger": "2.0",
     "info": {
-        "description": "HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает.",
+        "description": "HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает. Список и сохранение ссылок требуют Bearer.",
         "title": "Linkbook API",
         "contact": {},
         "license": {
@@ -15,6 +15,112 @@
     "host": "localhost:8080",
     "basePath": "/",
     "paths": {
+        "/api/links": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Возвращает карточки ссылок текущего пользователя, новые сверху. Без Bearer отвечает 401. Чужие карточки в список не попадают. Пустой список - пустой массив links.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Links"
+                ],
+                "summary": "List links",
+                "operationId": "listLinks",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ListLinksResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Сохраняет URL в списке текущего пользователя. Без Bearer отвечает 401. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Тело запроса не больше 4096 байт.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Links"
+                ],
+                "summary": "Create link",
+                "operationId": "createLink",
+                "parameters": [
+                    {
+                        "description": "Link payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.CreateLinkRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.LinkCard"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_body or invalid_url",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "409": {
+                        "description": "link_already_saved",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "413": {
+                        "description": "invalid_body (body too large)",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
         "/api/users/login": {
             "post": {
                 "description": "Проверяет email и пароль и возвращает JWT (HS256). Неверный email и неверный пароль дают один ответ 401 invalid_credentials. Не больше 10 попыток с одного IP за минуту (429 rate_limited). Тело запроса не больше 1024 байт. Email обрезается и приводится к нижнему регистру.",
@@ -181,6 +287,15 @@
                 }
             }
         },
+        "httpapi.CreateLinkRequest": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "example": "https://example.com/article"
+                }
+            }
+        },
         "httpapi.ErrorBody": {
             "type": "object",
             "properties": {
@@ -199,6 +314,34 @@
                 "status": {
                     "type": "string",
                     "example": "ok"
+                }
+            }
+        },
+        "httpapi.LinkCard": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "processing"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://example.com/article"
+                }
+            }
+        },
+        "httpapi.ListLinksResponse": {
+            "type": "object",
+            "properties": {
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/httpapi.LinkCard"
+                    }
                 }
             }
         },
@@ -288,14 +431,12 @@
             }
         }
     },
-    "tags": [
-        {
-            "description": "Регистрация, вход и управление аккаунтами пользователей",
-            "name": "Users"
-        },
-        {
-            "description": "Служебные эндпоинты: health-check и состояние инфраструктуры",
-            "name": "System"
+    "securityDefinitions": {
+        "BearerAuth": {
+            "description": "JWT access token. Format: Bearer {token}",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
-    ]
+    }
 }

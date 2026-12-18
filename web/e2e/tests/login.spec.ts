@@ -47,8 +47,10 @@ test.describe("login", () => {
     await fillLoginForm(page, { email, password });
     await page.getByRole("button", { name: "Войти" }).click();
 
-    await expect(page).toHaveURL("/");
-    await expect(page.getByText(`Вы вошли как ${email}`)).toBeVisible();
+    await expect(page).toHaveURL("/links");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Мои ссылки" }),
+    ).toBeVisible();
 
     const session = await page.evaluate(() => {
       const raw = window.localStorage.getItem("linkbook.session");

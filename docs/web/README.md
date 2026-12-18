@@ -36,7 +36,8 @@ docker compose up -d web --force-recreate
 
 - `/` - главная
 - `/register` - регистрация (`POST /api/users/register`)
-- `/login` - вход (`POST /api/users/login`), JWT в `shared/auth`, редирект на `/`
+- `/login` - вход (`POST /api/users/login`), JWT в `shared/auth`, редирект на `/links`
+- `/links` - список ссылок текущего пользователя (`GET /api/links`, `POST /api/links`). Без сессии редирект на `/login`
 
 ## UI/UX
 

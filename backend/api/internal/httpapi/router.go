@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"linkbook/api/internal/link"
 	"linkbook/api/internal/ratelimit"
 	"linkbook/api/internal/user"
 
@@ -29,11 +30,14 @@ func NewRouter(gdb *gorm.DB, docsDir, jwtSecret string) http.Handler {
 func NewRouterWithLoginLimiter(gdb *gorm.DB, docsDir, jwtSecret string, loginLimiter *ratelimit.Limiter) http.Handler {
 	repo := user.NewRepository(gdb)
 	svc := user.NewService(repo)
+	linkSvc := link.NewService(link.NewRepository(gdb))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler(gdb))
 	mux.HandleFunc("POST /api/users/register", registerUserHandler(svc))
 	mux.HandleFunc("POST /api/users/login", loginUserHandler(svc, jwtSecret, loginLimiter))
+	mux.HandleFunc("POST /api/links", requireAuth(jwtSecret, createLinkHandler(linkSvc)))
+	mux.HandleFunc("GET /api/links", requireAuth(jwtSecret, listLinksHandler(linkSvc)))
 	mountDocs(mux, docsDir)
 	return mux
 }
