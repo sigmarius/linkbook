@@ -22,9 +22,10 @@
 | Принятые решения (ADR) | [`docs/decisions/`](../decisions/) (под git, навсегда) |
 | План реализации фичи | [`docs/plans/`](../plans/) (под git, скилл feature-plan) |
 | Задачи одной фазы | GitHub Issues, скилл [`issues`](../../.agents/skills/issues/) |
+| Реализация задачи | ветка `issue/<номер>-<slug>` и Pull Request, скилл [`implement`](../../.agents/skills/implement/) |
 | Операционный план задачи | `docs/tmp/plans/` (вне git, режим Plan Cursor) |
 
-Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/). Нарезка фазы на GitHub Issues - скилл [`.agents/skills/issues/`](../../.agents/skills/issues/). Цепочка этапов: [docs/guides/feature-delivery.md](../guides/feature-delivery.md).
+Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/). Нарезка фазы на GitHub Issues - скилл [`.agents/skills/issues/`](../../.agents/skills/issues/). Реализация issue - скилл [`.agents/skills/implement/`](../../.agents/skills/implement/). Цепочка этапов: [docs/guides/feature-delivery.md](../guides/feature-delivery.md).
 
 Шаблон отчета: [`.agents/skills/research/references/reference.md`](../../.agents/skills/research/references/reference.md).
 
@@ -32,9 +33,9 @@
 
 - Папка: `<kebab-slug>` (обычно тот же slug, что у PRD).
 - Файл: `report.md` или отдельные файлы по вопросам.
-- `status` в frontmatter: `proposed` («Предложено») → `accepted` («Принято») после явного выбора пользователя.
+- `status` в frontmatter: `proposed` ("Предложено") → `accepted` ("Принято") после явного выбора пользователя.
 - Молчание пользователя выбором не считается.
-- Пока статус «Предложено», ADR в `docs/decisions/` не пишем.
+- Пока статус "Предложено", ADR в `docs/decisions/` не пишем.
 - Если отчет и ADR расходятся по сути решения - остановиться и не выбирать сторону.
 
 Готовые отчеты:

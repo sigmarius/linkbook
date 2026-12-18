@@ -52,7 +52,7 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 ## Implement
 
-Одна GitHub Issue → готовый PR. Только по **явному** запросу скиллом [`.agents/skills/implement/`](.agents/skills/implement/). Нужен номер задачи. Реализация - по TDD, PR - только после зеленой проверки.
+Одна GitHub Issue → готовый PR. Только по **явному** запросу скиллом [`.agents/skills/implement/`](.agents/skills/implement/). Нужен номер задачи. Реализация - по TDD, PR - только после зеленой проверки. Цепочка этапов: [docs/guides/feature-delivery.md](docs/guides/feature-delivery.md).
 
 ## Документация API
 

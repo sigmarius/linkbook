@@ -23,7 +23,7 @@ updated: 2026-12-18
 
 - **API** (`backend/api`): JWT Bearer middleware (сейчас есть только `IssueAccessToken` в `backend/api/internal/auth/jwt.go`); пакет модели/репозитория ссылок; хендлеры create/list/get/delete в `backend/api/internal/httpapi`; при create - `backend/api/internal/urlnormalize`, уникальность владельца+URL, статус `processing` и `processing_deadline_at` в одной транзакции с INSERT.
 - **Worker** (`backend/worker`): вместо idle ticker в `backend/worker/cmd/worker/main.go` - подключение к Postgres, claim `FOR UPDATE SKIP LOCKED`, HTTP fetch + `go-domdistiller`, проверка порога качества, запись `ready`/`error`; периодический reaper по истекшему deadline; timeout ~2 мин на обработку с финализацией статуса не на отмененном ctx.
-- **Web** (`web`): страница списка со статусами и полем URL (empty-state), HTTP polling 2–3 с пока есть `processing` через существующий `web/src/shared/api/client.ts` (`apiFetch`); экран чтения HTML; удаление и возврат к списку из чтения.
+- **Web** (`web`): страница списка со статусами и полем URL (empty-state), HTTP polling 2-3 с пока есть `processing` через существующий `web/src/shared/api/client.ts` (`apiFetch`); экран чтения HTML; удаление и возврат к списку из чтения.
 - **Связь**: API пишет строку `links` → worker claim'ит и обновляет → UI узнает через polling GET списка/карточки. Общий брокер не вводим (ADR 0002).
 
 ```mermaid
@@ -86,7 +86,7 @@ flowchart LR
 ### Фаза 3. Удаление
 
 - **Срез:** DELETE `/api/links/{id}`; кнопка/действие в UI списка; из открытого чтения этой статьи - возврат к списку; без корзины и confirm (PRD).
-- **Работает после:** критерии готовности PRD 1–6 закрыты для итерации.
+- **Работает после:** критерии готовности PRD 1-6 закрыты для итерации.
 - **На потом:** "прочитано", retry, ручное редактирование, AI, поиск, категории, MCP, расширение - вне этой фичи.
 - **Проверка:** удалить карточку в каждом статусе; из reader удалить → список без карточки.
 

@@ -14,7 +14,7 @@ PRD: [docs/prd/link-processing-after-save.md](../../prd/link-processing-after-sa
 
 Контекст репо на момент исследования (2026-12-17): worker - заглушка (`backend/worker/cmd/worker/main.go`, ticker 30s); Postgres в compose; Redis нет; API на GORM + JWT Bearer в `localStorage`; UI списка/чтения еще нет.
 
-Короткий канон выбора: ADR [0001](../../decisions/0001-article-content-extraction.md)–[0005](../../decisions/0005-extraction-quality-bar.md). Этот файл хранит полный анализ. Если формулировки разойдутся по сути - канон для плана реализации остается за ADR.
+Короткий канон выбора: ADR [0001](../../decisions/0001-article-content-extraction.md)-[0005](../../decisions/0005-extraction-quality-bar.md). Этот файл хранит полный анализ. Если формулировки разойдутся по сути - канон для плана реализации остается за ADR.
 
 Прототип извлечения гоняли отдельно; ниже - команды и цифры. Код прототипа в git не хранится.
 
