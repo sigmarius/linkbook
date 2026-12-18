@@ -18,6 +18,8 @@ type linkCard struct {
 	ID     string `json:"id"`
 	URL    string `json:"url"`
 	Status string `json:"status"`
+	Title  string `json:"title"`
+	Domain string `json:"domain"`
 }
 
 type listLinksOK struct {
@@ -107,6 +109,87 @@ func TestCreateAndListLinks(t *testing.T) {
 		}
 		if got.Links[0].URL != "https://example.com/article" {
 			t.Fatalf("list url = %q, want https://example.com/article", got.Links[0].URL)
+		}
+	})
+
+	t.Run("list_returns_title_after_ready", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "ready@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/article"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ? WHERE id = ?",
+			"ready",
+			"Saved article title",
+			"example.com",
+			"<article>body</article>",
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark ready: %v", err)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		var got listLinksOK
+		decodeJSON(t, list.Body, &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].Status != "ready" {
+			t.Fatalf("status = %q, want ready", got.Links[0].Status)
+		}
+		if got.Links[0].Title != "Saved article title" {
+			t.Fatalf("title = %q, want Saved article title", got.Links[0].Title)
+		}
+		if got.Links[0].Domain != "example.com" {
+			t.Fatalf("domain = %q, want example.com", got.Links[0].Domain)
+		}
+		if got.Links[0].URL != "https://example.com/article" {
+			t.Fatalf("url = %q, want original normalized URL", got.Links[0].URL)
+		}
+	})
+
+	t.Run("list_keeps_url_after_error", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "error@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/missing"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+
+		if err := gdb.Exec(
+			"UPDATE links SET status = ? WHERE id = ?",
+			"error",
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark error: %v", err)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		var got listLinksOK
+		decodeJSON(t, list.Body, &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].Status != "error" {
+			t.Fatalf("status = %q, want error", got.Links[0].Status)
+		}
+		if got.Links[0].URL != "https://example.com/missing" {
+			t.Fatalf("url = %q, want saved URL", got.Links[0].URL)
 		}
 	})
 

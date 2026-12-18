@@ -4,6 +4,8 @@ export type LinkCard = {
   id: string;
   url: string;
   status: LinkStatus | string;
+  title?: string;
+  domain?: string;
 };
 
 export type ListLinksResponse = {

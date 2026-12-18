@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"os/signal"
@@ -8,23 +9,54 @@ import (
 	"time"
 
 	"linkbook/worker/internal/config"
+	"linkbook/worker/internal/fetch"
+	"linkbook/worker/internal/process"
+	"linkbook/worker/internal/store"
 )
 
 func main() {
 	cfg := config.FromEnv()
-	log.Printf("worker started (database configured: %t)", cfg.DatabaseURL != "")
+	if cfg.DatabaseURL == "" {
+		log.Fatal("DATABASE_URL is required")
+	}
+
+	pg, err := store.Open(cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+
+	worker := &process.Worker{
+		Store:   pg,
+		Fetcher: fetch.New(20 * time.Second),
+	}
+
+	log.Printf("worker started")
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
+
+	processOnce := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		claimed, err := worker.RunOnce(ctx)
+		if err != nil {
+			log.Printf("process: %v", err)
+			return
+		}
+		if claimed {
+			log.Printf("processed one card")
+		}
+	}
+
+	processOnce()
 
 	for {
 		select {
 		case <-ticker.C:
-			// Placeholder for future link-processing jobs.
-			log.Printf("worker idle")
+			processOnce()
 		case sig := <-stop:
 			log.Printf("worker stopping on %s", sig)
 			return
