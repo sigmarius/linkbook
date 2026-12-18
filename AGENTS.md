@@ -38,6 +38,22 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 Продуктовые требования фич: [docs/prd/](docs/prd/). Пишется только по явному запросу скиллом [`.agents/skills/prd/`](.agents/skills/prd/) (интервью, без выдуманных требований).
 
+## Research
+
+Открытые вопросы PRD → отчет в [docs/research/](docs/research/), прототип при необходимости в `docs/tmp/research/`, принятые решения в [docs/decisions/](docs/decisions/). Только по явному запросу скиллом [`.agents/skills/research/`](.agents/skills/research/) (проверка источников, без догадок).
+
+## Feature plan
+
+План реализации фичи по фазам из PRD, ADR и кода: [docs/plans/](docs/plans/) (под git). Только по **явному** запросу скиллом [`.agents/skills/feature-plan/`](.agents/skills/feature-plan/). Не путать с режимом Plan Cursor и операционными планами в `docs/tmp/plans/`.
+
+## Issues
+
+Одна фаза плана → задачи в GitHub Issues. Только по **явному** запросу скиллом [`.agents/skills/issues/`](.agents/skills/issues/). Можно вызвать отдельно по готовому плану; чаще идет после PRD → research → feature-plan. Цепочка этапов: [docs/guides/feature-delivery.md](docs/guides/feature-delivery.md).
+
+## Implement
+
+Одна GitHub Issue → готовый PR. Только по **явному** запросу скиллом [`.agents/skills/implement/`](.agents/skills/implement/). Нужен номер задачи. Реализация - по TDD, PR - только после зеленой проверки. Цепочка этапов: [docs/guides/feature-delivery.md](docs/guides/feature-delivery.md).
+
 ## Документация API
 
 Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
