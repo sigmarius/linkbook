@@ -1,9 +1,9 @@
 ---
 title: ""
 slug: ""
-status: draft   # draft | accepted | done
-prd: ""         # путь к PRD, например docs/prd/link-processing-after-save.md
-decisions: []   # список путей к ADR, на которых опирается план
+status: draft
+prd: ""
+decisions: []
 created: YYYY-MM-DD
 updated: YYYY-MM-DD
 ---

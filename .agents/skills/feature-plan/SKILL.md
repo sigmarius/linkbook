@@ -102,10 +102,12 @@ disable-model-invocation: true
 1. Прочитай [references/template.md](references/template.md).
 2. Заполни план **только** из PRD, принятых ADR и фактов из кода. Не добавляй продуктовую scope от себя. Не предлагай альтернативы уже решенным ADR.
 3. Каждую фазу оформи как вертикальный срез: модули/данные/контракт, что работает после, что на потом, проверка.
-4. Frontmatter: `status: draft` или сразу `accepted` если пользователь явно принял полный текст; даты; `prd`; список `decisions`.
+4. Frontmatter (поля шаблона): `title`, `slug`, `status` (`draft` | `accepted` | `done`), `prd` (путь к PRD), `decisions` (список путей к ADR), `created`, `updated`. При первом полном тексте обычно `draft`; `accepted` - если пользователь явно принял полный текст.
 5. Запись на диск - по разделу «Запись на диск и режимы» выше. В чате укажи путь и краткое резюме фаз.
 
 Язык тела - русский. Кавычки обычные `"..."`, буква "е" без точек, короткое тире "-".
+
+**Cursor Plan / CreatePlan:** у инструмента уже есть свой блок `---` (name, todos и т.д.). Не вкладывай в тело второй YAML frontmatter плана фичи - UI ломает отображение (`title`/`slug` всплывают как метаданные). Метаданные плана фичи в Cursor Plan пиши обычным markdown-списком; `---` frontmatter - только в файле `docs/plans/<slug>.md`. В теле CreatePlan не используй markdown-таблицы (не рендерятся) - только списки; в `docs/plans/` таблицы допустимы.
 
 ### 4. Ревью
 
@@ -125,3 +127,4 @@ disable-model-invocation: true
 - Не смешивать с PRD-интервью (скилл `prd`), research (скилл `research`) и режимом Plan Cursor / `docs/tmp/plans/`.
 - Не писать планы этого скилла в `docs/tmp/plans/`.
 - Не записывать `docs/plans/` из Ask mode или Plan mode.
+- Не вкладывать YAML frontmatter плана фичи (`---` / `title` / `slug` / …) во второй блок внутри Cursor Plan / CreatePlan.
