@@ -5,11 +5,11 @@
 | [api/](api/) | HTTP API: Swagger/OpenAPI (swaggo), ReDoc HTML |
 | [api/index.html](api/index.html) | Просмотр контракта API в браузере |
 | [guides/](guides/) | Пошаговые гайды (установка и использование инструментов) |
-| [guides/feature-delivery.md](guides/feature-delivery.md) | Цепочка фичи: PRD → research → план → GitHub Issues |
+| [guides/feature-delivery.md](guides/feature-delivery.md) | Цепочка фичи: PRD → research → план → GitHub Issues → PR |
 | [guides/playwright-cli.md](guides/playwright-cli.md) | Playwright CLI: установка, headed/headless, attach |
 | [guides/ui-ux-pro-max.md](guides/ui-ux-pro-max.md) | UI/UX Pro Max: установка скилла, Python, поиск рекомендаций |
 | [guides/lefthook.md](guides/lefthook.md) | Lefthook: git hooks, установка и настройка |
-| [prd/](prd/) | PRD фич: что и зачем (вход для research, feature-plan и issues) |
+| [prd/](prd/) | PRD фич: что и зачем (вход для research, feature-plan, issues и implement) |
 | [research/](research/) | Отчеты research: варианты, сравнение, источники (под git) |
 | [decisions/](decisions/) | ADR: что выбрали и почему (итог research) |
 | [plans/](plans/) | Планы реализации фич по фазам (скилл feature-plan, под git) |

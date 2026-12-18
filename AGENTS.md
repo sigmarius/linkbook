@@ -50,6 +50,10 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 Одна фаза плана → задачи в GitHub Issues. Только по **явному** запросу скиллом [`.agents/skills/issues/`](.agents/skills/issues/). Можно вызвать отдельно по готовому плану; чаще идет после PRD → research → feature-plan. Цепочка этапов: [docs/guides/feature-delivery.md](docs/guides/feature-delivery.md).
 
+## Implement
+
+Одна GitHub Issue → готовый PR. Только по **явному** запросу скиллом [`.agents/skills/implement/`](.agents/skills/implement/). Нужен номер задачи. Реализация - по TDD, PR - только после зеленой проверки.
+
 ## Документация API
 
 Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md).
