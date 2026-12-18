@@ -151,7 +151,7 @@ export function LoginForm() {
         tokenType: result.token_type,
         user: result.user,
       });
-      router.push("/");
+      router.push("/links");
     } catch (error) {
       if (error instanceof ApiError) {
         showErrors(mapApiError(error));

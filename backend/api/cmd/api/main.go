@@ -2,16 +2,21 @@
 //
 // @title			Linkbook API
 // @version		1.0
-// @description	HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает.
+// @description	HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает. Список и сохранение ссылок требуют Bearer.
 // @license.name	MIT
-// @host			localhost:8080
-// @BasePath		/
-// @schemes		http
+// @servers.url	http://localhost:8080
+// @servers.description	Локальная разработка
 //
 // @tag.name		Users
 // @tag.description	Регистрация, вход и управление аккаунтами пользователей
+// @tag.name		Links
+// @tag.description	Сохранение ссылок и список карточек текущего пользователя. Все методы требуют Bearer.
 // @tag.name		System
 // @tag.description	Служебные эндпоинты: health-check и состояние инфраструктуры
+//
+// @securitydefinitions.bearerauth	BearerAuth
+// @bearerformat					JWT
+// @description					JWT; клиент передает заголовок Authorization: Bearer {token}.
 package main
 
 import (
@@ -21,6 +26,7 @@ import (
 	"linkbook/api/internal/config"
 	"linkbook/api/internal/db"
 	"linkbook/api/internal/httpapi"
+	"linkbook/api/internal/link"
 	"linkbook/api/internal/user"
 )
 
@@ -35,7 +41,7 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&user.User{}); err != nil {
+	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}); err != nil {
 		log.Fatalf("automigrate: %v", err)
 	}
 

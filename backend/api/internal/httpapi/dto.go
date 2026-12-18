@@ -47,3 +47,21 @@ type HealthResponse struct {
 	Status   string `json:"status" example:"ok"`
 	Database string `json:"database" example:"ok"`
 }
+
+// CreateLinkRequest is the JSON body for POST /api/links.
+type CreateLinkRequest struct {
+	URL string `json:"url" example:"https://example.com/article"`
+}
+
+// LinkCard is a saved link in list and create responses.
+// URL is the normalized address without tracking query params.
+type LinkCard struct {
+	ID     string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	URL    string `json:"url" example:"https://example.com/article"`
+	Status string `json:"status" example:"processing"`
+}
+
+// ListLinksResponse is returned by GET /api/links.
+type ListLinksResponse struct {
+	Links []LinkCard `json:"links"`
+}

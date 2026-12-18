@@ -22,7 +22,9 @@ docker compose run --rm api go test ./internal/httpapi/...
 docker compose run --rm api go test ./...
 ```
 
-`--no-deps` поднимает только контейнер `api` без Postgres. Для `./internal/httpapi/...` и полного `./...` deps нужны: иначе тесты с `DATABASE_URL` либо skip, либо падают на недоступной БД.
+`--no-deps` поднимает только контейнер `api` без Postgres. Для `./internal/httpapi/...` и полного `./...` deps нужны: иначе тесты с `TEST_DATABASE_URL` либо skip, либо падают на недоступной БД.
+
+Интеграционные тесты ходят в отдельную базу `linkbook_test` (`TEST_DATABASE_URL`), не в рабочую `linkbook`. `OpenDB` сам создает `linkbook_test`, если ее еще нет, и отказывается запускаться против прикладной базы. `TRUNCATE` в тестах чистит только тестовую базу, локальные пользователи и ссылки приложения сохраняются.
 
 ## backend/worker
 

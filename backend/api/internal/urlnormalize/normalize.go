@@ -15,6 +15,7 @@ var trackingQueryKeys = map[string]struct{}{
 	"gclid":  {},
 	"mc_cid": {},
 	"mc_eid": {},
+	"ysclid": {},
 }
 
 // NormalizeURL returns a canonical https URL: lowercase host, no fragment,

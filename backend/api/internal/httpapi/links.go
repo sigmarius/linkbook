@@ -1,0 +1,116 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+
+	"linkbook/api/internal/link"
+	"linkbook/api/internal/urlnormalize"
+)
+
+// Caps link JSON so oversized URL strings cannot be buffered into memory.
+const maxLinkBodyBytes = 4096
+
+type createLinkRequest struct {
+	URL *string `json:"url"`
+}
+
+// createLinkHandler saves POST /api/links for the authenticated owner.
+//
+// @Summary		Create link
+// @Description	Сохраняет URL в списке текущего пользователя. Без Bearer отвечает 401. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Тело запроса не больше 4096 байт.
+// @Tags			Links
+// @ID				createLink
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Param			body	body		CreateLinkRequest	true	"Link payload"
+// @Success		201		{object}	LinkCard
+// @Failure		400		{object}	ErrorBody	"invalid_body or invalid_url"
+// @Failure		401		{object}	ErrorBody	"unauthorized"
+// @Failure		409		{object}	ErrorBody	"link_already_saved"
+// @Failure		413		{object}	ErrorBody	"invalid_body (body too large)"
+// @Failure		500		{object}	ErrorBody	"internal_error"
+// @Router			/api/links [post]
+func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxLinkBodyBytes)
+
+		var req createLinkRequest
+		dec := json.NewDecoder(r.Body)
+		if err := dec.Decode(&req); err != nil {
+			var maxBytesErr *http.MaxBytesError
+			switch {
+			case errors.Is(err, io.EOF):
+				writeError(w, http.StatusBadRequest, "invalid_body", "request body is required")
+			case errors.As(err, &maxBytesErr):
+				writeError(w, http.StatusRequestEntityTooLarge, "invalid_body", "request body is too large")
+			default:
+				writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+			}
+			return
+		}
+
+		if req.URL == nil {
+			writeError(w, http.StatusBadRequest, "invalid_url", "url is required")
+			return
+		}
+
+		created, err := svc.Create(userID, *req.URL)
+		if err != nil {
+			switch {
+			case errors.Is(err, link.ErrInvalidURL):
+				writeError(w, http.StatusBadRequest, "invalid_url", "url is invalid")
+			case errors.Is(err, link.ErrAlreadySaved):
+				writeError(w, http.StatusConflict, "link_already_saved", "link is already saved")
+			default:
+				writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			}
+			return
+		}
+
+		writeJSON(w, http.StatusCreated, linkCardFromModel(created))
+	}
+}
+
+// listLinksHandler serves GET /api/links for the authenticated owner.
+//
+// @Summary		List links
+// @Description	Возвращает карточки ссылок текущего пользователя, новые сверху. В поле url - нормализованный адрес без трекинг-меток. Без Bearer отвечает 401. Чужие карточки в список не попадают. Пустой список - пустой массив links.
+// @Tags			Links
+// @ID				listLinks
+// @Produce		json
+// @Security		BearerAuth
+// @Success		200	{object}	ListLinksResponse
+// @Failure		401	{object}	ErrorBody	"unauthorized"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/links [get]
+func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		items, err := svc.List(userID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+
+		cards := make([]LinkCard, 0, len(items))
+		for i := range items {
+			cards = append(cards, linkCardFromModel(&items[i]))
+		}
+		writeJSON(w, http.StatusOK, ListLinksResponse{Links: cards})
+	}
+}
+
+func linkCardFromModel(item *link.Link) LinkCard {
+	normalized := item.NormalizedURL
+	if next, err := urlnormalize.NormalizeURL(item.URL); err == nil {
+		normalized = next
+	}
+	return LinkCard{
+		ID:     item.ID,
+		URL:    normalized,
+		Status: item.Status,
+	}
+}

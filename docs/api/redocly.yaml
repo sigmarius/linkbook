@@ -1,4 +1,4 @@
-# Lint config for Linkbook API. Endpoints are mostly public; security-defined stays off until Bearer is required on protected routes.
+# Lint config for Linkbook API. Public routes have no security; Links require Bearer.
 extends:
   - recommended
 

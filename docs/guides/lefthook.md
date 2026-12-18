@@ -205,7 +205,7 @@ lefthook run pre-commit --all-files
 | Hook | Что запускается |
 |------|-----------------|
 | pre-commit | `web`: lint, format:check, typecheck (в т.ч. при правках `tsconfig` / `package.json`); `backend/api` и `backend/worker`: gofmt / go vet при `.go`, `go.mod` / `go.sum`, `Dockerfile` |
-| pre-push | `web` unit (`npm test`); `api` `go test ./...` (с Postgres); `worker` `go test ./...` |
+| pre-push | `web` unit (`npm test`); `api` `go test ./...` (Postgres, база `linkbook_test`); `worker` `go test ./...` |
 
 Поправить формат Go вручную (из корня):
 

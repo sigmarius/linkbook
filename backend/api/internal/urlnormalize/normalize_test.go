@@ -45,6 +45,11 @@ func TestNormalizeURL(t *testing.T) {
 			want: "https://example.com/a?keep=yes",
 		},
 		{
+			name: "strip_ysclid_keep_other_query",
+			raw:  "https://habr.com/ru/articles/724556/?ysclid=mxri95suwg229120725&from=feed",
+			want: "https://habr.com/ru/articles/724556?from=feed",
+		},
+		{
 			name: "keep_www",
 			raw:  "https://www.example.com/page",
 			want: "https://www.example.com/page",

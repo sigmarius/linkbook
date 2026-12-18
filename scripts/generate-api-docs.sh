@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 docker compose run --rm --no-deps api sh -c \
-  'go install github.com/swaggo/swag/cmd/swag@v1.16.6 && swag init -g main.go -d ./cmd/api,./internal/httpapi -o ./docs --outputTypes yaml,json'
+  'go install github.com/swaggo/swag/v2/cmd/swag@v2.0.0-rc6 && swag init -g main.go -d ./cmd/api,./internal/httpapi -o ./docs --outputTypes yaml,json --v3.1'
 
 mkdir -p docs/api
 cp -f backend/api/docs/swagger.yaml docs/api/swagger.yaml

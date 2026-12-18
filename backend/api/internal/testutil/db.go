@@ -1,22 +1,29 @@
 package testutil
 
 import (
+	"fmt"
 	"os"
 	"testing"
 
 	"linkbook/api/internal/db"
+	"linkbook/api/internal/link"
 	"linkbook/api/internal/user"
 
 	"gorm.io/gorm"
 )
 
-// OpenDB opens Postgres from DATABASE_URL, migrates User, and skips the test if DSN is unset.
+// OpenDB opens the isolated test Postgres from TEST_DATABASE_URL, migrates models,
+// and skips the test if the DSN is unset. It refuses to use the application database.
 func OpenDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	dsn := os.Getenv("DATABASE_URL")
+	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("DATABASE_URL is not set")
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	if err := ensureTestDatabase(dsn, os.Getenv("DATABASE_URL")); err != nil {
+		t.Fatalf("prepare test database: %v", err)
 	}
 
 	gdb, err := db.Open(dsn)
@@ -24,7 +31,7 @@ func OpenDB(t *testing.T) *gorm.DB {
 		t.Fatalf("open database: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&user.User{}); err != nil {
+	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}); err != nil {
 		t.Fatalf("automigrate: %v", err)
 	}
 
@@ -35,7 +42,75 @@ func OpenDB(t *testing.T) *gorm.DB {
 func TruncateUsers(t *testing.T, gdb *gorm.DB) {
 	t.Helper()
 
-	if err := gdb.Exec("TRUNCATE TABLE users").Error; err != nil {
+	if err := gdb.Exec("TRUNCATE TABLE users CASCADE").Error; err != nil {
 		t.Fatalf("truncate users: %v", err)
 	}
+}
+
+// TruncateLinks removes saved links. No-op until the links table exists.
+func TruncateLinks(t *testing.T, gdb *gorm.DB) {
+	t.Helper()
+
+	if !gdb.Migrator().HasTable("links") {
+		return
+	}
+	if err := gdb.Exec("TRUNCATE TABLE links").Error; err != nil {
+		t.Fatalf("truncate links: %v", err)
+	}
+}
+
+func ensureTestDatabase(testDSN, appDSN string) error {
+	if err := rejectAppDatabase(testDSN, appDSN); err != nil {
+		return err
+	}
+
+	name, err := databaseName(testDSN)
+	if err != nil {
+		return err
+	}
+
+	adminDSN, err := replaceDBName(testDSN, "postgres")
+	if err != nil {
+		return err
+	}
+
+	admin, err := db.Open(adminDSN)
+	if err != nil {
+		return fmt.Errorf("open admin database: %w", err)
+	}
+	sqlAdmin, err := admin.DB()
+	if err != nil {
+		return fmt.Errorf("admin sql db handle: %w", err)
+	}
+	defer sqlAdmin.Close()
+
+	var exists bool
+	if err := admin.Raw("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = ?)", name).Scan(&exists).Error; err != nil {
+		return fmt.Errorf("lookup test database: %w", err)
+	}
+	if !exists {
+		if err := admin.Exec("CREATE DATABASE " + quoteIdent(name)).Error; err != nil {
+			var created bool
+			lookupErr := admin.Raw("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = ?)", name).Scan(&created).Error
+			if lookupErr != nil || !created {
+				return fmt.Errorf("create test database: %w", err)
+			}
+		}
+	}
+
+	gdb, err := db.Open(testDSN)
+	if err != nil {
+		return fmt.Errorf("open test database: %w", err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		return fmt.Errorf("test sql db handle: %w", err)
+	}
+	defer sqlDB.Close()
+
+	if err := gdb.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
+		return fmt.Errorf("enable vector extension: %w", err)
+	}
+
+	return nil
 }

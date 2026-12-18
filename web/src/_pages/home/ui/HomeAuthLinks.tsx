@@ -22,12 +22,21 @@ export function HomeAuthLinks() {
 
   if (session) {
     return (
-      <p className="text-sm text-muted">
-        Вы вошли как{" "}
-        <span className="font-medium text-foreground">
-          {session.user.email}
-        </span>
-      </p>
+      <div className="flex flex-wrap items-center gap-4">
+        <p className="text-sm text-muted">
+          Вы вошли как{" "}
+          <span className="font-medium text-foreground">
+            {session.user.email}
+          </span>
+        </p>
+        <Link
+          href="/links"
+          className="inline-flex h-12 items-center justify-between gap-4 rounded-[var(--radius)] bg-foreground px-5 text-sm font-medium text-background transition-colors hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+        >
+          Мои ссылки
+          <ArrowUpRight className="size-4" />
+        </Link>
+      </div>
     );
   }
 
