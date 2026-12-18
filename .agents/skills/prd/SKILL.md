@@ -64,7 +64,7 @@ disable-model-invocation: true
 - обнови файл при необходимости;
 - поставь `status: accepted` и актуальный `updated`.
 
-Дальше research и feature-plan берут этот файл как вход. Когда фича закрыта по продукту - можно поставить `status: done` (по просьбе пользователя).
+Дальше research и feature-plan берут этот файл как вход. Нарезка фазы на GitHub Issues - скилл `issues`, после плана и только по явному запросу. Цепочка этапов: [docs/guides/feature-delivery.md](../../../docs/guides/feature-delivery.md). Когда фича закрыта по продукту - можно поставить `status: done` (по просьбе пользователя).
 
 ## Чего не делать
 

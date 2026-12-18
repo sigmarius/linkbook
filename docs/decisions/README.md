@@ -20,9 +20,10 @@
 | Прототипы research | `docs/tmp/research/` (вне git, на время фичи) |
 | Принятые решения | этот каталог `docs/decisions/` (под git, навсегда) |
 | План реализации фичи | [`docs/plans/`](../plans/) (под git, скилл feature-plan) |
+| Задачи одной фазы | GitHub Issues, скилл [`issues`](../../.agents/skills/issues/) |
 | Операционный план задачи | `docs/tmp/plans/` (вне git, режим Plan Cursor) |
 
-Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) после явного выбора пользователя. Скилл запускается только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/) (только явный вызов; не режим Plan Cursor).
+Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) после явного выбора пользователя. Скилл запускается только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/) (только явный вызов; не режим Plan Cursor). Нарезка фазы на GitHub Issues - скилл [`.agents/skills/issues/`](../../.agents/skills/issues/) (только явный вызов). Цепочка этапов: [docs/guides/feature-delivery.md](../guides/feature-delivery.md).
 
 Шаблон отчета research: [`.agents/skills/research/references/reference.md`](../../.agents/skills/research/references/reference.md). ADR повторяет сжато те же разделы: контекст, варианты, решение, последствия.
 

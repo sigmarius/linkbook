@@ -21,9 +21,10 @@
 | Прототип research | `docs/tmp/research/<feature-slug>/` (вне git, на время фичи) |
 | Принятые решения (ADR) | [`docs/decisions/`](../decisions/) (под git, навсегда) |
 | План реализации фичи | [`docs/plans/`](../plans/) (под git, скилл feature-plan) |
+| Задачи одной фазы | GitHub Issues, скилл [`issues`](../../.agents/skills/issues/) |
 | Операционный план задачи | `docs/tmp/plans/` (вне git, режим Plan Cursor) |
 
-Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/).
+Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/). Нарезка фазы на GitHub Issues - скилл [`.agents/skills/issues/`](../../.agents/skills/issues/). Цепочка этапов: [docs/guides/feature-delivery.md](../guides/feature-delivery.md).
 
 Шаблон отчета: [`.agents/skills/research/references/reference.md`](../../.agents/skills/research/references/reference.md).
 

@@ -34,8 +34,11 @@
 | Технические решения | [`docs/decisions/`](../decisions/) |
 | План реализации фичи | этот каталог `docs/plans/` |
 | Операционный план задачи | `docs/tmp/plans/` (вне git) |
+| Задачи одной фазы | GitHub Issues, скилл [`issues`](../../.agents/skills/issues/) |
 
 Шаблон разделов: [`.agents/skills/feature-plan/references/template.md`](../../.agents/skills/feature-plan/references/template.md).
+
+После принятого плана одну фазу режет на GitHub Issues скилл [`.agents/skills/issues/`](../../.agents/skills/issues/) - только по явному запросу. Скилл можно вызвать отдельно по пути к плану. Цепочка этапов: [docs/guides/feature-delivery.md](../guides/feature-delivery.md).
 
 ## Именование и статусы
 
