@@ -47,7 +47,7 @@ Unit-тесты без БД (`--no-deps`):
 docker compose run --rm --no-deps api go test ./internal/urlnormalize/...
 ```
 
-Пакеты с интеграцией к Postgres (например `httpapi`) - **без** `--no-deps`, чтобы поднялся `db`:
+Пакеты с интеграцией к Postgres (например `httpapi`) - **без** `--no-deps`, чтобы поднялся `db`. Тесты используют отдельную базу `linkbook_test` и не очищают рабочую `linkbook`:
 
 ```bash
 docker compose run --rm api go test ./internal/httpapi/...
