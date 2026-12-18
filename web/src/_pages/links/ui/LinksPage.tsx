@@ -89,6 +89,37 @@ export function LinksPage() {
     };
   }, [hydrated, session, router]);
 
+  const hasProcessing = links.some((card) => card.status === "processing");
+
+  useEffect(() => {
+    if (!hydrated || !session || !hasProcessing) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      listLinks()
+        .then((result) => {
+          if (!cancelled) {
+            setLinks(result.links);
+          }
+        })
+        .catch((error: unknown) => {
+          if (cancelled) {
+            return;
+          }
+          if (error instanceof ApiError && error.status === 401) {
+            router.replace("/login");
+          }
+        });
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [hydrated, session, hasProcessing, router]);
+
   function onSaved(card: LinkCard) {
     setLinks((prev) => [card, ...prev.filter((item) => item.id !== card.id)]);
   }

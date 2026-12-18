@@ -50,6 +50,13 @@ test.describe("links", () => {
     await expect(page.getByText(articleUrl)).toBeVisible();
     await expect(cards).toHaveCount(1);
 
+    await expect(
+      page
+        .getByText("Не удалось обработать ссылку")
+        .or(page.getByRole("heading", { level: 2 })),
+    ).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText("Обрабатываем ссылку...")).toHaveCount(0);
+
     await page.locator("#save-link-url").fill(articleUrl);
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(

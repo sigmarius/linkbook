@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>How read-later lists keep articles</title>
+  <meta property="og:title" content="How read-later lists keep articles">
+</head>
+<body>
+  <header>
+    <nav>Home About Pricing Login Subscribe now</nav>
+  </header>
+  <article>
+    <h1>How read-later lists keep articles</h1>
+    <p>People collect links in chats and bookmarks, then lose the original page among ads, menus, and unrelated widgets. A read-later list keeps the address, waits for background processing, and later shows a readable title instead of a raw URL.</p>
+    <p>The saved card should appear immediately. Processing can take a short while: the worker downloads the page, extracts the main article, and stores cleaned HTML for later reading. If the download fails or the page is only a short teaser, the card stays in the list with an error status and the original URL remains visible.</p>
+    <p>Images help reading, but a page without pictures is still a valid article when the title is present and the body text is long enough. Quality is measured on the extracted text, not on decoration around the story. Navigation, cookie banners, and related-post boxes should not become the saved content.</p>
+    <p>This fixture is a static HTML article used in worker tests. It does not require a live HTTP request. The paragraphs above are intentionally longer than the conservative quality threshold so extraction can succeed on a realistic news-like layout with a heading, several body paragraphs, and a figure.</p>
+    <figure>
+      <img src="https://example.com/img/library.jpg" alt="A quiet reading desk">
+      <figcaption>A saved article waiting to be read.</figcaption>
+    </figure>
+    <p>After a successful extract the list can show the article title. The cleaned markup is stored even though the reading screen itself is a later phase. Domain of the source may appear on the card as extra context next to the title.</p>
+  </article>
+  <aside>
+    <h2>Related</h2>
+    <ul>
+      <li><a href="/ads">Buy a subscription</a></li>
+      <li><a href="/more">More from this site</a></li>
+    </ul>
+  </aside>
+  <footer>Copyright example.com. All rights reserved. Cookie settings.</footer>
+</body>
+</html>

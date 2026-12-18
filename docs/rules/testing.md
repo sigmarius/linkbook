@@ -28,6 +28,14 @@ docker compose run --rm api go test ./...
 
 ## backend/worker
 
+Extract, fetch и claim на фикстурах не требуют Postgres:
+
 ```bash
 docker compose run --rm --no-deps worker go test ./...
+```
+
+Интеграционный claim `SKIP LOCKED` ходит в `linkbook_test` и пропускается, если `TEST_DATABASE_URL` нет или база недоступна. Чтобы прогнать его вместе с Postgres:
+
+```bash
+docker compose run --rm worker go test ./internal/store/...
 ```

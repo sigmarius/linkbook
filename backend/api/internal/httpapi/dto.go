@@ -55,10 +55,13 @@ type CreateLinkRequest struct {
 
 // LinkCard is a saved link in list and create responses.
 // URL is the normalized address without tracking query params.
+// Title and domain are empty until the worker finishes with ready.
 type LinkCard struct {
 	ID     string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
 	URL    string `json:"url" example:"https://example.com/article"`
 	Status string `json:"status" example:"processing"`
+	Title  string `json:"title,omitempty" example:"How read-later lists keep articles"`
+	Domain string `json:"domain,omitempty" example:"example.com"`
 }
 
 // ListLinksResponse is returned by GET /api/links.

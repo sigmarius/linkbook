@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Story with a relative cover image</title>
+</head>
+<body>
+  <article>
+    <h1>Story with a relative cover image</h1>
+    <p>Saved HTML is used later for reading, so image addresses must be absolute. A relative path that works on the original site would break when the markup is shown from Linkbook. The worker rewrites those addresses against the page URL after extraction.</p>
+    <p>The rest of the article still has to pass the same quality bar: a title and enough body text. The image is extra. This fixture places the picture inside the article so a successful extract is expected to keep it and rewrite the source.</p>
+    <p>Background processing downloads the original page, runs the extractor, and stores the cleaned markup. If rewriting is skipped, the reading screen would request the image from the wrong host. Absolute URLs keep the later phase independent of the original path layout.</p>
+    <p>The cover below uses a relative source on purpose. After extraction the stored HTML should contain the absolute address built from the fixture page URL, not the raw relative path.</p>
+    <figure>
+      <img src="/img/cover.jpg" alt="Cover">
+    </figure>
+  </article>
+</body>
+</html>
