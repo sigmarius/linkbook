@@ -99,7 +99,9 @@ if (args[0] === "issue" && args[1] === "list") {
   if (issue) issue.state = "CLOSED";
   save();
 } else if (args[0] === "issue" && args[1] === "comment") {
-  state.comments.push({ number: args[2], body: args[args.indexOf("--body") + 1] });
+  const fileIdx = args.indexOf("--body-file");
+  const body = fileIdx >= 0 ? fs.readFileSync(args[fileIdx + 1], "utf8") : args[args.indexOf("--body") + 1];
+  state.comments.push({ number: args[2], body });
   save();
 } else if (args[0] === "issue" && args[1] === "edit") {
   const issue = state.issues.find((item) => String(item.number) === args[2]);
