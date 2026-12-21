@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
-import { budgetStop, parseMaxConsecutiveFailures, parseMaxFixAttempts, parseOptionalPositiveInt } from "./config.ts";
+import {
+  budgetStop,
+  loadConfig,
+  parseChecks,
+  parseMaxConsecutiveFailures,
+  parseMaxFixAttempts,
+  parseOptionalPositiveInt,
+  parsePhase,
+  phaseNames,
+} from "./config.ts";
 
 describe("config numbers", () => {
   it("maxFixAttempts принимает только целое положительное число", () => {
@@ -21,6 +33,56 @@ describe("config numbers", () => {
     assert.throws(() => parseMaxConsecutiveFailures(1.2), /maxConsecutiveFailures/);
     assert.throws(() => parseOptionalPositiveInt("maxMinutes", 0), /maxMinutes/);
     assert.throws(() => parseOptionalPositiveInt("maxTokens", 2.5), /maxTokens/);
+  });
+});
+
+describe("phase", () => {
+  it("принимает номер любой фазы", () => {
+    assert.equal(parsePhase("2"), "2");
+    assert.equal(parsePhase("3"), "3");
+    assert.deepEqual(phaseNames("3"), { label: "phase-3", branch: "phase-3" });
+  });
+
+  it("отклоняет пустой и опасный для git номер", () => {
+    assert.throws(() => parsePhase(""), /фаза/);
+    assert.throws(() => parsePhase("0"), /фаза/);
+    assert.throws(() => parsePhase("02"), /фаза/);
+    assert.throws(() => parsePhase("phase-2"), /фаза/);
+    assert.throws(() => parsePhase("../x"), /фаза/);
+    assert.throws(() => parsePhase("2/evil"), /фаза/);
+  });
+});
+
+describe("loadConfig", () => {
+  it("фаза 3 берет метку и ветку из номера, без записи в конфиге", () => {
+    const cfg = loadConfig("3");
+    assert.equal(cfg.label, "phase-3");
+    assert.equal(cfg.branch, "phase-3");
+    assert.equal(cfg.maxIterations, 10);
+    assert.deepEqual(cfg.checks, ["make check", "make test"]);
+  });
+
+  it("checks обязателен и должен быть массивом строк", () => {
+    assert.throws(() => parseChecks(undefined), /checks/);
+    assert.throws(() => parseChecks([]), /checks/);
+    assert.throws(() => parseChecks(["make check", 1]), /checks/);
+    const dir = mkdtempSync(join(tmpdir(), "ralph-cfg-"));
+    const path = join(dir, "ralph.config.json");
+    writeFileSync(path, JSON.stringify({
+      maxIterations: 10,
+      maxFixAttempts: 3,
+      checks: ["make check"],
+    }));
+    const prev = process.env.RALPH_CONFIG;
+    process.env.RALPH_CONFIG = path;
+    try {
+      const cfg = loadConfig("4");
+      assert.equal(cfg.branch, "phase-4");
+      assert.deepEqual(cfg.checks, ["make check"]);
+    } finally {
+      if (prev === undefined) delete process.env.RALPH_CONFIG;
+      else process.env.RALPH_CONFIG = prev;
+    }
   });
 });
 

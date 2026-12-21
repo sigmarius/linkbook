@@ -1,13 +1,7 @@
 {
+  "maxIterations": 10,
   "maxFixAttempts": 3,
   "maxConsecutiveFailures": 2,
-  "review": { "enabled": true, "blockingPriorities": [0, 1] },
-  "phases": {
-    "2": {
-      "label": "phase-2",
-      "branch": "phase-2",
-      "maxIterations": 10,
-      "checks": ["make check", "make test"]
-    }
-  }
+  "checks": ["make check", "make test"],
+  "review": { "enabled": true, "blockingPriorities": [0, 1] }
 }

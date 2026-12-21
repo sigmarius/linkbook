@@ -8,25 +8,28 @@
 - `git`, `gh` с доступом к репозиторию, CLI `grok`;
 - Docker, `.env`, собранные образы - для `make test`;
 - чистое рабочее дерево;
-- метка фазы на открытых issues, по умолчанию `phase-2`;
+- метка фазы на открытых issues: для `--phase N` это `phase-N`;
 - GNU `make` для `make ralph` и для проверок из конфига. Если `make` нет в PATH, скрипт сам выполняет те же шаги, что `make check` и `make test`.
 
 ## Команды
 
 ```bash
 make ralph PHASE=2
+make ralph PHASE=3
 node tools/ralph/ralph.ts --phase 2
-node tools/ralph/ralph.ts --phase 2 --dry-run
+node tools/ralph/ralph.ts --phase 3 --dry-run
 node tools/ralph/ralph.ts --phase 2 --max-iterations 3
 node tools/ralph/ralph.ts --phase 2 --skip-preflight
 node --test tools/ralph/*.test.ts
 ```
 
+Номер фазы задается только запуском. Конфиг и `Makefile` перед следующей фазой править не нужно: `--phase 3` берет issues с меткой `phase-3` и ветку `phase-3`. В `Makefile` по умолчанию `PHASE=2`, поэтому голый `make ralph` запускает фазу 2.
+
 `--dry-run` выбирает задачу и печатает план команд, включая preflight, первый запуск Grok, `--resume` и команду ревьюера, ветки и агента не трогает.
 
 `--skip-preflight` пропускает проверку окружения. Нужен для отладки, не для ночного прогона.
 
-Конфиг: [`tools/ralph/ralph.config.json`](../../tools/ralph/ralph.config.json) - `maxFixAttempts`, `maxConsecutiveFailures` (по умолчанию 2), необязательные `maxMinutes` и `maxTokens`, блок `review` (`enabled`, `blockingPriorities`), метка, ветка фазы, лимит итераций, список проверок. Нет блока `review` или `enabled: false` - ревью выключено, после зеленых проверок сразу commit. Новые числовые поля - только целые положительные.
+Конфиг: [`tools/ralph/ralph.config.json`](../../tools/ralph/ralph.config.json) - общие для всех фаз `maxIterations`, `maxFixAttempts`, `maxConsecutiveFailures` (по умолчанию 2), необязательные `maxMinutes` и `maxTokens`, список `checks` и блок `review` (`enabled`, `blockingPriorities`). Метка issues и ветка фазы собираются из номера: `phase-{phase}`. Нет блока `review` или `enabled: false` - ревью выключено, после зеленых проверок сразу commit. Новые числовые поля - только целые положительные. Номер фазы - целое положительное без ведущих нулей.
 
 ## Кто что делает
 

@@ -226,10 +226,17 @@ describe("ralph cli", () => {
     assert.match(result.stderr, /--phase/);
   });
 
-  it("неизвестная фаза завершается ошибкой", () => {
-    const result = runRalph(["--phase", "99"]);
+  it("опасный номер фазы завершается ошибкой", () => {
+    const result = runRalph(["--phase", "../x"]);
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /неизвестная фаза/);
+    assert.match(result.stderr, /фаза должна быть целым положительным числом/);
+  });
+
+  it("фаза без записи в конфиге проходит dry-run", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "3", "--dry-run"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /ветка фазы: phase-3/);
   });
 
   it("maxFixAttempts принимает только целое положительное число", () => {
@@ -597,7 +604,8 @@ describe("ralph loop stubs", () => {
     writeFileSync(cfgPath, JSON.stringify({
       maxFixAttempts: 3,
       review: { enabled: false, blockingPriorities: [0, 1] },
-      phases: { "2": { label: "phase-2", branch: "phase-2", maxIterations: 10, checks: ["make check", "make test"] } },
+      maxIterations: 10,
+      checks: ["make check", "make test"],
     }));
     const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup, { RALPH_CONFIG: cfgPath }) });
     assert.equal(result.status, 0, result.stderr + result.stdout);

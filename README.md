@@ -96,5 +96,6 @@ tools/ralph      # автономный цикл Ralph Loop по задачам 
 
 ```bash
 node tools/ralph/ralph.ts --phase 2 --dry-run
+make ralph PHASE=3
 ```
 

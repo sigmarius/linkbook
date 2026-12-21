@@ -38,20 +38,48 @@ export function parseMaxConsecutiveFailures(value: unknown): number {
   return parsePositiveInt("maxConsecutiveFailures", value);
 }
 
+/**
+ * Номер фазы из `--phase` / `PHASE`.
+ * Только целое положительное без ведущих нулей: иначе метка и имя ветки разъедутся
+ * (`02` дало бы `phase-02`, а issues помечены `phase-2`).
+ */
+export function parsePhase(value: string): string {
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new Error("фаза должна быть целым положительным числом");
+  }
+  return value;
+}
+
+/** Команды preflight и проверки задачи. Пустой список или не-строка - ошибка конфига. */
+export function parseChecks(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.some((item) => typeof item !== "string" || item.trim() === "")) {
+    throw new Error("checks должен быть непустым массивом строк");
+  }
+  return value;
+}
+
+/** Метка issues и ветка фазы собираются из номера: конфиг от фазы не зависит. */
+export function phaseNames(phase: string): { label: string; branch: string } {
+  const name = `phase-${phase}`;
+  return { label: name, branch: name };
+}
+
 export function loadConfig(phase: string): LoopCfg {
+  const parsedPhase = parsePhase(phase);
   const path = process.env.RALPH_CONFIG || join(here, "ralph.config.json");
   const raw = JSON.parse(readFileSync(path, "utf8")) as {
+    maxIterations?: unknown;
     maxFixAttempts?: unknown;
     maxConsecutiveFailures?: unknown;
     maxMinutes?: unknown;
     maxTokens?: unknown;
+    checks?: unknown;
     review?: unknown;
-    phases: Record<string, PhaseCfg>;
   };
-  const cfg = raw.phases[phase];
-  if (!cfg) throw new Error(`неизвестная фаза: ${phase}`);
   return {
-    ...cfg,
+    ...phaseNames(parsedPhase),
+    maxIterations: parsePositiveInt("maxIterations", raw.maxIterations),
+    checks: parseChecks(raw.checks),
     maxFixAttempts: parseMaxFixAttempts(raw.maxFixAttempts),
     maxConsecutiveFailures: parseMaxConsecutiveFailures(raw.maxConsecutiveFailures),
     maxMinutes: parseOptionalPositiveInt("maxMinutes", raw.maxMinutes),
