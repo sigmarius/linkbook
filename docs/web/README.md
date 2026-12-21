@@ -24,6 +24,8 @@ Next.js App Router + TypeScript + Tailwind. Структура кода - Featur
 | `API_URL` | сервер Next | destination rewrite (`http://api:8080` в Compose, `http://localhost:8080` локально) |
 | `NEXT_PUBLIC_API_URL` | браузер | внешние ссылки на health/docs, не для форм auth |
 
+В Compose у `web` включен `WATCHPACK_POLLING=true`: Next в Docker Desktop на Windows опрашивает исходники раз в секунду, потому что bind mount часто не присылает события изменения файлов. Turbopack сам эту переменную не читает, интервал задан в `next.config.ts`.
+
 `API_URL` и rewrite в `next.config.ts` читаются при старте Next. После изменения `API_URL`, rewrite или структуры `app/` пересоздай контейнер web, иначе можно поймать старый бандл:
 
 ```bash

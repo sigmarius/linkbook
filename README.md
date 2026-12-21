@@ -35,7 +35,7 @@ docker compose down
 | API docs (ReDoc) | http://localhost:8080/docs/ |
 | Postgres | localhost:5432 |
 
-Hot reload: Air для Go, `next dev` для фронта (исходники смонтированы volume'ами).
+Hot reload: Air для Go, `next dev` для фронта (исходники смонтированы volume'ами). На Windows Docker Desktop сервисы опрашивают файлы, потому что события изменений часто не доходят до контейнера: см. [docs/rules/go-and-docker.md](docs/rules/go-and-docker.md).
 
 ## Тесты
 
