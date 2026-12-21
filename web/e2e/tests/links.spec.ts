@@ -387,4 +387,224 @@ test.describe("links", () => {
     await page.getByRole("link", { name: "К списку" }).click();
     await expect(page).toHaveURL("/links");
   });
+
+  test("deletes cards from the list in every status without confirmation", async ({
+    page,
+  }) => {
+    const email = `e2e-delete-list-${Date.now()}@example.com`;
+    const password = "password1";
+    const articleUrl = "https://example.com/linkbook-e2e-delete-list";
+    const cards = [
+      {
+        id: "550e8400-e29b-41d4-a716-446655440021",
+        url: "https://example.com/delete-processing",
+        status: "processing",
+      },
+      {
+        id: "550e8400-e29b-41d4-a716-446655440022",
+        url: "https://example.com/delete-ready",
+        status: "ready",
+        title: "Ready to delete",
+        domain: "example.com",
+      },
+      {
+        id: "550e8400-e29b-41d4-a716-446655440023",
+        url: "https://example.com/delete-error",
+        status: "error",
+      },
+    ];
+    let current = [...cards];
+
+    await registerAndLogin(page, { email, password });
+
+    page.on("dialog", (dialog) => {
+      throw new Error(
+        `unexpected dialog: ${dialog.type()} ${dialog.message()}`,
+      );
+    });
+
+    await page.locator("#save-link-url").fill(articleUrl);
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+
+    await page.getByRole("button", { name: `Удалить ${articleUrl}` }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(0);
+    await expect(
+      page.getByText(
+        "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
+      ),
+    ).toBeVisible();
+
+    await page.route("**/api/links", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ links: current }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.route("**/api/links/*", async (route) => {
+      const url = new URL(route.request().url());
+      const id = url.pathname.split("/").pop() ?? "";
+      if (route.request().method() === "DELETE") {
+        current = current.filter((card) => card.id !== id);
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByText("https://example.com/delete-processing"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready to delete" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("https://example.com/delete-error"),
+    ).toBeVisible();
+
+    await page
+      .getByRole("button", {
+        name: "Удалить https://example.com/delete-processing",
+      })
+      .click();
+    await expect(
+      page.getByText("https://example.com/delete-processing"),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Удалить Ready to delete" }).click();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready to delete" }),
+    ).toHaveCount(0);
+
+    await page
+      .getByRole("button", { name: "Удалить https://example.com/delete-error" })
+      .click();
+    await expect(
+      page.getByText("https://example.com/delete-error"),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText(
+        "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
+      ),
+    ).toBeVisible();
+  });
+
+  test("deletes ready, processing and error cards from the reading screen", async ({
+    page,
+  }) => {
+    const email = `e2e-delete-read-${Date.now()}@example.com`;
+    const password = "password1";
+    const cases = [
+      {
+        id: "550e8400-e29b-41d4-a716-446655440031",
+        url: "https://example.com/read-delete-ready",
+        status: "ready",
+        title: "Ready reader card",
+        domain: "example.com",
+        content_html: "<p>Readable before delete.</p>",
+        openName: /Ready reader card/,
+        deleteName: "Удалить Ready reader card",
+      },
+      {
+        id: "550e8400-e29b-41d4-a716-446655440032",
+        url: "https://example.com/read-delete-processing",
+        status: "processing",
+        openName: "https://example.com/read-delete-processing",
+        deleteName: "Удалить https://example.com/read-delete-processing",
+      },
+      {
+        id: "550e8400-e29b-41d4-a716-446655440033",
+        url: "https://example.com/read-delete-error",
+        status: "error",
+        openName: "https://example.com/read-delete-error",
+        deleteName: "Удалить https://example.com/read-delete-error",
+      },
+    ] as const;
+
+    await registerAndLogin(page, { email, password });
+
+    page.on("dialog", (dialog) => {
+      throw new Error(
+        `unexpected dialog: ${dialog.type()} ${dialog.message()}`,
+      );
+    });
+
+    for (const card of cases) {
+      let current = [
+        {
+          id: card.id,
+          url: card.url,
+          status: card.status,
+          title: "title" in card ? card.title : undefined,
+          domain: "domain" in card ? card.domain : undefined,
+        },
+      ];
+
+      await page.route("**/api/links", async (route) => {
+        const url = new URL(route.request().url());
+        if (
+          route.request().method() === "GET" &&
+          url.pathname === "/api/links"
+        ) {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ links: current }),
+          });
+          return;
+        }
+        await route.continue();
+      });
+
+      await page.route(`**/api/links/${card.id}`, async (route) => {
+        if (route.request().method() === "DELETE") {
+          current = [];
+          await route.fulfill({ status: 204, body: "" });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            id: card.id,
+            url: card.url,
+            status: card.status,
+            title: "title" in card ? card.title : undefined,
+            domain: "domain" in card ? card.domain : undefined,
+            content_html:
+              "content_html" in card ? card.content_html : undefined,
+          }),
+        });
+      });
+
+      await page.goto("/links");
+      await page.getByRole("link", { name: card.openName }).click();
+      await expect(page).toHaveURL(`/links/${card.id}`);
+      await page.getByRole("button", { name: card.deleteName }).click();
+      await expect(page).toHaveURL("/links");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Мои ссылки" }),
+      ).toBeVisible();
+      await expect(page.getByRole("listitem")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: card.openName })).toHaveCount(
+        0,
+      );
+      await expect(
+        page.getByText(
+          "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
+        ),
+      ).toBeVisible();
+
+      await page.unroute("**/api/links");
+      await page.unroute(`**/api/links/${card.id}`);
+    }
+  });
 });

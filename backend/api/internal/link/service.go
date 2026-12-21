@@ -11,7 +11,7 @@ import (
 
 var linkIDPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// Service saves, lists and reads links for an authenticated owner.
+// Service saves, lists, reads and deletes links for an authenticated owner.
 type Service struct {
 	repo *Repository
 }
@@ -78,6 +78,16 @@ func (s *Service) Get(userID, id string) (*Link, error) {
 		return nil, err
 	}
 	return s.repo.GetByIDForUser(id, userID)
+}
+
+// Delete removes one card owned by userID.
+// Unknown ids, malformed ids and other users' cards return ErrNotFound without
+// revealing whether the row exists. Deletion is allowed in any status.
+func (s *Service) Delete(userID, id string) error {
+	if !linkIDPattern.MatchString(id) {
+		return ErrNotFound
+	}
+	return s.repo.DeleteByIDForUser(id, userID)
 }
 
 func sameNormalizedURL(item *Link, normalized string) bool {

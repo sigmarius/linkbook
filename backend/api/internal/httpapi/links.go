@@ -132,6 +132,34 @@ func getLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, 
 	}
 }
 
+// deleteLinkHandler serves DELETE /api/links/{id} for the authenticated owner.
+//
+// @Summary		Delete link
+// @Description	Удаляет карточку текущего пользователя по id в любом статусе. Без Bearer отвечает 401. Успех возвращает 204 без тела. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Корзины и отмены нет.
+// @Tags			Links
+// @ID				deleteLink
+// @Produce		json
+// @Security		BearerAuth
+// @Param			id	path	string	true	"Link id"
+// @Success		204	"No Content"
+// @Failure		401	{object}	ErrorBody	"unauthorized"
+// @Failure		404	{object}	ErrorBody	"not_found"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/links/{id} [delete]
+func deleteLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		if err := svc.Delete(userID, r.PathValue("id")); err != nil {
+			if errors.Is(err, link.ErrNotFound) {
+				writeError(w, http.StatusNotFound, "not_found", "link not found")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func linkCardFromModel(item *link.Link) LinkCard {
 	normalized := item.NormalizedURL
 	if next, err := urlnormalize.NormalizeURL(item.URL); err == nil {

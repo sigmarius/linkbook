@@ -39,6 +39,7 @@ func NewRouterWithLoginLimiter(gdb *gorm.DB, docsDir, jwtSecret string, loginLim
 	mux.HandleFunc("POST /api/links", requireAuth(jwtSecret, createLinkHandler(linkSvc)))
 	mux.HandleFunc("GET /api/links", requireAuth(jwtSecret, listLinksHandler(linkSvc)))
 	mux.HandleFunc("GET /api/links/{id}", requireAuth(jwtSecret, getLinkHandler(linkSvc)))
+	mux.HandleFunc("DELETE /api/links/{id}", requireAuth(jwtSecret, deleteLinkHandler(linkSvc)))
 	mountDocs(mux, docsDir)
 	return mux
 }

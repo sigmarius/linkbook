@@ -124,6 +124,10 @@ export function LinksPage() {
     setLinks((prev) => [card, ...prev.filter((item) => item.id !== card.id)]);
   }
 
+  function onDeleted(id: string) {
+    setLinks((prev) => prev.filter((item) => item.id !== id));
+  }
+
   if (!hydrated || !session) {
     return (
       <div className="flex min-h-full flex-1 flex-col">
@@ -184,7 +188,11 @@ export function LinksPage() {
           <ul className="flex flex-col gap-3">
             {links.map((card) => (
               <li key={card.id}>
-                <LinkCardItem card={card} />
+                <LinkCardItem
+                  card={card}
+                  onDeleted={onDeleted}
+                  onUnauthorized={() => router.replace("/login")}
+                />
               </li>
             ))}
           </ul>

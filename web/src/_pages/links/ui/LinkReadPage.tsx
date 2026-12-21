@@ -12,6 +12,7 @@ import {
   sanitizeArticleHTML,
   type LinkRead,
 } from "../model";
+import { DeleteLinkButton } from "./DeleteLinkButton";
 
 type LinkReadPageProps = {
   id: string;
@@ -140,6 +141,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     card?.status === "error"
       ? "Не удалось обработать ссылку"
       : "Обрабатываем ссылку...";
+  const deleteLabel = card
+    ? `Удалить ${card.title?.trim() || card.url}`
+    : "Удалить";
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -151,14 +155,22 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10 sm:py-14">
-        <p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/links"
             className="text-sm text-muted underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             К списку
           </Link>
-        </p>
+          {card ? (
+            <DeleteLinkButton
+              id={card.id}
+              label={deleteLabel}
+              onDeleted={() => router.push("/links")}
+              onUnauthorized={() => router.replace("/login")}
+            />
+          ) : null}
+        </div>
 
         {loadError ? (
           <p role="alert" className="text-sm text-danger">

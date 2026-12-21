@@ -67,6 +67,16 @@ func TestLinksRequireBearer(t *testing.T) {
 		rec := getLink(t, handler, "not-a-jwt", "550e8400-e29b-41d4-a716-446655440000")
 		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
 	})
+
+	t.Run("delete_without_bearer", func(t *testing.T) {
+		rec := deleteLink(t, handler, "", "550e8400-e29b-41d4-a716-446655440000")
+		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+	})
+
+	t.Run("delete_with_invalid_bearer", func(t *testing.T) {
+		rec := deleteLink(t, handler, "not-a-jwt", "550e8400-e29b-41d4-a716-446655440000")
+		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+	})
 }
 
 func TestCreateAndListLinks(t *testing.T) {
@@ -613,6 +623,149 @@ func TestGetLink(t *testing.T) {
 	})
 }
 
+func TestDeleteLink(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("owner_deletes_processing_card", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "delete-processing@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/delete-processing")
+
+		rec := deleteLink(t, handler, token, created.ID)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+		}
+		assertListEmpty(t, handler, token)
+		assertGetNotFound(t, handler, token, created.ID)
+	})
+
+	t.Run("owner_deletes_ready_card", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "delete-ready@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/delete-ready")
+		markLinkStatus(t, gdb, created.ID, "ready")
+
+		rec := deleteLink(t, handler, token, created.ID)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+		}
+		assertListEmpty(t, handler, token)
+		assertGetNotFound(t, handler, token, created.ID)
+	})
+
+	t.Run("owner_deletes_error_card", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "delete-error@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/delete-error")
+		markLinkStatus(t, gdb, created.ID, "error")
+
+		rec := deleteLink(t, handler, token, created.ID)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+		}
+		assertListEmpty(t, handler, token)
+		assertGetNotFound(t, handler, token, created.ID)
+	})
+
+	t.Run("foreign_card_is_not_deleted_without_leak", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "delete-owner-a@example.com")
+		tokenB := registerAndLogin(t, handler, "delete-owner-b@example.com")
+		created := createOwnedLink(t, handler, tokenA, "https://example.com/secret-delete")
+
+		secretTitle := "Owner A private delete title"
+		secretHTML := "<p>Owner A private delete html</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ? WHERE id = ?",
+			"ready",
+			secretTitle,
+			"example.com",
+			secretHTML,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark ready: %v", err)
+		}
+
+		rec := deleteLink(t, handler, tokenB, created.ID)
+		assertError(t, rec, http.StatusNotFound, "not_found")
+		body := rec.Body.String()
+		if strings.Contains(body, secretTitle) || strings.Contains(body, secretHTML) || strings.Contains(body, "secret-delete") || strings.Contains(body, created.ID) {
+			t.Fatalf("foreign delete leaked owner data: %s", body)
+		}
+
+		ownerGet := getLink(t, handler, tokenA, created.ID)
+		if ownerGet.Code != http.StatusOK {
+			t.Fatalf("owner get status = %d, body = %s", ownerGet.Code, ownerGet.Body.String())
+		}
+		listA := getLinks(t, handler, tokenA)
+		if listA.Code != http.StatusOK {
+			t.Fatalf("owner list status = %d, body = %s", listA.Code, listA.Body.String())
+		}
+		var gotA listLinksOK
+		decodeJSON(t, listA.Body, &gotA)
+		if len(gotA.Links) != 1 || gotA.Links[0].ID != created.ID {
+			t.Fatalf("owner list after foreign delete = %+v, want original card", gotA.Links)
+		}
+	})
+
+	t.Run("missing_card_is_not_found", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "delete-missing@example.com")
+
+		rec := deleteLink(t, handler, token, "550e8400-e29b-41d4-a716-446655440000")
+		assertError(t, rec, http.StatusNotFound, "not_found")
+	})
+
+	t.Run("malformed_id_is_not_found", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "delete-malformed@example.com")
+
+		rec := deleteLink(t, handler, token, "not-a-uuid")
+		assertError(t, rec, http.StatusNotFound, "not_found")
+	})
+}
+
+func createOwnedLink(t *testing.T, handler http.Handler, token, rawURL string) linkCard {
+	t.Helper()
+	rec := postLink(t, handler, token, `{"url":"`+rawURL+`"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var created linkCard
+	decodeJSON(t, rec.Body, &created)
+	if created.ID == "" {
+		t.Fatal("expected non-empty id")
+	}
+	return created
+}
+
+func markLinkStatus(t *testing.T, gdb *gorm.DB, id, status string) {
+	t.Helper()
+	if err := gdb.Exec("UPDATE links SET status = ? WHERE id = ?", status, id).Error; err != nil {
+		t.Fatalf("mark %s: %v", status, err)
+	}
+}
+
+func assertListEmpty(t *testing.T, handler http.Handler, token string) {
+	t.Helper()
+	list := getLinks(t, handler, token)
+	if list.Code != http.StatusOK {
+		t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+	}
+	var got listLinksOK
+	decodeJSON(t, list.Body, &got)
+	if len(got.Links) != 0 {
+		t.Fatalf("links len = %d, want 0 after delete", len(got.Links))
+	}
+}
+
+func assertGetNotFound(t *testing.T, handler http.Handler, token, id string) {
+	t.Helper()
+	got := getLink(t, handler, token, id)
+	assertError(t, got, http.StatusNotFound, "not_found")
+}
+
 func resetLinkFixtures(t *testing.T, gdb *gorm.DB) {
 	t.Helper()
 	testutil.TruncateLinks(t, gdb)
@@ -669,6 +822,18 @@ func getLink(t *testing.T, handler http.Handler, token, id string) *httptest.Res
 	t.Helper()
 
 	req := httptest.NewRequest(http.MethodGet, linksPath+"/"+id, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func deleteLink(t *testing.T, handler http.Handler, token, id string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodDelete, linksPath+"/"+id, nil)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

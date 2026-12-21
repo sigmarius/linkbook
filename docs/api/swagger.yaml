@@ -148,7 +148,8 @@ externalDocs:
   url: ""
 info:
   description: HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает
-    JWT; регистрация токен не выдает. Список, сохранение и чтение ссылок требуют Bearer.
+    JWT; регистрация токен не выдает. Список, сохранение, чтение и удаление ссылок
+    требуют Bearer.
   license:
     name: MIT
   title: Linkbook API
@@ -248,6 +249,44 @@ paths:
       tags:
       - Links
   /api/links/{id}:
+    delete:
+      description: Удаляет карточку текущего пользователя по id в любом статусе. Без
+        Bearer отвечает 401. Успех возвращает 204 без тела. Чужая или несуществующая
+        карточка дает 404 not_found без данных владельца. Корзины и отмены нет.
+      operationId: deleteLink
+      parameters:
+      - description: Link id
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: unauthorized
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: not_found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: internal_error
+      security:
+      - BearerAuth: []
+      summary: Delete link
+      tags:
+      - Links
     get:
       description: Возвращает карточку текущего пользователя по id. Без Bearer отвечает
         401. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При
@@ -424,8 +463,8 @@ servers:
 tags:
 - description: Регистрация, вход и управление аккаунтами пользователей
   name: Users
-- description: Сохранение, список и чтение карточек текущего пользователя. Все методы
-    требуют Bearer.
+- description: Сохранение, список, чтение и удаление карточек текущего пользователя.
+    Все методы требуют Bearer.
   name: Links
 - description: 'Служебные эндпоинты: health-check и состояние инфраструктуры'
   name: System
