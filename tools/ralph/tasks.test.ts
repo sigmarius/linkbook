@@ -46,6 +46,15 @@ describe("pickNext", () => {
     assert.equal(picked?.number, 6);
   });
 
+  it("пропускает ralph-failed так же, как blocked", () => {
+    const issues = [
+      issue({ number: 4, labels: [{ name: "ralph-failed" }] }),
+      issue({ number: 7, labels: [{ name: "blocked" }] }),
+      issue({ number: 9 }),
+    ];
+    assert.equal(pickNext(issues, {})?.number, 9);
+  });
+
   it("возвращает null если подходящих нет", () => {
     const picked = pickNext([issue({ number: 2, labels: [{ name: "blocked" }] })], {});
     assert.equal(picked, null);

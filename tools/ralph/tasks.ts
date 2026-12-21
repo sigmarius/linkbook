@@ -49,14 +49,18 @@ export function tickReadyCriteria(body: string, summary: string): string {
   return body.slice(0, start) + ticked + (next >= 0 ? rest.slice(next) : "");
 }
 
-function hasBlocked(issue: Issue): boolean {
-  return issue.labels.some((label) => label.name === "blocked");
+function hasLabel(issue: Issue, name: string): boolean {
+  return issue.labels.some((label) => label.name === name);
+}
+
+function skipIssue(issue: Issue): boolean {
+  return hasLabel(issue, "blocked") || hasLabel(issue, "ralph-failed");
 }
 
 /** Выбирает открытую задачу фазы с закрытыми зависимостями и меньшим номером. */
 export function pickNext(issues: Issue[], states: Record<number, string>): Issue | null {
   const eligible = issues.filter((issue) => {
-    if (hasBlocked(issue)) return false;
+    if (skipIssue(issue)) return false;
     const parsed = parseDependencies(issue.body || "");
     if (!parsed.ok) return false;
     return parsed.deps.every((num) => states[num] === "CLOSED");
@@ -139,12 +143,7 @@ export function formatIssueComment(body: string): string {
   return `${blocks.join("\n")}\n`;
 }
 
-/** Собирает markdown-тело PR фазы со списком закрытых задач. */
-export function formatPhasePrBody(closed: string[], branch: string): string {
-  const unique = [...new Set(closed.map((line) => line.trim()).filter(Boolean))];
-  const list = unique.length > 0 ? unique.map((line) => `- ${line}`).join("\n") : "- нет";
-  return `## Закрытые задачи\n\n${list}\n\nВетка фазы: \`${branch}\`\n`;
-}
+export { ensurePhasePr, formatPhasePrBody } from "./tasks-pr.ts";
 
 function writeMarkdown(name: string, body: string): string {
   const path = join(tmpdir(), name);
@@ -154,6 +153,12 @@ function writeMarkdown(name: string, body: string): string {
 
 export async function commentIssue(num: number, body: string, cwd: string): Promise<void> {
   const path = writeMarkdown(`ralph-comment-${num}.md`, formatIssueComment(body));
+  await ghOk(["issue", "comment", String(num), "--body-file", path], cwd);
+}
+
+/** Комментарий без обертки ## Ralph: ревью и прочий уже готовый markdown. */
+export async function commentIssueRaw(num: number, body: string, cwd: string): Promise<void> {
+  const path = writeMarkdown(`ralph-comment-${num}.md`, body.endsWith("\n") ? body : `${body}\n`);
   await ghOk(["issue", "comment", String(num), "--body-file", path], cwd);
 }
 
@@ -178,10 +183,8 @@ export async function markBlocked(num: number, body: string, cwd: string): Promi
   await commentIssue(num, body, cwd);
 }
 
-export async function ensurePhasePr(branch: string, closed: string[], cwd: string): Promise<void> {
-  const listed = await ghOk(["pr", "list", "--head", branch, "--base", "main", "--json", "number"], cwd);
-  const prs = JSON.parse(listed || "[]") as unknown[];
-  if (prs.length > 0) return;
-  const path = writeMarkdown(`ralph-pr-${branch}.md`, formatPhasePrBody(closed, branch));
-  await ghOk(["pr", "create", "--base", "main", "--head", branch, "--title", `feat: закрывает задачи ${branch}`, "--body-file", path], cwd);
+export async function markFailed(num: number, body: string, cwd: string): Promise<void> {
+  await run("gh", ["label", "create", "ralph-failed", "--color", "D93F0B", "--description", "Ralph failed"], { cwd });
+  await ghOk(["issue", "edit", String(num), "--add-label", "ralph-failed"], cwd);
+  await commentIssue(num, body, cwd);
 }

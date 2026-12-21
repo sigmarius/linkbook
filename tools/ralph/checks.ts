@@ -14,7 +14,7 @@ const MAKE_FALLBACK: Record<string, string[]> = {
     "docker compose run --rm --no-deps -T worker go vet ./...",
   ],
   "make test": [
-    "node --test tools/ralph/tasks.test.ts tools/ralph/report.test.ts tools/ralph/ralph.test.ts",
+    "node --test tools/ralph/*.test.ts",
     "cd web && npm test",
     "docker compose run --rm -T api go test ./...",
     "docker compose run --rm --no-deps -T worker go test ./...",

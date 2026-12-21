@@ -1,176 +1,144 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { runAgent } from "./agent.ts";
-import { runChecks, syncPostmanIfNeeded, tailLog, workingTreeDirty } from "./checks.ts";
+import { grokCommandLine } from "./agent.ts";
+import { budgetStop, loadConfig, parseMaxFixAttempts, parseMaxIterationsFlag } from "./config.ts";
 import { appendRunLog, repoRoot, setRunLog } from "./exec.ts";
-import { assertClean, branchAheadOfMain, changedFiles, commitAll, ensurePhaseBranch, issueBranchName, mergeIssueIntoPhase, pushPhase, startIssueBranch, switchPhase } from "./git.ts";
-import { failedReport, parseReport, type AgentReport } from "./report.ts";
-import { closeIssue, closedPhaseLines, commentIssue, ensurePhasePr, listPhaseIssues, loadStates, markBlocked, markCriteriaDone, pickNext, type Issue } from "./tasks.ts";
+import { assertClean, branchAheadOfMain, ensurePhaseBranch, issueBranchName } from "./git.ts";
+import { fuseTripped, nextConsecutive, type RunStats } from "./loop-fail.ts";
+import { runIteration } from "./loop.ts";
+import { PREFLIGHT_RED, runPreflight } from "./preflight.ts";
+import { reviewCommandLine } from "./review.ts";
+import { billedTokens, emptyUsage, renderSummary, type StopReason, type TokenUsage } from "./summary.ts";
+import { ensurePhasePr, listPhaseIssues, loadStates, pickNext, type Issue } from "./tasks.ts";
 
-const here = dirname(fileURLToPath(import.meta.url));
-
-type PhaseCfg = { label: string; branch: string; maxIterations: number; checks: string[] };
-
-function loadConfig(phase: string): PhaseCfg {
-  const raw = JSON.parse(readFileSync(join(here, "ralph.config.json"), "utf8")) as { phases: Record<string, PhaseCfg> };
-  const cfg = raw.phases[phase];
-  if (!cfg) throw new Error(`неизвестная фаза: ${phase}`);
-  return cfg;
-}
-
-function renderPrompt(issue: Issue, retry = ""): string {
-  return readFileSync(join(here, "ralph.md"), "utf8")
-    .replaceAll("{{number}}", String(issue.number))
-    .replaceAll("{{title}}", issue.title)
-    .replaceAll("{{body}}", issue.body || "")
-    .replaceAll("{{retry}}", retry);
-}
+export { parseMaxFixAttempts };
 
 function parseCli(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { phase: { type: "string" }, "dry-run": { type: "boolean", default: false }, "max-iterations": { type: "string" } } });
+  const { values } = parseArgs({
+    args: argv,
+    options: { phase: { type: "string" }, "dry-run": { type: "boolean", default: false }, "skip-preflight": { type: "boolean", default: false }, "max-iterations": { type: "string" } },
+  });
   if (!values.phase) throw new Error("нужен --phase");
-  return { phase: values.phase, dryRun: Boolean(values["dry-run"]), max: values["max-iterations"] };
+  const max = values["max-iterations"] === undefined ? undefined : parseMaxIterationsFlag(values["max-iterations"]);
+  return { phase: values.phase, dryRun: Boolean(values["dry-run"]), skipPreflight: Boolean(values["skip-preflight"]), max };
 }
 
-async function chooseIssue(cfg: PhaseCfg, cwd: string): Promise<Issue | null> {
-  const issues = await listPhaseIssues(cfg.label, cwd);
+async function chooseIssue(label: string, cwd: string): Promise<Issue | null> {
+  const issues = await listPhaseIssues(label, cwd);
   return pickNext(issues, await loadStates(issues, cwd));
 }
 
-function agentFailure(run: { code: number; text: string; stderr: string; stopReason: string | null; error: string | null }, parseError?: string): string {
-  const parts = [
-    run.code !== 0 ? `grok завершился с кодом ${run.code}` : "",
-    run.stopReason && run.stopReason !== "end_turn" ? `stopReason=${run.stopReason}` : "",
-    run.error || "",
-    parseError || "",
-    !run.text.trim() && run.stderr.trim() ? run.stderr.trim() : "",
-  ].filter(Boolean);
-  return parts.join("\n") || "grok не вернул отчет";
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  const self = resolve(fileURLToPath(import.meta.url));
+  const invoked = resolve(entry);
+  return process.platform === "win32" ? self.toLowerCase() === invoked.toLowerCase() : self === invoked;
 }
 
-async function askAgent(cwd: string, dir: string, issue: Issue, retry: string): Promise<AgentReport> {
-  mkdirSync(dir, { recursive: true });
-  const promptPath = join(dir, "prompt.md");
-  writeFileSync(promptPath, renderPrompt(issue, retry));
-  console.log(`ralph: grok для #${issue.number}${retry ? " (повтор)" : ""}`);
-  try {
-    const run = await runAgent({ cwd, promptPath, eventsPath: join(dir, "events.jsonl"), reportPath: join(dir, "report.json") });
-    if (run.code !== 0 || (run.stopReason && run.stopReason !== "end_turn")) {
-      return failedReport(agentFailure(run));
-    }
-    try {
-      return parseReport(run.text);
-    } catch (error) {
-      return failedReport(agentFailure(run, error instanceof Error ? error.message : String(error)));
-    }
-  } catch (error) {
-    return failedReport(error instanceof Error ? error.message : String(error));
+async function dryRun(phase: string, cwd: string): Promise<void> {
+  const cfg = loadConfig(phase);
+  const issue = await chooseIssue(cfg.label, cwd);
+  if (!issue) {
+    console.log("нет подходящих задач");
+    return;
   }
-}
-
-async function verify(cfg: PhaseCfg, cwd: string, logPath: string): Promise<boolean> {
-  if (!(await workingTreeDirty(cwd))) {
-    writeFileSync(logPath, "нет изменений в рабочей копии\n");
-    return false;
-  }
-  return (await runChecks(cfg.checks, cwd, logPath)).ok;
-}
-
-async function ship(issue: Issue, report: AgentReport, cfg: PhaseCfg, cwd: string, branch: string, logPath: string) {
-  const commit = await commitAll(report.commit_message, cwd);
-  if (!commit.ok) {
-    writeFileSync(logPath, `${tailLog(logPath)}\n${commit.output}`);
-    return false;
-  }
-  await mergeIssueIntoPhase(branch, cfg.branch, cwd);
-  await pushPhase(cfg.branch, cwd);
-  await syncPostmanIfNeeded(await changedFiles(cwd), cwd);
-  await markCriteriaDone(issue.number, cwd, report.summary);
-  await closeIssue(issue.number, report.summary, cwd);
-  return true;
-}
-
-async function runIteration(cfg: PhaseCfg, cwd: string, runDir: string, issue: Issue, closed: string[]) {
-  await assertClean(cwd);
-  await ensurePhaseBranch(cfg.branch, cwd);
-  const branch = await startIssueBranch(issue.number, cfg.branch, cwd);
-  const dir = join(runDir, `issue-${issue.number}`);
-  const logPath = join(dir, "check.log");
-  console.log(`ralph: задача #${issue.number} ${issue.title}`);
-  appendRunLog(`issue #${issue.number} ${issue.title}`);
-  let report = await askAgent(cwd, dir, issue, "");
-  console.log(`ralph: отчет ${report.status}`);
-  appendRunLog(`report status=${report.status}`);
-  if (report.status === "blocked") {
-    await markBlocked(issue.number, report.summary, cwd);
-    await switchPhase(cfg.branch, cwd, true);
-    return "next";
-  }
-  if (report.status === "failed") {
-    await commentIssue(issue.number, report.summary, cwd);
-    return "stop";
-  }
-  console.log("ralph: проверки");
-  let green = await verify(cfg, cwd, logPath);
-  appendRunLog(`checks ${green ? "green" : "red"} log=${logPath}`);
-  if (!green) {
-    const retry = `\n\nПредыдущая проверка красная. Последние 80 строк check.log:\n${tailLog(logPath, 80)}\n`;
-    report = await askAgent(cwd, dir, issue, retry);
-    if (report.status !== "done") {
-      await commentIssue(issue.number, report.summary, cwd);
-      return "stop";
-    }
-    green = await verify(cfg, cwd, logPath);
-  }
-  if (report.status === "done" && green && (await ship(issue, report, cfg, cwd, branch, logPath))) {
-    closed.push(`#${issue.number} ${issue.title}`);
-    return "next";
-  }
-  const reason = report.status === "done" && green ? "ошибка коммита" : "проверка красная после повтора";
-  await commentIssue(issue.number, `${reason}\n${report.summary}`, cwd);
-  return "stop";
+  console.log(`задача #${issue.number}: ${issue.title}`);
+  console.log(`ветка фазы: ${cfg.branch}`);
+  console.log(`ветка задачи: ${issueBranchName(issue.number, cfg.branch)}`);
+  console.log(`preflight: ${cfg.checks.join(", ")}`);
+  console.log(`проверки: ${cfg.checks.join(", ")}`);
+  console.log(`maxFixAttempts: ${cfg.maxFixAttempts}`);
+  console.log(`maxConsecutiveFailures: ${cfg.maxConsecutiveFailures}`);
+  console.log(`review: ${cfg.review.enabled ? "on" : "off"}`);
+  console.log(`grok: ${grokCommandLine({ promptPath: "prompt-1.md", cwd, cache: null })}`);
+  console.log(`grok resume: ${grokCommandLine({ promptPath: "prompt-2.md", cwd, cache: null, sessionId: "<sessionId>" })}`);
+  if (cfg.review.enabled) console.log(`grok review: ${reviewCommandLine({ promptPath: "review-prompt-1.md", cwd })}`);
+  console.log("команды: gh issue list/view, git switch/commit/merge/push, grok, gh issue close, gh pr create");
 }
 
 async function main() {
   const cli = parseCli(process.argv.slice(2));
   const cfg = loadConfig(cli.phase);
-  const max = cli.max ? Number(cli.max) : cfg.maxIterations;
+  const max = cli.max ?? cfg.maxIterations;
   const cwd = await repoRoot();
-  if (!cli.dryRun) await assertClean(cwd);
   if (cli.dryRun) {
-    const issue = await chooseIssue(cfg, cwd);
-    if (!issue) {
-      console.log("нет подходящих задач");
-      return;
-    }
-    console.log(`задача #${issue.number}: ${issue.title}`);
-    console.log(`ветка фазы: ${cfg.branch}`);
-    console.log(`ветка задачи: ${issueBranchName(issue.number, cfg.branch)}`);
-    console.log(`проверки: ${cfg.checks.join(", ")}`);
-    console.log("команды: gh issue list/view, git switch/commit/merge/push, grok, gh issue close, gh pr create");
+    await dryRun(cli.phase, cwd);
     return;
   }
+  const startedAt = Date.now();
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const runDir = join(cwd, ".ralph", "runs", stamp);
+  mkdirSync(runDir, { recursive: true });
   setRunLog(join(runDir, "run.log"));
   console.log(`ralph: run ${runDir}`);
-  appendRunLog(`ralph start phase=${cli.phase} max=${max}`);
-  const closed: string[] = [];
-  for (let i = 0; i < max; i += 1) {
-    const issue = await chooseIssue(cfg, cwd);
-    if (!issue) break;
-    const outcome = await runIteration(cfg, cwd, runDir, issue, closed);
-    if (outcome === "stop") break;
-  }
-  if (await branchAheadOfMain(cfg.branch, cwd)) {
-    const lines = closed.length > 0 ? closed : await closedPhaseLines(cfg.label, cwd);
-    await ensurePhasePr(cfg.branch, lines, cwd);
+  appendRunLog(`ralph start phase=${cli.phase} max=${max} maxFixAttempts=${cfg.maxFixAttempts} review=${cfg.review.enabled ? "on" : "off"}`);
+  const stats: RunStats = { closed: [], blocked: [], failed: [], checkReturns: 0, reviewReturns: 0 };
+  let usage: TokenUsage = emptyUsage();
+  let stopReason: StopReason = "задачи кончились";
+  let stopDetail: string | undefined;
+  let consecutive = 0;
+  try {
+    await assertClean(cwd);
+    await ensurePhaseBranch(cfg.branch, cwd);
+    if (!cli.skipPreflight) {
+      const logPath = join(runDir, "preflight.log");
+      console.log("ralph: preflight");
+      if (!(await runPreflight(cfg.checks, cwd, logPath))) {
+        stopReason = "preflight";
+        stopDetail = PREFLIGHT_RED;
+        throw new Error(PREFLIGHT_RED);
+      }
+    }
+    for (let i = 0; i < max; i += 1) {
+      const budget = budgetStop({
+        startedAt, now: Date.now(), billedTokens: billedTokens(usage), maxMinutes: cfg.maxMinutes, maxTokens: cfg.maxTokens,
+      });
+      if (budget) {
+        stopReason = budget;
+        break;
+      }
+      const issue = await chooseIssue(cfg.label, cwd);
+      if (!issue) break;
+      const ran = await runIteration({ cfg, cwd, runDir, issue, stats, usage });
+      usage = ran.usage;
+      consecutive = nextConsecutive(consecutive, ran.outcome);
+      if (fuseTripped(consecutive, cfg.maxConsecutiveFailures)) {
+        stopReason = "предохранитель";
+        stopDetail = `${consecutive} ralph-failed подряд`;
+        break;
+      }
+    }
+    if (stopReason === "задачи кончились" && stats.closed.length + stats.blocked.length + stats.failed.length >= max) {
+      if (await chooseIssue(cfg.label, cwd)) stopReason = "лимит итераций";
+    }
+  } catch (error) {
+    if (stopReason !== "preflight") {
+      stopReason = "ошибка раннера";
+      stopDetail = error instanceof Error ? error.message : String(error);
+    }
+    throw error;
+  } finally {
+    const text = renderSummary({
+      phase: cli.phase, startedAt, endedAt: Date.now(), usage, closed: stats.closed, blocked: stats.blocked,
+      failed: stats.failed, checkReturns: stats.checkReturns, reviewReturns: stats.reviewReturns, stopReason, stopDetail,
+    });
+    const summaryPath = join(runDir, "summary.md");
+    writeFileSync(summaryPath, text);
+    try {
+      if (await branchAheadOfMain(cfg.branch, cwd)) await ensurePhasePr(cfg.branch, text, cwd);
+    } catch (error) {
+      appendRunLog(`PR фазы не обновлен: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    console.log(summaryPath);
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+if (isDirectRun()) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}
