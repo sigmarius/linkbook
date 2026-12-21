@@ -10,6 +10,7 @@ type DeleteLinkButtonProps = {
   label: string;
   onDeleted: () => void;
   onUnauthorized: () => void;
+  onDeletingChange?: (deleting: boolean) => void;
 };
 
 export function DeleteLinkButton({
@@ -17,6 +18,7 @@ export function DeleteLinkButton({
   label,
   onDeleted,
   onUnauthorized,
+  onDeletingChange,
 }: DeleteLinkButtonProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -24,14 +26,22 @@ export function DeleteLinkButton({
   async function onClick() {
     setPending(true);
     setError(undefined);
+    onDeletingChange?.(true);
     try {
       await deleteLink(id);
       onDeleted();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
+        onDeletingChange?.(false);
         onUnauthorized();
         return;
       }
+      // Owner 404 means the card is already gone: another tab, retry, or stale list.
+      if (caught instanceof ApiError && caught.status === 404) {
+        onDeleted();
+        return;
+      }
+      onDeletingChange?.(false);
       setError("Не удалось удалить карточку. Попробуй позже.");
     } finally {
       setPending(false);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError } from "@/shared/api";
 import { getSession, subscribeSession, type Session } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
@@ -53,6 +53,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   const [card, setCard] = useState<LinkRead | null>(null);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const deletingRef = useRef(false);
 
   useEffect(() => {
     if (!hydrated) {
@@ -92,6 +93,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             return;
           }
           if (error instanceof ApiError && error.status === 404) {
+            if (deletingRef.current) {
+              return;
+            }
             setLoadError("Карточка недоступна.");
             return;
           }
@@ -166,8 +170,11 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             <DeleteLinkButton
               id={card.id}
               label={deleteLabel}
-              onDeleted={() => router.push("/links")}
+              onDeleted={() => router.replace("/links")}
               onUnauthorized={() => router.replace("/login")}
+              onDeletingChange={(deleting) => {
+                deletingRef.current = deleting;
+              }}
             />
           ) : null}
         </div>

@@ -414,6 +414,11 @@ test.describe("links", () => {
       },
     ];
     let current = [...cards];
+    const staleSnapshot = [...cards];
+    let pendingStaleList: Promise<void> | null = null;
+    let releaseStaleList = () => {};
+    let staleListStarted = false;
+    let nextDeleteStatus = 204;
 
     await registerAndLogin(page, { email, password });
 
@@ -438,6 +443,17 @@ test.describe("links", () => {
     await page.route("**/api/links", async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        if (pendingStaleList) {
+          const wait = pendingStaleList;
+          staleListStarted = true;
+          await wait;
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ links: staleSnapshot }),
+          });
+          return;
+        }
         await route.fulfill({
           status: 200,
           contentType: "application/json",
@@ -453,6 +469,16 @@ test.describe("links", () => {
       const id = url.pathname.split("/").pop() ?? "";
       if (route.request().method() === "DELETE") {
         current = current.filter((card) => card.id !== id);
+        if (nextDeleteStatus === 404) {
+          await route.fulfill({
+            status: 404,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: { code: "not_found", message: "link not found" },
+            }),
+          });
+          return;
+        }
         await route.fulfill({ status: 204, body: "" });
         return;
       }
@@ -470,6 +496,25 @@ test.describe("links", () => {
       page.getByText("https://example.com/delete-error"),
     ).toBeVisible();
 
+    pendingStaleList = new Promise((resolve) => {
+      releaseStaleList = resolve;
+    });
+    await expect.poll(() => staleListStarted, { timeout: 5000 }).toBe(true);
+
+    await page.getByRole("button", { name: "Удалить Ready to delete" }).click();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready to delete" }),
+    ).toHaveCount(0);
+
+    pendingStaleList = null;
+    releaseStaleList();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready to delete" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("https://example.com/delete-processing"),
+    ).toBeVisible();
+
     await page
       .getByRole("button", {
         name: "Удалить https://example.com/delete-processing",
@@ -479,16 +524,15 @@ test.describe("links", () => {
       page.getByText("https://example.com/delete-processing"),
     ).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Удалить Ready to delete" }).click();
-    await expect(
-      page.getByRole("heading", { level: 2, name: "Ready to delete" }),
-    ).toHaveCount(0);
-
+    nextDeleteStatus = 404;
     await page
       .getByRole("button", { name: "Удалить https://example.com/delete-error" })
       .click();
     await expect(
       page.getByText("https://example.com/delete-error"),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Не удалось удалить карточку. Попробуй позже."),
     ).toHaveCount(0);
     await expect(
       page.getByText(
@@ -512,6 +556,7 @@ test.describe("links", () => {
         content_html: "<p>Readable before delete.</p>",
         openName: /Ready reader card/,
         deleteName: "Удалить Ready reader card",
+        deleteStatus: 204,
       },
       {
         id: "550e8400-e29b-41d4-a716-446655440032",
@@ -519,6 +564,7 @@ test.describe("links", () => {
         status: "processing",
         openName: "https://example.com/read-delete-processing",
         deleteName: "Удалить https://example.com/read-delete-processing",
+        deleteStatus: 204,
       },
       {
         id: "550e8400-e29b-41d4-a716-446655440033",
@@ -526,6 +572,7 @@ test.describe("links", () => {
         status: "error",
         openName: "https://example.com/read-delete-error",
         deleteName: "Удалить https://example.com/read-delete-error",
+        deleteStatus: 404,
       },
     ] as const;
 
@@ -567,7 +614,32 @@ test.describe("links", () => {
       await page.route(`**/api/links/${card.id}`, async (route) => {
         if (route.request().method() === "DELETE") {
           current = [];
+          if (card.status === "processing") {
+            await new Promise((resolve) => {
+              setTimeout(resolve, 400);
+            });
+          }
+          if (card.deleteStatus === 404) {
+            await route.fulfill({
+              status: 404,
+              contentType: "application/json",
+              body: JSON.stringify({
+                error: { code: "not_found", message: "link not found" },
+              }),
+            });
+            return;
+          }
           await route.fulfill({ status: 204, body: "" });
+          return;
+        }
+        if (current.length === 0) {
+          await route.fulfill({
+            status: 404,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: { code: "not_found", message: "link not found" },
+            }),
+          });
           return;
         }
         await route.fulfill({
@@ -588,7 +660,11 @@ test.describe("links", () => {
       await page.goto("/links");
       await page.getByRole("link", { name: card.openName }).click();
       await expect(page).toHaveURL(`/links/${card.id}`);
+      if (card.status === "processing") {
+        await page.waitForTimeout(2400);
+      }
       await page.getByRole("button", { name: card.deleteName }).click();
+      await expect(page.getByText("Карточка недоступна.")).toHaveCount(0);
       await expect(page).toHaveURL("/links");
       await expect(
         page.getByRole("heading", { level: 1, name: "Мои ссылки" }),
