@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runAgent } from "./agent.ts";
 import { runChecks, syncPostmanIfNeeded, tailLog, workingTreeDirty } from "./checks.ts";
-import { repoRoot, setRunLog } from "./exec.ts";
+import { appendRunLog, repoRoot, setRunLog } from "./exec.ts";
 import { assertClean, branchAheadOfMain, changedFiles, commitAll, ensurePhaseBranch, issueBranchName, mergeIssueIntoPhase, pushPhase, startIssueBranch, switchPhase } from "./git.ts";
 import { failedReport, parseReport, type AgentReport } from "./report.ts";
 import { closeIssue, closedPhaseLines, commentIssue, ensurePhasePr, listPhaseIssues, loadStates, markBlocked, markCriteriaDone, pickNext, type Issue } from "./tasks.ts";
@@ -39,14 +39,32 @@ async function chooseIssue(cfg: PhaseCfg, cwd: string): Promise<Issue | null> {
   return pickNext(issues, await loadStates(issues, cwd));
 }
 
+function agentFailure(run: { code: number; text: string; stderr: string; stopReason: string | null; error: string | null }, parseError?: string): string {
+  const parts = [
+    run.code !== 0 ? `grok завершился с кодом ${run.code}` : "",
+    run.stopReason && run.stopReason !== "end_turn" ? `stopReason=${run.stopReason}` : "",
+    run.error || "",
+    parseError || "",
+    !run.text.trim() && run.stderr.trim() ? run.stderr.trim() : "",
+  ].filter(Boolean);
+  return parts.join("\n") || "grok не вернул отчет";
+}
+
 async function askAgent(cwd: string, dir: string, issue: Issue, retry: string): Promise<AgentReport> {
   mkdirSync(dir, { recursive: true });
   const promptPath = join(dir, "prompt.md");
   writeFileSync(promptPath, renderPrompt(issue, retry));
+  console.log(`ralph: grok для #${issue.number}${retry ? " (повтор)" : ""}`);
   try {
     const run = await runAgent({ cwd, promptPath, eventsPath: join(dir, "events.jsonl"), reportPath: join(dir, "report.json") });
-    if (run.code !== 0) return failedReport(`grok завершился с кодом ${run.code}`);
-    return parseReport(run.text);
+    if (run.code !== 0 || (run.stopReason && run.stopReason !== "end_turn")) {
+      return failedReport(agentFailure(run));
+    }
+    try {
+      return parseReport(run.text);
+    } catch (error) {
+      return failedReport(agentFailure(run, error instanceof Error ? error.message : String(error)));
+    }
   } catch (error) {
     return failedReport(error instanceof Error ? error.message : String(error));
   }
@@ -80,7 +98,11 @@ async function runIteration(cfg: PhaseCfg, cwd: string, runDir: string, issue: I
   const branch = await startIssueBranch(issue.number, cfg.branch, cwd);
   const dir = join(runDir, `issue-${issue.number}`);
   const logPath = join(dir, "check.log");
+  console.log(`ralph: задача #${issue.number} ${issue.title}`);
+  appendRunLog(`issue #${issue.number} ${issue.title}`);
   let report = await askAgent(cwd, dir, issue, "");
+  console.log(`ralph: отчет ${report.status}`);
+  appendRunLog(`report status=${report.status}`);
   if (report.status === "blocked") {
     await markBlocked(issue.number, report.summary, cwd);
     await switchPhase(cfg.branch, cwd, true);
@@ -90,7 +112,9 @@ async function runIteration(cfg: PhaseCfg, cwd: string, runDir: string, issue: I
     await commentIssue(issue.number, report.summary, cwd);
     return "stop";
   }
+  console.log("ralph: проверки");
   let green = await verify(cfg, cwd, logPath);
+  appendRunLog(`checks ${green ? "green" : "red"} log=${logPath}`);
   if (!green) {
     const retry = `\n\nПредыдущая проверка красная. Последние 80 строк check.log:\n${tailLog(logPath, 80)}\n`;
     report = await askAgent(cwd, dir, issue, retry);
@@ -131,6 +155,8 @@ async function main() {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const runDir = join(cwd, ".ralph", "runs", stamp);
   setRunLog(join(runDir, "run.log"));
+  console.log(`ralph: run ${runDir}`);
+  appendRunLog(`ralph start phase=${cli.phase} max=${max}`);
   const closed: string[] = [];
   for (let i = 0; i < max; i += 1) {
     const issue = await chooseIssue(cfg, cwd);

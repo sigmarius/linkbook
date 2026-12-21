@@ -16,6 +16,7 @@ type RunOpts = {
   log?: boolean;
   shell?: boolean;
   env?: NodeJS.ProcessEnv;
+  streamPath?: string;
 };
 
 let runLog = "";
@@ -59,6 +60,11 @@ function writeLog(line: string, logPath?: string): void {
   appendFileSync(target, `${line}\n`);
 }
 
+function clip(text: string, max = 500): string {
+  const trimmed = text.trim().replace(/\s+/g, " ");
+  return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max)}...`;
+}
+
 /** Пишет одну строку лога: команда, код возврата, длительность. */
 export function logCommand(command: string, code: number, ms: number, logPath?: string): void {
   writeLog(`${command} exit=${code} ms=${ms}`, logPath);
@@ -76,6 +82,12 @@ export function run(command: string, args: string[] = [], opts: RunOpts = {}): P
   const argv = opts.shell ? [] : args;
   const shown = opts.shell ? command : [command, ...args].join(" ");
   const target = spawnTarget(file, argv, Boolean(opts.shell));
+  const logThis = shouldLog(shown, opts.log);
+  if (logThis) writeLog(`${shown} start`, opts.logPath);
+  if (opts.streamPath) {
+    mkdirSync(dirname(opts.streamPath), { recursive: true });
+    appendFileSync(opts.streamPath, "");
+  }
   return new Promise((resolve, reject) => {
     const child = spawn(target.command, target.argv, {
       cwd: opts.cwd,
@@ -86,7 +98,9 @@ export function run(command: string, args: string[] = [], opts: RunOpts = {}): P
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => {
-      stdout += chunk;
+      const text = String(chunk);
+      stdout += text;
+      if (opts.streamPath) appendFileSync(opts.streamPath, text);
     });
     child.stderr.on("data", (chunk) => {
       stderr += chunk;
@@ -95,8 +109,9 @@ export function run(command: string, args: string[] = [], opts: RunOpts = {}): P
     child.on("close", (code) => {
       const ms = Date.now() - started;
       const exit = code ?? 1;
-      if (shouldLog(shown, opts.log)) {
+      if (logThis) {
         writeLog(`${shown} exit=${exit} ms=${ms}`, opts.logPath);
+        if (exit !== 0 && stderr.trim()) writeLog(`${command} stderr: ${clip(stderr)}`, opts.logPath);
       }
       resolve({ code: exit, stdout, stderr, ms });
     });
