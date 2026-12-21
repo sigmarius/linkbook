@@ -8,7 +8,7 @@
 - `git`, `gh` с доступом к репозиторию, CLI `grok`;
 - Docker, `.env`, собранные образы - для `make test`;
 - чистое рабочее дерево;
-- метка фазы на открытых issues: для `--phase N` это `phase-N`;
+- метка фазы на открытых issues: для `--phase N` это `phase-N`. Скилл [`issues`](../../.agents/skills/issues/SKILL.md) ставит ее при создании задач;
 - GNU `make` для `make ralph` и для проверок из конфига. Если `make` нет в PATH, скрипт сам выполняет те же шаги, что `make check` и `make test`.
 
 ## Команды
@@ -28,6 +28,8 @@ node --test tools/ralph/*.test.ts
 `--dry-run` выбирает задачу и печатает план команд, включая preflight, первый запуск Grok, `--resume` и команду ревьюера, ветки и агента не трогает.
 
 `--skip-preflight` пропускает проверку окружения. Нужен для отладки, не для ночного прогона.
+
+`--max-iterations` - целое положительное число без ведущих нулей. Иначе цикл останавливается с ошибкой.
 
 Конфиг: [`tools/ralph/ralph.config.json`](../../tools/ralph/ralph.config.json) - общие для всех фаз `maxIterations`, `maxFixAttempts`, `maxConsecutiveFailures` (по умолчанию 2), необязательные `maxMinutes` и `maxTokens`, список `checks` и блок `review` (`enabled`, `blockingPriorities`). Метка issues и ветка фазы собираются из номера: `phase-{phase}`. Нет блока `review` или `enabled: false` - ревью выключено, после зеленых проверок сразу commit. Новые числовые поля - только целые положительные. Номер фазы - целое положительное без ведущих нулей.
 

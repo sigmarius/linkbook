@@ -9,6 +9,7 @@ import {
   parseChecks,
   parseMaxConsecutiveFailures,
   parseMaxFixAttempts,
+  parseMaxIterationsFlag,
   parseOptionalPositiveInt,
   parsePhase,
   phaseNames,
@@ -50,6 +51,14 @@ describe("phase", () => {
     assert.throws(() => parsePhase("phase-2"), /фаза/);
     assert.throws(() => parsePhase("../x"), /фаза/);
     assert.throws(() => parsePhase("2/evil"), /фаза/);
+  });
+
+  it("max-iterations принимает только целое положительное число", () => {
+    assert.equal(parseMaxIterationsFlag("3"), 3);
+    assert.throws(() => parseMaxIterationsFlag("abc"), /max-iterations/);
+    assert.throws(() => parseMaxIterationsFlag("0"), /max-iterations/);
+    assert.throws(() => parseMaxIterationsFlag("02"), /max-iterations/);
+    assert.throws(() => parseMaxIterationsFlag("1.5"), /max-iterations/);
   });
 });
 

@@ -64,6 +64,14 @@ export function phaseNames(phase: string): { label: string; branch: string } {
   return { label: name, branch: name };
 }
 
+/** CLI `--max-iterations`: та же проверка, что у числовых полей конфига. */
+export function parseMaxIterationsFlag(value: string): number {
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new Error("--max-iterations должен быть целым положительным числом");
+  }
+  return Number(value);
+}
+
 export function loadConfig(phase: string): LoopCfg {
   const parsedPhase = parsePhase(phase);
   const path = process.env.RALPH_CONFIG || join(here, "ralph.config.json");

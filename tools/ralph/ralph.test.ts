@@ -239,6 +239,12 @@ describe("ralph cli", () => {
     assert.match(result.stdout, /ветка фазы: phase-3/);
   });
 
+  it("битый max-iterations завершается ошибкой", () => {
+    const result = runRalph(["--phase", "2", "--max-iterations", "abc"]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /--max-iterations должен быть целым положительным числом/);
+  });
+
   it("maxFixAttempts принимает только целое положительное число", () => {
     assert.equal(parseMaxFixAttempts(3), 3);
     assert.throws(() => parseMaxFixAttempts(0), /maxFixAttempts/);

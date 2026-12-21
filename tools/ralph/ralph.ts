@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { grokCommandLine } from "./agent.ts";
-import { budgetStop, loadConfig, parseMaxFixAttempts } from "./config.ts";
+import { budgetStop, loadConfig, parseMaxFixAttempts, parseMaxIterationsFlag } from "./config.ts";
 import { appendRunLog, repoRoot, setRunLog } from "./exec.ts";
 import { assertClean, branchAheadOfMain, ensurePhaseBranch, issueBranchName } from "./git.ts";
 import { fuseTripped, nextConsecutive, type RunStats } from "./loop-fail.ts";
@@ -21,7 +21,8 @@ function parseCli(argv: string[]) {
     options: { phase: { type: "string" }, "dry-run": { type: "boolean", default: false }, "skip-preflight": { type: "boolean", default: false }, "max-iterations": { type: "string" } },
   });
   if (!values.phase) throw new Error("нужен --phase");
-  return { phase: values.phase, dryRun: Boolean(values["dry-run"]), skipPreflight: Boolean(values["skip-preflight"]), max: values["max-iterations"] };
+  const max = values["max-iterations"] === undefined ? undefined : parseMaxIterationsFlag(values["max-iterations"]);
+  return { phase: values.phase, dryRun: Boolean(values["dry-run"]), skipPreflight: Boolean(values["skip-preflight"]), max };
 }
 
 async function chooseIssue(label: string, cwd: string): Promise<Issue | null> {
@@ -61,7 +62,7 @@ async function dryRun(phase: string, cwd: string): Promise<void> {
 async function main() {
   const cli = parseCli(process.argv.slice(2));
   const cfg = loadConfig(cli.phase);
-  const max = cli.max ? Number(cli.max) : cfg.maxIterations;
+  const max = cli.max ?? cfg.maxIterations;
   const cwd = await repoRoot();
   if (cli.dryRun) {
     await dryRun(cli.phase, cwd);
