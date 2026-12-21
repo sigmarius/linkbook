@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Story with relative article links</title>
+</head>
+<body>
+  <article>
+    <h1>Story with relative article links</h1>
+    <p>Saved HTML is used later for reading, so article links must be absolute. A relative path that works on the original site would either lose the href or open on the Linkbook origin. The worker rewrites those addresses against the page URL after extraction.</p>
+    <p>The rest of the article still has to pass the same quality bar: a title and enough body text. Links are part of the readable markup. This fixture places a same-folder link and a root-relative link inside the article so a successful extract is expected to keep both and rewrite them.</p>
+    <p>Background processing downloads the original page, runs the extractor, and stores the cleaned markup. If rewriting is skipped, the reading screen would send the reader to the wrong host. Absolute URLs keep the later phase independent of the original path layout.</p>
+    <p>The original piece continues at <a href="next.html">the next chapter</a> and also points to <a href="/posts/abs">a root path</a>. An already absolute link stays <a href="https://example.com/full">the absolute source</a>.</p>
+  </article>
+</body>
+</html>

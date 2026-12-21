@@ -15,3 +15,7 @@ export type ListLinksResponse = {
 export type CreateLinkRequest = {
   url: string;
 };
+
+export type LinkRead = LinkCard & {
+  content_html?: string;
+};

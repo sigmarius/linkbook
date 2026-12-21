@@ -113,16 +113,54 @@ async function ghOk(args: string[], cwd: string): Promise<string> {
   return result.stdout;
 }
 
-function oneLine(body: string): string {
-  return body.replace(/\s+/g, " ").trim();
+const CRITERIA_HEAD = /Закрытые критерии(?: готовности)?\s*:\s*/i;
+
+function criterionItems(rest: string): string[] {
+  const lines = rest
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*[-*]\s*/, "").trim())
+    .filter(Boolean);
+  const parts = lines.length > 1 ? lines : rest.split(/\s*;\s*/);
+  return parts.map((item) => item.replace(/^[.\s]+|[.\s]+$/g, "")).filter(Boolean);
+}
+
+/** Собирает markdown-комментарий issue: абзац отчета и список критериев. */
+export function formatIssueComment(body: string): string {
+  const trimmed = body.trim();
+  const match = CRITERIA_HEAD.exec(trimmed);
+  if (!match) return `## Ralph\n\n${trimmed}\n`;
+  const intro = trimmed.slice(0, match.index).trim();
+  const items = criterionItems(trimmed.slice(match.index + match[0].length));
+  const blocks = ["## Ralph"];
+  if (intro) blocks.push("", intro);
+  if (items.length > 0) {
+    blocks.push("", "### Закрытые критерии", "", ...items.map((item) => `- ${item}`));
+  }
+  return `${blocks.join("\n")}\n`;
+}
+
+/** Собирает markdown-тело PR фазы со списком закрытых задач. */
+export function formatPhasePrBody(closed: string[], branch: string): string {
+  const unique = [...new Set(closed.map((line) => line.trim()).filter(Boolean))];
+  const list = unique.length > 0 ? unique.map((line) => `- ${line}`).join("\n") : "- нет";
+  return `## Закрытые задачи\n\n${list}\n\nВетка фазы: \`${branch}\`\n`;
+}
+
+function writeMarkdown(name: string, body: string): string {
+  const path = join(tmpdir(), name);
+  writeFileSync(path, body);
+  return path;
 }
 
 export async function commentIssue(num: number, body: string, cwd: string): Promise<void> {
-  await ghOk(["issue", "comment", String(num), "--body", oneLine(body)], cwd);
+  const path = writeMarkdown(`ralph-comment-${num}.md`, formatIssueComment(body));
+  await ghOk(["issue", "comment", String(num), "--body-file", path], cwd);
 }
 
 export async function closeIssue(num: number, body: string, cwd: string): Promise<void> {
-  await ghOk(["issue", "close", String(num), "--comment", oneLine(body)], cwd);
+  // gh issue close принимает только --comment без файла, поэтому markdown уходит отдельным комментарием.
+  await commentIssue(num, body, cwd);
+  await ghOk(["issue", "close", String(num)], cwd);
 }
 
 export async function markCriteriaDone(num: number, cwd: string, summary: string): Promise<void> {
@@ -144,7 +182,6 @@ export async function ensurePhasePr(branch: string, closed: string[], cwd: strin
   const listed = await ghOk(["pr", "list", "--head", branch, "--base", "main", "--json", "number"], cwd);
   const prs = JSON.parse(listed || "[]") as unknown[];
   if (prs.length > 0) return;
-  const list = closed.length > 0 ? closed.join("; ") : "нет";
-  const body = `Закрытые задачи: ${list}. Ветка фазы: ${branch}`;
-  await ghOk(["pr", "create", "--base", "main", "--head", branch, "--title", `feat: закрывает задачи ${branch}`, "--body", body], cwd);
+  const path = writeMarkdown(`ralph-pr-${branch}.md`, formatPhasePrBody(closed, branch));
+  await ghOk(["pr", "create", "--base", "main", "--head", branch, "--title", `feat: закрывает задачи ${branch}`, "--body-file", path], cwd);
 }

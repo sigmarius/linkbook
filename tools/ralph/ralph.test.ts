@@ -48,7 +48,7 @@ function setupRepo() {
   git(repo, ["config", "user.email", "ralph@example.test"]);
   git(repo, ["config", "user.name", "Ralph"]);
   writeFileSync(join(repo, "README.md"), "init\n");
-  writeFileSync(join(repo, ".gitignore"), ".ralph/\n.grok/\nralph-make-fails.txt\nralph-grok-calls.txt\n");
+  writeFileSync(join(repo, ".gitignore"), ".ralph/\n.grok/\nralph-make-fails.txt\nralph-grok-calls.txt\nralph-grok-args.txt\n");
   git(repo, ["add", "-A"]);
   git(repo, ["commit", "-m", "chore: init"]);
   git(repo, ["remote", "add", "origin", origin]);
@@ -99,7 +99,9 @@ if (args[0] === "issue" && args[1] === "list") {
   if (issue) issue.state = "CLOSED";
   save();
 } else if (args[0] === "issue" && args[1] === "comment") {
-  state.comments.push({ number: args[2], body: args[args.indexOf("--body") + 1] });
+  const fileIdx = args.indexOf("--body-file");
+  const body = fileIdx >= 0 ? fs.readFileSync(args[fileIdx + 1], "utf8") : args[args.indexOf("--body") + 1];
+  state.comments.push({ number: args[2], body });
   save();
 } else if (args[0] === "issue" && args[1] === "edit") {
   const issue = state.issues.find((item) => String(item.number) === args[2]);
@@ -121,6 +123,12 @@ if (args[0] === "issue" && args[1] === "list") {
 
 const GROK_STUB = `
 const fs = require("fs");
+fs.writeFileSync("ralph-grok-args.txt", process.argv.slice(2).join("\\n"));
+if (process.env.RALPH_GROK_CANCEL) {
+  process.stdout.write(JSON.stringify({ type: "text", data: "смотрю код" }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "end", stopReason: "cancelled" }) + "\\n");
+  process.exit(0);
+}
 const mode = process.env.RALPH_GROK_STATUS || "done";
 let status = mode;
 if (mode === "blocked-then-done" || mode === "done-then-failed") {
@@ -132,6 +140,7 @@ if (mode === "blocked-then-done" || mode === "done-then-failed") {
 if (status !== "blocked") fs.writeFileSync("agent-change.txt", "changed " + Date.now());
 const report = { status, summary: "stub " + status + " сделать stub", commit_message: "feat: закрывает stub задачу" };
 process.stdout.write(JSON.stringify({ type: "text", data: JSON.stringify(report) }) + "\\n");
+process.stdout.write(JSON.stringify({ type: "end", stopReason: "end_turn" }) + "\\n");
 if (process.env.RALPH_GROK_EXIT) process.exit(Number(process.env.RALPH_GROK_EXIT));
 `;
 
@@ -258,6 +267,28 @@ describe("ralph loop stubs", () => {
     assert.equal(result.status, 0, result.stderr + result.stdout);
     const after = JSON.parse(readFileSync(setup.statePath, "utf8"));
     assert.equal(after.issues.filter((issue: { state: string }) => issue.state === "CLOSED").length, 1);
+  });
+
+  it("на Windows зовет grok с sandbox off, иначе с профилем ralph", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const args = readFileSync(join(setup.repo, "ralph-grok-args.txt"), "utf8");
+    const want = process.platform === "win32" ? "off" : "ralph";
+    assert.match(args, new RegExp(`--sandbox\\n${want}`));
+    assert.match(args, /--always-approve/);
+  });
+
+  it("cancelled от grok останавливает цикл с понятной причиной", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_CANCEL: "1" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "OPEN");
+    assert.match(state.comments[0].body, /stopReason=cancelled/);
   });
 
   it("ненулевой код grok останавливает цикл даже при валидном JSON", () => {

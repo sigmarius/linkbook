@@ -23,8 +23,8 @@ type Result struct {
 
 // FromHTML extracts title and cleaned HTML from a page.
 // Success requires a non-empty title and text at least MinTextRunes long.
-// Missing images are not an error. Relative image URLs are rewritten against pageURL
-// so later reading does not depend on the original path layout.
+// Missing images are not an error. Relative image and link URLs are rewritten
+// against pageURL so later reading does not depend on the original path layout.
 func FromHTML(pageURL, rawHTML string) Result {
 	parsed, err := url.Parse(pageURL)
 	if err != nil {
@@ -42,7 +42,7 @@ func FromHTML(pageURL, rawHTML string) Result {
 	}
 
 	if parsed != nil {
-		absolutizeImages(distilled.Node, parsed)
+		absolutizeArticleURLs(distilled.Node, parsed)
 	}
 
 	title := strings.TrimSpace(distilled.Title)
@@ -61,20 +61,34 @@ func FromHTML(pageURL, rawHTML string) Result {
 	}
 }
 
-func absolutizeImages(n *html.Node, base *url.URL) {
-	if n.Type == html.ElementNode && n.Data == "img" {
-		for i, attr := range n.Attr {
-			if attr.Key != "src" || attr.Val == "" {
-				continue
-			}
-			ref, err := url.Parse(attr.Val)
-			if err != nil {
-				continue
-			}
-			n.Attr[i].Val = base.ResolveReference(ref).String()
+func absolutizeArticleURLs(n *html.Node, base *url.URL) {
+	if n.Type == html.ElementNode {
+		switch n.Data {
+		case "img":
+			rewriteAttrURL(n, "src", base)
+		case "a":
+			rewriteAttrURL(n, "href", base)
 		}
 	}
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		absolutizeImages(child, base)
+		absolutizeArticleURLs(child, base)
+	}
+}
+
+func rewriteAttrURL(n *html.Node, key string, base *url.URL) {
+	for i, attr := range n.Attr {
+		if attr.Key != key || attr.Val == "" {
+			continue
+		}
+		ref, err := url.Parse(attr.Val)
+		if err != nil {
+			continue
+		}
+		// javascript:, mailto: and similar schemes stay as-is so the reading
+		// sanitizer can drop them instead of turning them into page URLs.
+		if ref.Scheme != "" && ref.Scheme != "http" && ref.Scheme != "https" {
+			continue
+		}
+		n.Attr[i].Val = base.ResolveReference(ref).String()
 	}
 }

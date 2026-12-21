@@ -103,6 +103,35 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 	}
 }
 
+// getLinkHandler serves GET /api/links/{id} for the authenticated owner.
+//
+// @Summary		Get link
+// @Description	Возвращает карточку текущего пользователя по id. Без Bearer отвечает 401. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Tags			Links
+// @ID				getLink
+// @Produce		json
+// @Security		BearerAuth
+// @Param			id	path		string	true	"Link id"
+// @Success		200	{object}	LinkRead
+// @Failure		401	{object}	ErrorBody	"unauthorized"
+// @Failure		404	{object}	ErrorBody	"not_found"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/links/{id} [get]
+func getLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		item, err := svc.Get(userID, r.PathValue("id"))
+		if err != nil {
+			if errors.Is(err, link.ErrNotFound) {
+				writeError(w, http.StatusNotFound, "not_found", "link not found")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+		writeJSON(w, http.StatusOK, linkReadFromModel(item))
+	}
+}
+
 func linkCardFromModel(item *link.Link) LinkCard {
 	normalized := item.NormalizedURL
 	if next, err := urlnormalize.NormalizeURL(item.URL); err == nil {
@@ -115,4 +144,19 @@ func linkCardFromModel(item *link.Link) LinkCard {
 		Title:  item.Title,
 		Domain: item.Domain,
 	}
+}
+
+func linkReadFromModel(item *link.Link) LinkRead {
+	card := linkCardFromModel(item)
+	out := LinkRead{
+		ID:     card.ID,
+		URL:    card.URL,
+		Status: card.Status,
+		Title:  card.Title,
+		Domain: card.Domain,
+	}
+	if item.Status == link.StatusReady {
+		out.ContentHTML = item.ContentHTML
+	}
+	return out
 }

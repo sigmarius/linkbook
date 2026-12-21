@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,15 @@ type listLinksOK struct {
 	Links []linkCard `json:"links"`
 }
 
+type linkRead struct {
+	ID          string `json:"id"`
+	URL         string `json:"url"`
+	Status      string `json:"status"`
+	Title       string `json:"title"`
+	Domain      string `json:"domain"`
+	ContentHTML string `json:"content_html"`
+}
+
 func TestLinksRequireBearer(t *testing.T) {
 	gdb := testutil.OpenDB(t)
 	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
@@ -45,6 +55,16 @@ func TestLinksRequireBearer(t *testing.T) {
 
 	t.Run("list_with_invalid_bearer", func(t *testing.T) {
 		rec := getLinks(t, handler, "not-a-jwt")
+		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+	})
+
+	t.Run("get_without_bearer", func(t *testing.T) {
+		rec := getLink(t, handler, "", "550e8400-e29b-41d4-a716-446655440000")
+		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+	})
+
+	t.Run("get_with_invalid_bearer", func(t *testing.T) {
+		rec := getLink(t, handler, "not-a-jwt", "550e8400-e29b-41d4-a716-446655440000")
 		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
 	})
 }
@@ -361,6 +381,238 @@ func TestCreateAndListLinks(t *testing.T) {
 	})
 }
 
+func TestGetLink(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("owner_gets_ready_card_with_title_and_html", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "reader@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/article"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+
+		cleanedHTML := `<h2>Section</h2><p>Readable paragraph.</p><ul><li>Item</li></ul><blockquote>Quote</blockquote><pre><code>code</code></pre><p><a href="https://example.com/src">Source</a></p><figure><img src="https://example.com/img/library.jpg" alt="Desk"></figure>`
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ? WHERE id = ?",
+			"ready",
+			"Saved article title",
+			"example.com",
+			cleanedHTML,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark ready: %v", err)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.ID != created.ID {
+			t.Fatalf("id = %q, want %q", got.ID, created.ID)
+		}
+		if got.Status != "ready" {
+			t.Fatalf("status = %q, want ready", got.Status)
+		}
+		if got.Title != "Saved article title" {
+			t.Fatalf("title = %q, want Saved article title", got.Title)
+		}
+		if got.ContentHTML != cleanedHTML {
+			t.Fatalf("content_html = %q, want cleaned HTML", got.ContentHTML)
+		}
+		if got.URL != "https://example.com/article" {
+			t.Fatalf("url = %q, want https://example.com/article", got.URL)
+		}
+	})
+
+	t.Run("foreign_card_is_not_found_without_leak", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "owner-read-a@example.com")
+		tokenB := registerAndLogin(t, handler, "owner-read-b@example.com")
+
+		created := postLink(t, handler, tokenA, `{"url":"https://example.com/secret-article"}`)
+		if created.Code != http.StatusCreated {
+			t.Fatalf("create status = %d, body = %s", created.Code, created.Body.String())
+		}
+		var card linkCard
+		decodeJSON(t, created.Body, &card)
+
+		secretTitle := "Owner A private title"
+		secretHTML := "<p>Owner A private html body</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ? WHERE id = ?",
+			"ready",
+			secretTitle,
+			"example.com",
+			secretHTML,
+			card.ID,
+		).Error; err != nil {
+			t.Fatalf("mark ready: %v", err)
+		}
+
+		got := getLink(t, handler, tokenB, card.ID)
+		assertError(t, got, http.StatusNotFound, "not_found")
+		body := got.Body.String()
+		if strings.Contains(body, secretTitle) || strings.Contains(body, secretHTML) || strings.Contains(body, "secret-article") {
+			t.Fatalf("foreign response leaked owner data: %s", body)
+		}
+	})
+
+	t.Run("owner_gets_processing_card_without_reading_html", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "processing-read@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/processing-article"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+
+		plantedHTML := "<p>Should not be readable while processing</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET content_html = ? WHERE id = ?",
+			plantedHTML,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("plant html: %v", err)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.ID != created.ID {
+			t.Fatalf("id = %q, want %q", got.ID, created.ID)
+		}
+		if got.Status != "processing" {
+			t.Fatalf("status = %q, want processing", got.Status)
+		}
+		if got.URL != "https://example.com/processing-article" {
+			t.Fatalf("url = %q, want saved URL", got.URL)
+		}
+		if got.ContentHTML != "" {
+			t.Fatalf("content_html = %q, want empty while processing", got.ContentHTML)
+		}
+		if strings.Contains(gotRec.Body.String(), plantedHTML) {
+			t.Fatalf("processing response leaked reading html: %s", gotRec.Body.String())
+		}
+	})
+
+	t.Run("owner_gets_error_card_without_reading_html", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "error-read@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/error-article"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+
+		plantedHTML := "<p>Should not be readable after error</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, content_html = ? WHERE id = ?",
+			"error",
+			plantedHTML,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark error: %v", err)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.ID != created.ID {
+			t.Fatalf("id = %q, want %q", got.ID, created.ID)
+		}
+		if got.Status != "error" {
+			t.Fatalf("status = %q, want error", got.Status)
+		}
+		if got.URL != "https://example.com/error-article" {
+			t.Fatalf("url = %q, want saved URL", got.URL)
+		}
+		if got.ContentHTML != "" {
+			t.Fatalf("content_html = %q, want empty after error", got.ContentHTML)
+		}
+		if strings.Contains(gotRec.Body.String(), plantedHTML) {
+			t.Fatalf("error response leaked reading html: %s", gotRec.Body.String())
+		}
+	})
+
+	t.Run("foreign_processing_card_is_not_found_without_leak", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "owner-processing-a@example.com")
+		tokenB := registerAndLogin(t, handler, "owner-processing-b@example.com")
+
+		created := postLink(t, handler, tokenA, `{"url":"https://example.com/secret-processing"}`)
+		if created.Code != http.StatusCreated {
+			t.Fatalf("create status = %d, body = %s", created.Code, created.Body.String())
+		}
+		var card linkCard
+		decodeJSON(t, created.Body, &card)
+
+		got := getLink(t, handler, tokenB, card.ID)
+		assertError(t, got, http.StatusNotFound, "not_found")
+		body := got.Body.String()
+		if strings.Contains(body, "secret-processing") || strings.Contains(body, card.ID) {
+			t.Fatalf("foreign processing response leaked owner data: %s", body)
+		}
+	})
+
+	t.Run("foreign_error_card_is_not_found_without_leak", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "owner-error-a@example.com")
+		tokenB := registerAndLogin(t, handler, "owner-error-b@example.com")
+
+		created := postLink(t, handler, tokenA, `{"url":"https://example.com/secret-error"}`)
+		if created.Code != http.StatusCreated {
+			t.Fatalf("create status = %d, body = %s", created.Code, created.Body.String())
+		}
+		var card linkCard
+		decodeJSON(t, created.Body, &card)
+
+		secretHTML := "<p>Owner A error html body</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, content_html = ? WHERE id = ?",
+			"error",
+			secretHTML,
+			card.ID,
+		).Error; err != nil {
+			t.Fatalf("mark error: %v", err)
+		}
+
+		got := getLink(t, handler, tokenB, card.ID)
+		assertError(t, got, http.StatusNotFound, "not_found")
+		body := got.Body.String()
+		if strings.Contains(body, "secret-error") || strings.Contains(body, secretHTML) || strings.Contains(body, card.ID) {
+			t.Fatalf("foreign error response leaked owner data: %s", body)
+		}
+	})
+
+	t.Run("missing_card_is_not_found", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "missing-read@example.com")
+
+		got := getLink(t, handler, token, "550e8400-e29b-41d4-a716-446655440000")
+		assertError(t, got, http.StatusNotFound, "not_found")
+	})
+}
+
 func resetLinkFixtures(t *testing.T, gdb *gorm.DB) {
 	t.Helper()
 	testutil.TruncateLinks(t, gdb)
@@ -405,6 +657,18 @@ func getLinks(t *testing.T, handler http.Handler, token string) *httptest.Respon
 	t.Helper()
 
 	req := httptest.NewRequest(http.MethodGet, linksPath, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func getLink(t *testing.T, handler http.Handler, token, id string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodGet, linksPath+"/"+id, nil)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

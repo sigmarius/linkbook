@@ -24,6 +24,8 @@ Next.js App Router + TypeScript + Tailwind. Структура кода - Featur
 | `API_URL` | сервер Next | destination rewrite (`http://api:8080` в Compose, `http://localhost:8080` локально) |
 | `NEXT_PUBLIC_API_URL` | браузер | внешние ссылки на health/docs, не для форм auth |
 
+В Compose у `web` включен `WATCHPACK_POLLING=true`: Next в Docker Desktop на Windows опрашивает исходники раз в секунду, потому что bind mount часто не присылает события изменения файлов. Turbopack сам эту переменную не читает, интервал задан в `next.config.ts`.
+
 `API_URL` и rewrite в `next.config.ts` читаются при старте Next. После изменения `API_URL`, rewrite или структуры `app/` пересоздай контейнер web, иначе можно поймать старый бандл:
 
 ```bash
@@ -37,7 +39,8 @@ docker compose up -d web --force-recreate
 - `/` - главная
 - `/register` - регистрация (`POST /api/users/register`)
 - `/login` - вход (`POST /api/users/login`), JWT в `shared/auth`, редирект на `/links`
-- `/links` - список ссылок текущего пользователя (`GET /api/links`, `POST /api/links`). Без сессии редирект на `/login`
+- `/links` - список ссылок текущего пользователя (`GET /api/links`, `POST /api/links`). Без сессии редирект на `/login`. Карточка в любом статусе открывает `/links/[id]`
+- `/links/[id]` - экран карточки (`GET /api/links/{id}`). Без сессии редирект на `/login`. При `ready` показывает заголовок, очищенный HTML и изображения; относительные ссылки статьи открываются на исходном сайте. При `processing` показывает статус и URL и повторно запрашивает карточку, пока статус не станет `ready` или `error`. При `error` показывает пояснение без HTML. С экрана можно вернуться к списку
 
 ## UI/UX
 

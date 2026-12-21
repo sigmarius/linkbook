@@ -68,3 +68,15 @@ type LinkCard struct {
 type ListLinksResponse struct {
 	Links []LinkCard `json:"links"`
 }
+
+// LinkRead is a saved link for the reading screen.
+// ContentHTML is the cleaned article markup and is present only when status is ready.
+// Processing and error cards keep URL and status, without HTML for reading.
+type LinkRead struct {
+	ID          string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	URL         string `json:"url" example:"https://example.com/article"`
+	Status      string `json:"status" example:"ready"`
+	Title       string `json:"title,omitempty" example:"How read-later lists keep articles"`
+	Domain      string `json:"domain,omitempty" example:"example.com"`
+	ContentHTML string `json:"content_html,omitempty" example:"<p>Cleaned article text.</p>"`
+}

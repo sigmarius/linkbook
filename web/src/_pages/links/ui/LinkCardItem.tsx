@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { LinkCard } from "../model";
 
 type LinkCardItemProps = {
@@ -19,9 +20,8 @@ function statusLabel(card: LinkCard): string {
 
 export function LinkCardItem({ card }: LinkCardItemProps) {
   const ready = card.status === "ready";
-
-  return (
-    <article className="rounded-[var(--radius)] border border-border bg-card px-4 py-4 sm:px-5">
+  const body = (
+    <>
       {ready ? (
         <h2 className="text-base font-semibold leading-6 text-foreground">
           {statusLabel(card)}
@@ -40,6 +40,15 @@ export function LinkCardItem({ card }: LinkCardItemProps) {
       <p className="mt-2 break-all text-sm leading-6 text-foreground">
         {card.url}
       </p>
-    </article>
+    </>
+  );
+
+  return (
+    <Link
+      href={`/links/${card.id}`}
+      className="block rounded-[var(--radius)] border border-border bg-card px-4 py-4 transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:px-5"
+    >
+      {body}
+    </Link>
   );
 }

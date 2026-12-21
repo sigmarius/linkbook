@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseDependencies, pickNext, tickReadyCriteria, type Issue } from "./tasks.ts";
+import { formatIssueComment, formatPhasePrBody, parseDependencies, pickNext, tickReadyCriteria, type Issue } from "./tasks.ts";
 
 function issue(partial: Partial<Issue> & { number: number }): Issue {
   return {
@@ -75,5 +75,52 @@ describe("tickReadyCriteria", () => {
     const next = tickReadyCriteria(body, "закрыл: первый");
     assert.match(next, /- \[x\] первый/);
     assert.match(next, /- \[ \] второй/);
+  });
+});
+
+describe("formatIssueComment", () => {
+  it("раскладывает summary в абзац и список критериев", () => {
+    const text = formatIssueComment(
+      "Добавлен GET /api/links/{id}. Без Bearer ответ 401. Закрытые критерии: Без Bearer запрос карточки отклоняется; Из списка открывается чтение ready-карточки.",
+    );
+    assert.equal(
+      text,
+      [
+        "## Ralph",
+        "",
+        "Добавлен GET /api/links/{id}. Без Bearer ответ 401.",
+        "",
+        "### Закрытые критерии",
+        "",
+        "- Без Bearer запрос карточки отклоняется",
+        "- Из списка открывается чтение ready-карточки",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("сохраняет причину стопа без списка критериев", () => {
+    assert.equal(formatIssueComment("проверка красная после повтора\nагент не закрыл сценарий"), "## Ralph\n\nпроверка красная после повтора\nагент не закрыл сценарий\n");
+  });
+});
+
+describe("formatPhasePrBody", () => {
+  it("пишет закрытые задачи списком и не дублирует номер", () => {
+    const text = formatPhasePrBody(
+      ["#17 Из списка открывается чтение готовой статьи", "#17 Из списка открывается чтение готовой статьи", "#18 При ошибке и обработке чистый текст статьи недоступен"],
+      "phase-2",
+    );
+    assert.equal(
+      text,
+      [
+        "## Закрытые задачи",
+        "",
+        "- #17 Из списка открывается чтение готовой статьи",
+        "- #18 При ошибке и обработке чистый текст статьи недоступен",
+        "",
+        "Ветка фазы: `phase-2`",
+        "",
+      ].join("\n"),
+    );
   });
 });
