@@ -1,4 +1,5 @@
 {
+  "maxFixAttempts": 3,
   "phases": {
     "2": {
       "label": "phase-2",

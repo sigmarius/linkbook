@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { runAgent } from "./agent.ts";
+import { grokCommandLine, resumeAgent, runAgent } from "./agent.ts";
 import { runChecks, syncPostmanIfNeeded, tailLog, workingTreeDirty } from "./checks.ts";
-import { appendRunLog, repoRoot, setRunLog } from "./exec.ts";
+import { appendRunLog, repoRoot, run, setRunLog } from "./exec.ts";
 import { assertClean, branchAheadOfMain, changedFiles, commitAll, ensurePhaseBranch, issueBranchName, mergeIssueIntoPhase, pushPhase, startIssueBranch, switchPhase } from "./git.ts";
 import { failedReport, parseReport, type AgentReport } from "./report.ts";
 import { closeIssue, closedPhaseLines, commentIssue, ensurePhasePr, listPhaseIssues, loadStates, markBlocked, markCriteriaDone, pickNext, type Issue } from "./tasks.ts";
@@ -12,20 +12,54 @@ import { closeIssue, closedPhaseLines, commentIssue, ensurePhasePr, listPhaseIss
 const here = dirname(fileURLToPath(import.meta.url));
 
 type PhaseCfg = { label: string; branch: string; maxIterations: number; checks: string[] };
+type LoopCfg = PhaseCfg & { maxFixAttempts: number };
 
-function loadConfig(phase: string): PhaseCfg {
-  const raw = JSON.parse(readFileSync(join(here, "ralph.config.json"), "utf8")) as { phases: Record<string, PhaseCfg> };
-  const cfg = raw.phases[phase];
-  if (!cfg) throw new Error(`неизвестная фаза: ${phase}`);
-  return cfg;
+type AgentAsk = {
+  report: AgentReport;
+  sessionId: string | null;
+  resumeFailed: boolean;
+};
+
+/** maxFixAttempts - целое положительное число возвратов агенту после красной проверки. */
+export function parseMaxFixAttempts(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+    throw new Error("maxFixAttempts должен быть целым положительным числом");
+  }
+  return value;
 }
 
-function renderPrompt(issue: Issue, retry = ""): string {
+function loadConfig(phase: string): LoopCfg {
+  const raw = JSON.parse(readFileSync(join(here, "ralph.config.json"), "utf8")) as {
+    maxFixAttempts?: unknown;
+    phases: Record<string, PhaseCfg>;
+  };
+  const cfg = raw.phases[phase];
+  if (!cfg) throw new Error(`неизвестная фаза: ${phase}`);
+  return { ...cfg, maxFixAttempts: parseMaxFixAttempts(raw.maxFixAttempts) };
+}
+
+function renderPrompt(issue: Issue): string {
   return readFileSync(join(here, "ralph.md"), "utf8")
     .replaceAll("{{number}}", String(issue.number))
     .replaceAll("{{title}}", issue.title)
-    .replaceAll("{{body}}", issue.body || "")
-    .replaceAll("{{retry}}", retry);
+    .replaceAll("{{body}}", issue.body || "");
+}
+
+function renderFixPrompt(issue: Issue, log: string): string {
+  return readFileSync(join(here, "ralph-fix.md"), "utf8")
+    .replaceAll("{{number}}", String(issue.number))
+    .replaceAll("{{log}}", log);
+}
+
+function artifact(dir: string, attempt: number, kind: "prompt" | "events" | "report" | "agent" | "check"): string {
+  const names = {
+    prompt: `prompt-${attempt}.md`,
+    events: `events-${attempt}.jsonl`,
+    report: `report-${attempt}.json`,
+    agent: `agent-${attempt}.log`,
+    check: `check-${attempt}.log`,
+  };
+  return join(dir, names[kind]);
 }
 
 function parseCli(argv: string[]) {
@@ -50,23 +84,46 @@ function agentFailure(run: { code: number; text: string; stderr: string; stopRea
   return parts.join("\n") || "grok не вернул отчет";
 }
 
-async function askAgent(cwd: string, dir: string, issue: Issue, retry: string): Promise<AgentReport> {
-  mkdirSync(dir, { recursive: true });
-  const promptPath = join(dir, "prompt.md");
-  writeFileSync(promptPath, renderPrompt(issue, retry));
-  console.log(`ralph: grok для #${issue.number}${retry ? " (повтор)" : ""}`);
+async function askAgent(opts: {
+  cwd: string;
+  dir: string;
+  issue: Issue;
+  attempt: number;
+  prompt: string;
+  sessionId?: string;
+}): Promise<AgentAsk> {
+  mkdirSync(opts.dir, { recursive: true });
+  const promptPath = artifact(opts.dir, opts.attempt, "prompt");
+  writeFileSync(promptPath, opts.prompt);
+  const resume = Boolean(opts.sessionId);
+  console.log(`ralph: grok для #${opts.issue.number}${resume ? " (resume)" : opts.attempt > 1 ? " (повтор)" : ""}`);
   try {
-    const run = await runAgent({ cwd, promptPath, eventsPath: join(dir, "events.jsonl"), reportPath: join(dir, "report.json") });
+    const launch = {
+      cwd: opts.cwd,
+      promptPath,
+      eventsPath: artifact(opts.dir, opts.attempt, "events"),
+      reportPath: artifact(opts.dir, opts.attempt, "report"),
+      logPath: artifact(opts.dir, opts.attempt, "agent"),
+    };
+    const run = resume ? await resumeAgent(opts.sessionId as string, launch) : await runAgent(launch);
+    if (resume && run.code !== 0) {
+      return { report: failedReport(agentFailure(run)), sessionId: run.sessionId, resumeFailed: true };
+    }
     if (run.code !== 0 || (run.stopReason && run.stopReason !== "end_turn")) {
-      return failedReport(agentFailure(run));
+      return { report: failedReport(agentFailure(run)), sessionId: run.sessionId, resumeFailed: false };
     }
     try {
-      return parseReport(run.text);
+      return { report: parseReport(run.text), sessionId: run.sessionId, resumeFailed: false };
     } catch (error) {
-      return failedReport(agentFailure(run, error instanceof Error ? error.message : String(error)));
+      return {
+        report: failedReport(agentFailure(run, error instanceof Error ? error.message : String(error))),
+        sessionId: run.sessionId,
+        resumeFailed: false,
+      };
     }
   } catch (error) {
-    return failedReport(error instanceof Error ? error.message : String(error));
+    const message = error instanceof Error ? error.message : String(error);
+    return { report: failedReport(message), sessionId: null, resumeFailed: resume };
   }
 }
 
@@ -78,33 +135,42 @@ async function verify(cfg: PhaseCfg, cwd: string, logPath: string): Promise<bool
   return (await runChecks(cfg.checks, cwd, logPath)).ok;
 }
 
-async function ship(issue: Issue, report: AgentReport, cfg: PhaseCfg, cwd: string, branch: string, logPath: string) {
-  const commit = await commitAll(report.commit_message, cwd);
+async function verifyAndCommit(opts: {
+  cfg: LoopCfg;
+  cwd: string;
+  report: AgentReport;
+  logPath: string;
+}): Promise<boolean> {
+  console.log("ralph: проверки");
+  const green = await verify(opts.cfg, opts.cwd, opts.logPath);
+  appendRunLog(`checks ${green ? "green" : "red"} log=${opts.logPath}`);
+  if (!green) return false;
+  const commit = await commitAll(opts.report.commit_message, opts.cwd);
   if (!commit.ok) {
-    writeFileSync(logPath, `${tailLog(logPath)}\n${commit.output}`);
+    const prev = existsSync(opts.logPath) ? readFileSync(opts.logPath, "utf8") : "";
+    writeFileSync(opts.logPath, `${prev}${prev.endsWith("\n") || prev === "" ? "" : "\n"}${commit.output}`);
+    appendRunLog(`commit red log=${opts.logPath}`);
     return false;
   }
+  return true;
+}
+
+async function ship(issue: Issue, report: AgentReport, cfg: PhaseCfg, cwd: string, branch: string) {
   await mergeIssueIntoPhase(branch, cfg.branch, cwd);
   await pushPhase(cfg.branch, cwd);
   await syncPostmanIfNeeded(await changedFiles(cwd), cwd);
   await markCriteriaDone(issue.number, cwd, report.summary);
   await closeIssue(issue.number, report.summary, cwd);
-  return true;
 }
 
-async function runIteration(cfg: PhaseCfg, cwd: string, runDir: string, issue: Issue, closed: string[]) {
-  await assertClean(cwd);
-  await ensurePhaseBranch(cfg.branch, cwd);
-  const branch = await startIssueBranch(issue.number, cfg.branch, cwd);
-  const dir = join(runDir, `issue-${issue.number}`);
-  const logPath = join(dir, "check.log");
-  console.log(`ralph: задача #${issue.number} ${issue.title}`);
-  appendRunLog(`issue #${issue.number} ${issue.title}`);
-  let report = await askAgent(cwd, dir, issue, "");
+async function handleReport(report: AgentReport, issue: Issue, cfg: PhaseCfg, cwd: string): Promise<"next" | "stop" | "continue"> {
   console.log(`ralph: отчет ${report.status}`);
   appendRunLog(`report status=${report.status}`);
   if (report.status === "blocked") {
     await markBlocked(issue.number, report.summary, cwd);
+    // После done и красной проверки дерево уже грязное; без очистки следующая задача не стартует.
+    await run("git", ["reset", "--hard"], { cwd });
+    await run("git", ["clean", "-fd"], { cwd });
     await switchPhase(cfg.branch, cwd, true);
     return "next";
   }
@@ -112,25 +178,92 @@ async function runIteration(cfg: PhaseCfg, cwd: string, runDir: string, issue: I
     await commentIssue(issue.number, report.summary, cwd);
     return "stop";
   }
-  console.log("ralph: проверки");
-  let green = await verify(cfg, cwd, logPath);
-  appendRunLog(`checks ${green ? "green" : "red"} log=${logPath}`);
-  if (!green) {
-    const retry = `\n\nПредыдущая проверка красная. Последние 80 строк check.log:\n${tailLog(logPath, 80)}\n`;
-    report = await askAgent(cwd, dir, issue, retry);
-    if (report.status !== "done") {
-      await commentIssue(issue.number, report.summary, cwd);
+  return "continue";
+}
+
+async function returnToAgent(opts: {
+  cwd: string;
+  dir: string;
+  issue: Issue;
+  attempt: number;
+  sessionId: string | null;
+  logPath: string;
+}): Promise<AgentAsk & { attempt: number }> {
+  const log = tailLog(opts.logPath, 80);
+  const fixPrompt = renderFixPrompt(opts.issue, log);
+  if (!opts.sessionId) {
+    appendRunLog("sessionId не найден, холодный старт с логом проверки");
+    const started = await askAgent({
+      cwd: opts.cwd,
+      dir: opts.dir,
+      issue: opts.issue,
+      attempt: opts.attempt,
+      prompt: `${renderPrompt(opts.issue)}\n\n${fixPrompt}`,
+    });
+    return { ...started, attempt: opts.attempt };
+  }
+  const resumed = await askAgent({
+    cwd: opts.cwd,
+    dir: opts.dir,
+    issue: opts.issue,
+    attempt: opts.attempt,
+    prompt: fixPrompt,
+    sessionId: opts.sessionId,
+  });
+  if (!resumed.resumeFailed) return { ...resumed, attempt: opts.attempt };
+  const reason = resumed.report.summary.replace(/\s+/g, " ");
+  appendRunLog(`resume не удался (${reason}), холодный старт с логом проверки`);
+  const fallbackAttempt = opts.attempt + 1;
+  const started = await askAgent({
+    cwd: opts.cwd,
+    dir: opts.dir,
+    issue: opts.issue,
+    attempt: fallbackAttempt,
+    prompt: `${renderPrompt(opts.issue)}\n\n${fixPrompt}`,
+  });
+  return { ...started, attempt: fallbackAttempt };
+}
+
+async function runIteration(cfg: LoopCfg, cwd: string, runDir: string, issue: Issue, closed: string[]) {
+  await assertClean(cwd);
+  await ensurePhaseBranch(cfg.branch, cwd);
+  const branch = await startIssueBranch(issue.number, cfg.branch, cwd);
+  const dir = join(runDir, `issue-${issue.number}`);
+  console.log(`ralph: задача #${issue.number} ${issue.title}`);
+  appendRunLog(`issue #${issue.number} ${issue.title}`);
+  let attempt = 1;
+  let asked = await askAgent({ cwd, dir, issue, attempt, prompt: renderPrompt(issue) });
+  let handled = await handleReport(asked.report, issue, cfg, cwd);
+  if (handled !== "continue") return handled;
+  let sessionId = asked.sessionId;
+  let fixAttempts = 0;
+  for (;;) {
+    const logPath = artifact(dir, attempt, "check");
+    if (await verifyAndCommit({ cfg, cwd, report: asked.report, logPath })) {
+      await ship(issue, asked.report, cfg, cwd, branch);
+      closed.push(`#${issue.number} ${issue.title}`);
+      return "next";
+    }
+    if (fixAttempts >= cfg.maxFixAttempts) {
+      await commentIssue(issue.number, `проверка красная после ${cfg.maxFixAttempts} возвратов\n${asked.report.summary}`, cwd);
       return "stop";
     }
-    green = await verify(cfg, cwd, logPath);
+    fixAttempts += 1;
+    attempt += 1;
+    asked = await returnToAgent({ cwd, dir, issue, attempt, sessionId, logPath });
+    attempt = asked.attempt;
+    sessionId = asked.sessionId || sessionId;
+    handled = await handleReport(asked.report, issue, cfg, cwd);
+    if (handled !== "continue") return handled;
   }
-  if (report.status === "done" && green && (await ship(issue, report, cfg, cwd, branch, logPath))) {
-    closed.push(`#${issue.number} ${issue.title}`);
-    return "next";
-  }
-  const reason = report.status === "done" && green ? "ошибка коммита" : "проверка красная после повтора";
-  await commentIssue(issue.number, `${reason}\n${report.summary}`, cwd);
-  return "stop";
+}
+
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  const self = resolve(fileURLToPath(import.meta.url));
+  const invoked = resolve(entry);
+  return process.platform === "win32" ? self.toLowerCase() === invoked.toLowerCase() : self === invoked;
 }
 
 async function main() {
@@ -149,6 +282,9 @@ async function main() {
     console.log(`ветка фазы: ${cfg.branch}`);
     console.log(`ветка задачи: ${issueBranchName(issue.number, cfg.branch)}`);
     console.log(`проверки: ${cfg.checks.join(", ")}`);
+    console.log(`maxFixAttempts: ${cfg.maxFixAttempts}`);
+    console.log(`grok: ${grokCommandLine({ promptPath: "prompt-1.md", cwd, cache: null })}`);
+    console.log(`grok resume: ${grokCommandLine({ promptPath: "prompt-2.md", cwd, cache: null, sessionId: "<sessionId>" })}`);
     console.log("команды: gh issue list/view, git switch/commit/merge/push, grok, gh issue close, gh pr create");
     return;
   }
@@ -156,7 +292,7 @@ async function main() {
   const runDir = join(cwd, ".ralph", "runs", stamp);
   setRunLog(join(runDir, "run.log"));
   console.log(`ralph: run ${runDir}`);
-  appendRunLog(`ralph start phase=${cli.phase} max=${max}`);
+  appendRunLog(`ralph start phase=${cli.phase} max=${max} maxFixAttempts=${cfg.maxFixAttempts}`);
   const closed: string[] = [];
   for (let i = 0; i < max; i += 1) {
     const issue = await chooseIssue(cfg, cwd);
@@ -170,7 +306,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+if (isDirectRun()) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}
