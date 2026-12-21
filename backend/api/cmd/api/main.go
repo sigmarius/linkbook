@@ -2,7 +2,7 @@
 //
 // @title			Linkbook API
 // @version		1.0
-// @description	HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает. Список, сохранение, чтение и удаление ссылок требуют Bearer.
+// @description	HTTP API Linkbook (сервис отложенного чтения ссылок). Логин создает серверную сессию на 30 дней, ставит cookie и возвращает access_token. Регистрация сессию не выдает. Закрытые методы принимают cookie или Bearer той же сессии.
 // @license.name	MIT
 // @servers.url	http://localhost:8080
 // @servers.description	Локальная разработка
@@ -10,13 +10,12 @@
 // @tag.name		Users
 // @tag.description	Регистрация, вход и управление аккаунтами пользователей
 // @tag.name		Links
-// @tag.description	Сохранение, список, чтение и удаление карточек текущего пользователя. Все методы требуют Bearer.
+// @tag.description	Сохранение, список, чтение и удаление карточек текущего пользователя. Все методы требуют cookie или Bearer серверной сессии.
 // @tag.name		System
 // @tag.description	Служебные эндпоинты: health-check и состояние инфраструктуры
 //
 // @securitydefinitions.bearerauth	BearerAuth
-// @bearerformat					JWT
-// @description					JWT; клиент передает заголовок Authorization: Bearer {token}.
+// @description					Секрет серверной сессии; клиент передает заголовок Authorization: Bearer {access_token}.
 package main
 
 import (
@@ -27,6 +26,7 @@ import (
 	"linkbook/api/internal/db"
 	"linkbook/api/internal/httpapi"
 	"linkbook/api/internal/link"
+	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
 )
 
@@ -41,7 +41,7 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}); err != nil {
+	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}, &session.Session{}); err != nil {
 		log.Fatalf("automigrate: %v", err)
 	}
 
@@ -55,3 +55,12 @@ func main() {
 		log.Fatalf("server: %v", err)
 	}
 }
+
+// cookieAuthScheme keeps the cookie security scheme in its own comment block.
+// swag v2 stores every scheme from one block under the first definition name.
+//
+// @securitydefinitions.apikey	CookieAuth
+// @in							cookie
+// @name						linkbook_session
+// @description				HttpOnly cookie серверной сессии, которую ставит POST /api/users/login.
+var cookieAuthScheme int

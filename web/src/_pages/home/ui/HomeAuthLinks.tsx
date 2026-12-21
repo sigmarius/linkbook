@@ -1,33 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
-import { getSession, subscribeSession, type Session } from "@/shared/auth";
+import { useCurrentUser } from "@/shared/auth";
 import { ArrowUpRight } from "@/shared/ui";
 
-function getClientSession(): Session | null {
-  return getSession();
-}
-
-function getServerSession(): Session | null {
-  return null;
-}
-
 export function HomeAuthLinks() {
-  const session = useSyncExternalStore(
-    subscribeSession,
-    getClientSession,
-    getServerSession,
-  );
+  const { user, ready } = useCurrentUser();
 
-  if (session) {
+  if (ready && user) {
     return (
       <div className="flex flex-wrap items-center gap-4">
         <p className="text-sm text-muted">
           Вы вошли как{" "}
-          <span className="font-medium text-foreground">
-            {session.user.email}
-          </span>
+          <span className="font-medium text-foreground">{user.email}</span>
         </p>
         <Link
           href="/links"

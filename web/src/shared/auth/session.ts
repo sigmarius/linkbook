@@ -1,18 +1,15 @@
-const SESSION_KEY = "linkbook.session";
+import { ApiError, apiFetch } from "@/shared/api";
+
+const LEGACY_SESSION_KEY = "linkbook.session";
 
 export type SessionUser = {
   id: string;
   email: string;
 };
 
-export type Session = {
-  accessToken: string;
-  tokenType: string;
-  user: SessionUser;
-};
-
 /** undefined = not loaded yet; Object.is-stable for useSyncExternalStore. */
-let snapshot: Session | null | undefined;
+let snapshot: SessionUser | null | undefined;
+let loadPromise: Promise<SessionUser | null> | null = null;
 const listeners = new Set<() => void>();
 
 function canUseStorage(): boolean {
@@ -21,29 +18,12 @@ function canUseStorage(): boolean {
   );
 }
 
-function readSessionFromStorage(): Session | null {
+/** Drops the pre-cookie key so a leftover JWT cannot look like a live session. */
+export function dropLegacySessionKey(): void {
   if (!canUseStorage()) {
-    return null;
+    return;
   }
-
-  try {
-    const raw = window.localStorage.getItem(SESSION_KEY);
-    if (!raw) {
-      return null;
-    }
-    const parsed = JSON.parse(raw) as Session;
-    if (
-      !parsed?.accessToken ||
-      !parsed?.tokenType ||
-      !parsed?.user?.id ||
-      !parsed?.user?.email
-    ) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
+  window.localStorage.removeItem(LEGACY_SESSION_KEY);
 }
 
 function emit(): void {
@@ -52,60 +32,73 @@ function emit(): void {
   }
 }
 
-function onStorage(event: StorageEvent): void {
-  if (event.key !== null && event.key !== SESSION_KEY) {
-    return;
-  }
-  snapshot = readSessionFromStorage();
-  emit();
-}
-
-/** Reads the persisted auth session, or null if missing/invalid. */
-export function getSession(): Session | null {
+/** Reads the in-memory current user, or null if missing or not loaded yet. */
+export function getSession(): SessionUser | null {
+  dropLegacySessionKey();
   if (snapshot === undefined) {
-    snapshot = readSessionFromStorage();
+    return null;
   }
   return snapshot;
 }
 
+export function isSessionLoaded(): boolean {
+  return snapshot !== undefined;
+}
+
 /**
- * Subscribes to session changes (same tab via set/clear, other tabs via storage).
- * Snapshot from getSession stays referentially stable until the session changes.
+ * Subscribes to current-user changes in this tab.
+ * Snapshot from getSession stays referentially stable until the user changes.
  */
 export function subscribeSession(onStoreChange: () => void): () => void {
   listeners.add(onStoreChange);
-  if (listeners.size === 1 && typeof window !== "undefined") {
-    window.addEventListener("storage", onStorage);
-  }
   return () => {
     listeners.delete(onStoreChange);
-    if (listeners.size === 0 && typeof window !== "undefined") {
-      window.removeEventListener("storage", onStorage);
-    }
   };
 }
 
-/** Persists the auth session for subsequent API calls. */
-export function setSession(session: Session): void {
-  if (!canUseStorage()) {
-    return;
-  }
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  snapshot = session;
+/** Remembers the user after login. The session secret stays in the HttpOnly cookie. */
+export function rememberUser(user: SessionUser): void {
+  dropLegacySessionKey();
+  snapshot = user;
   emit();
 }
 
-/** Clears the auth session. */
+/** Clears the in-memory user. Does not call the API. */
 export function clearSession(): void {
-  if (!canUseStorage()) {
-    return;
-  }
-  window.localStorage.removeItem(SESSION_KEY);
+  dropLegacySessionKey();
   snapshot = null;
   emit();
 }
 
-/** Returns the access token when a session exists. */
-export function getAccessToken(): string | null {
-  return getSession()?.accessToken ?? null;
+async function fetchCurrentUser(): Promise<SessionUser | null> {
+  try {
+    const user = await apiFetch<SessionUser>("/api/users/me");
+    snapshot = user;
+    emit();
+    return user;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      snapshot = null;
+      emit();
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Loads the current user from GET /api/users/me once per page lifetime,
+ * unless login already filled the in-memory snapshot.
+ */
+export function loadCurrentUser(): Promise<SessionUser | null> {
+  dropLegacySessionKey();
+  if (snapshot !== undefined) {
+    return Promise.resolve(snapshot);
+  }
+  if (!loadPromise) {
+    loadPromise = fetchCurrentUser().finally(() => {
+      loadPromise = null;
+    });
+  }
+  return loadPromise;
 }

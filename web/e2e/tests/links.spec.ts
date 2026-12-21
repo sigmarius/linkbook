@@ -34,6 +34,7 @@ test.describe("links", () => {
     const articleUrl = "https://example.com/linkbook-e2e-article";
 
     await registerAndLogin(page, { email, password });
+    await expect(page.getByText(email)).toBeVisible();
 
     await expect(
       page.getByText(

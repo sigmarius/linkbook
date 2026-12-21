@@ -7,6 +7,7 @@ import (
 
 	"linkbook/api/internal/db"
 	"linkbook/api/internal/link"
+	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
 
 	"gorm.io/gorm"
@@ -31,7 +32,7 @@ func OpenDB(t *testing.T) *gorm.DB {
 		t.Fatalf("open database: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}); err != nil {
+	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}, &session.Session{}); err != nil {
 		t.Fatalf("automigrate: %v", err)
 	}
 
@@ -42,6 +43,11 @@ func OpenDB(t *testing.T) *gorm.DB {
 func TruncateUsers(t *testing.T, gdb *gorm.DB) {
 	t.Helper()
 
+	if gdb.Migrator().HasTable("sessions") {
+		if err := gdb.Exec("TRUNCATE TABLE sessions").Error; err != nil {
+			t.Fatalf("truncate sessions: %v", err)
+		}
+	}
 	if err := gdb.Exec("TRUNCATE TABLE users CASCADE").Error; err != nil {
 		t.Fatalf("truncate users: %v", err)
 	}

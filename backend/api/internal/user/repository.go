@@ -38,3 +38,13 @@ func (r *Repository) FindByEmail(email string) (*User, error) {
 	}
 	return &u, nil
 }
+
+// FindByID loads a user by primary key.
+func (r *Repository) FindByID(id string) (*User, error) {
+	var u User
+	err := r.db.Where("id = ?", id).First(&u).Error
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}

@@ -1,4 +1,3 @@
-import { getAccessToken } from "@/shared/auth";
 import { ApiError, type ErrorBody } from "./types";
 
 async function parseErrorBody(response: Response): Promise<ApiError> {
@@ -20,19 +19,18 @@ async function parseErrorBody(response: Response): Promise<ApiError> {
 
 /**
  * Same-origin fetch against `/api/...` (proxied to Go API via Next rewrite).
- * Attaches Bearer token from session when present.
+ * The browser sends the HttpOnly session cookie; JS does not attach Bearer.
  */
 export async function apiFetch<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const token = getAccessToken();
   const response = await fetch(path, {
     ...init,
+    credentials: "same-origin",
     headers: {
       Accept: "application/json",
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init?.headers,
     },
   });

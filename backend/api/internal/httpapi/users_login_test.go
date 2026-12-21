@@ -11,8 +11,6 @@ import (
 	"linkbook/api/internal/httpapi"
 	"linkbook/api/internal/ratelimit"
 	"linkbook/api/internal/testutil"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
@@ -66,7 +64,10 @@ func TestLoginUser(t *testing.T) {
 		if got.User.Email != "alice@example.com" {
 			t.Fatalf("user.email = %q, want alice@example.com", got.User.Email)
 		}
-		assertAccessToken(t, got.AccessToken, registered.ID)
+		cookie := sessionCookie(t, rec)
+		if cookie.Value != got.AccessToken {
+			t.Fatal("login cookie must carry the same secret as access_token")
+		}
 	})
 
 	t.Run("email_trimmed_lowercased", func(t *testing.T) {
@@ -259,28 +260,4 @@ func postLoginWithHeaders(t *testing.T, handler http.Handler, body string, heade
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
-}
-
-func assertAccessToken(t *testing.T, rawToken, wantSubject string) {
-	t.Helper()
-
-	parsed, err := jwt.ParseWithClaims(rawToken, &jwt.RegisteredClaims{}, func(token *jwt.Token) (any, error) {
-		if token.Method != jwt.SigningMethodHS256 {
-			t.Fatalf("alg = %v, want HS256", token.Method.Alg())
-		}
-		return []byte(testJWTSecret), nil
-	})
-	if err != nil {
-		t.Fatalf("parse jwt: %v", err)
-	}
-	claims, ok := parsed.Claims.(*jwt.RegisteredClaims)
-	if !ok || !parsed.Valid {
-		t.Fatal("expected valid registered claims")
-	}
-	if claims.Subject != wantSubject {
-		t.Fatalf("sub = %q, want %q", claims.Subject, wantSubject)
-	}
-	if claims.ExpiresAt == nil || !claims.ExpiresAt.After(time.Now()) {
-		t.Fatalf("exp missing or already expired: %v", claims.ExpiresAt)
-	}
 }

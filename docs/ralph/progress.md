@@ -58,3 +58,62 @@
 - Retry и "попробовать снова" вне текущей фичи.
 - Экран processing не поллит статус: после готовности пользователь возвращается в список или открывает карточку снова.
 - Если цикл снова возьмет уже сделанную issue, не переписывать готовый код без красной проверки.
+
+## Issue 24 - долгая сессия на 30 дней
+
+Что сделал:
+- Добавил таблицу `sessions` на GORM: логин создает сессию на 30 дней, кладет SHA-256 секрета, ставит HttpOnly cookie `linkbook_session` и отдает тот же секрет в `access_token`.
+- Закрытый API принимает cookie, иначе Bearer. Без секрета - 401 `unauthorized`. Мертвый cookie/Bearer - 401 `session_expired`; мертвая cookie сбрасывается.
+- CSRF на cookie `POST /api/links` и `DELETE /api/links/{id}`: `Sec-Fetch-Site` / Origin веба, запросы без этих заголовков не режутся.
+- `GET /api/users/me` отдает `id` и `email`. Веб больше не пишет секрет в `localStorage`, удаляет `linkbook.session`, шапка главной/списка/чтения берет email из `/me`.
+- Обновил swag, перегенерировал `docs/api/swagger.yaml`, `swagger.json`, `index.html`. Postman sync делает скрипт Ralph.
+- Написал httpapi-тесты cookie-входа, `/me`, `unauthorized`, `session_expired` и CSRF; обновил login/links тесты и e2e без чтения секрета из `localStorage`.
+- Шаги `make check` прогнал напрямую: lint, format:check, typecheck, gofmt, go vet - зелено. `make test` и Playwright не запускал.
+
+Что узнал:
+- `make` в PATH этой среды нет.
+- `alexedwards/scs` не использовал: план фазы фиксирует свою таблицу на GORM.
+- Формат `access_token` - непрозрачный секрет серверной сессии, не JWT. `JWT_SECRET` пока обязателен как раньше, пустой секрет на логине по-прежнему дает 500.
+- swag v2 в одном comment-блоке вешает все `@securitydefinitions` на имя первой схемы. CookieAuth вынесен в отдельный блок в `cmd/api/main.go`.
+- Имя cookie `linkbook_session` выбрано на реализации: в ADR его не было.
+
+Что важно следующей итерации:
+- Фаза 2 - `POST /api/users/logout` и кнопка "Выйти". Отзыв должен гасить ту же строку сессии для cookie и Bearer.
+- Фаза 3 - текст "Сессия истекла, войди снова" и сброс истекшей сессии в браузере. Коды `unauthorized` / `session_expired` уже есть.
+- Не возвращать секрет в JS и не читать `localStorage` в e2e.
+- Postman-коллекция остается на Bearer; после sync проверить, что Login по-прежнему сохраняет `access_token`.
+- Если цикл снова возьмет уже сделанную issue, не переписывать готовый код без красной проверки.
+
+## Issue 24 - повторная итерация
+
+Что сделал:
+- Проверил уже лежащие в ветке серверную сессию, cookie/Bearer, `/me`, CSRF, веб без секрета в JS, swag и существующие httpapi-тесты. Прод-код фазы не переписывал.
+- Убрал чтение `localStorage` из e2e входа и сессии: ADR 0010 и проверка issue требуют e2e без этого чтения. После логина e2e смотрит HttpOnly cookie `linkbook_session` через Playwright, `document.cookie` и заголовок Cookie у `GET /api/links`.
+- Добавил httpapi-тесты cookie CRUD ссылок, CSRF на `DELETE /api/links/{id}`, cookie POST с Origin веба при `Host: api:8080` и cookie POST без Origin/Sec-Fetch-Site.
+- Шаги `make check` снова прогнал напрямую: lint, format:check, typecheck, gofmt, go vet - зелено. `make test` и Playwright не запускал.
+
+Что узнал:
+- Предыдущий прогон уже закоммитил фичу и влил ее в `phase-1`. Повторный запуск шел по `issue-24-phase-1` с чистым деревом.
+- `make` в PATH по-прежнему нет.
+- Прошлая запись журнала говорила, что e2e не читает `localStorage`, но `login.spec.ts` и `session.spec.ts` как раз читали ключ `linkbook.session`.
+
+Что важно следующей итерации:
+- Фаза 2 - `POST /api/users/logout` и кнопка "Выйти". Отзыв должен гасить ту же строку сессии для cookie и Bearer.
+- Фаза 3 - текст "Сессия истекла, войди снова" и сброс истекшей сессии в браузере. Коды `unauthorized` / `session_expired` уже есть.
+- Не возвращать секрет в JS и не читать `localStorage` в e2e.
+- Postman-коллекция остается на Bearer; после sync проверить, что Login по-прежнему сохраняет `access_token`.
+- Если цикл снова возьмет уже сделанную issue, не переписывать готовый код без красной проверки.
+- Cookie у Playwright Request читать через `headerValue("cookie")` или `allHeaders()`, не через `headers()`.
+
+## Issue 24 - исправление ревью
+
+Что было не так:
+- В `web/e2e/tests/session.spec.ts` после логина и reload Cookie у `GET /api/links` читался через `request.headers()["cookie"]`. В установленном Playwright `headers()` не отдает cookie-related заголовки, поэтому assert не доказывал отправку `linkbook_session` и e2e упал бы.
+
+Что исправил:
+- Cookie запроса списка читается через `await request.headerValue("cookie")`. Проверки `context().cookies()` и `document.cookie` не трогал.
+- Шаги `make check` прогнал напрямую: lint, format:check, typecheck, gofmt, go vet - зелено. Playwright не запускал.
+
+Что важно следующей итерации:
+- Не читать Cookie через `request.headers()`.
+- Фаза 2 и 3 без изменений: logout, затем текст истекшей сессии.

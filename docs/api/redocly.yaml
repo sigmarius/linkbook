@@ -1,4 +1,4 @@
-# Lint config for Linkbook API. Public routes have no security; Links require Bearer.
+# Lint config for Linkbook API. Public routes have no security; closed routes accept cookie or Bearer.
 extends:
   - recommended
 

@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"linkbook/api/internal/auth"
 	"linkbook/api/internal/ratelimit"
+	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
 )
 
@@ -94,7 +94,7 @@ func registerUserHandler(svc *user.Service) http.HandlerFunc {
 // loginUserHandler authenticates POST /api/users/login.
 //
 // @Summary		Login user
-// @Description	Проверяет email и пароль и возвращает JWT (HS256). Неверный email и неверный пароль дают один ответ 401 invalid_credentials. Не больше 10 попыток с одного IP за минуту (429 rate_limited). Тело запроса не больше 1024 байт. Email обрезается и приводится к нижнему регистру.
+// @Description	Проверяет email и пароль, создает серверную сессию на 30 дней, ставит HttpOnly cookie и возвращает access_token той же сессии. Неверный email и неверный пароль дают один ответ 401 invalid_credentials. Не больше 10 попыток с одного IP за минуту (429 rate_limited). Тело запроса не больше 1024 байт. Email обрезается и приводится к нижнему регистру.
 // @Tags			Users
 // @ID				loginUser
 // @Accept			json
@@ -107,7 +107,7 @@ func registerUserHandler(svc *user.Service) http.HandlerFunc {
 // @Failure		429		{object}	ErrorBody	"rate_limited"
 // @Failure		500		{object}	ErrorBody	"internal_error"
 // @Router			/api/users/login [post]
-func loginUserHandler(svc *user.Service, jwtSecret string, loginLimiter *ratelimit.Limiter) http.HandlerFunc {
+func loginUserHandler(svc *user.Service, sessions *session.Store, jwtSecret string, loginLimiter *ratelimit.Limiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if loginLimiter != nil && !loginLimiter.Allow(clientIP(r)) {
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many login attempts")
@@ -161,12 +161,13 @@ func loginUserHandler(svc *user.Service, jwtSecret string, loginLimiter *ratelim
 			return
 		}
 
-		token, err := auth.IssueAccessToken(jwtSecret, loggedIn.ID)
+		token, expiresAt, err := sessions.Create(loggedIn.ID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 			return
 		}
 
+		setSessionCookie(w, token, expiresAt)
 		writeJSON(w, http.StatusOK, LoginResponse{
 			AccessToken: token,
 			TokenType:   "Bearer",
@@ -174,6 +175,33 @@ func loginUserHandler(svc *user.Service, jwtSecret string, loginLimiter *ratelim
 				ID:    loggedIn.ID,
 				Email: loggedIn.Email,
 			},
+		})
+	}
+}
+
+// meHandler serves GET /api/users/me for the authenticated user.
+//
+// @Summary		Current user
+// @Description	Возвращает id и email текущей серверной сессии без секрета. Нужен шапке после перезагрузки, потому что браузер не читает HttpOnly cookie. Без секрета отвечает 401 unauthorized. Предъявленный мертвый секрет дает 401 session_expired; если секрет пришел в cookie, API ее сбрасывает.
+// @Tags			Users
+// @ID				getCurrentUser
+// @Produce		json
+// @Security		BearerAuth
+// @Security		CookieAuth
+// @Success		200	{object}	LoginUser
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/users/me [get]
+func meHandler(svc *user.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		current, err := svc.ByID(userID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+		writeJSON(w, http.StatusOK, LoginUser{
+			ID:    current.ID,
+			Email: current.Email,
 		})
 	}
 }
