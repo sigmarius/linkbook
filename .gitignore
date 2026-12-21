@@ -6,6 +6,9 @@
 # Docs working files
 docs/tmp/
 
+# Ralph Loop artifacts
+.ralph/
+
 # Node / Next.js
 node_modules/
 web/.next/

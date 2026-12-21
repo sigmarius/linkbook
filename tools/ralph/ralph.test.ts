@@ -1,0 +1,350 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ralphTs = join(here, "ralph.ts");
+
+function runRalph(args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
+  return spawnSync(process.execPath, [ralphTs, ...args], {
+    cwd: opts.cwd || process.cwd(),
+    env: { ...process.env, ...opts.env },
+    encoding: "utf8",
+  });
+}
+
+function writeStub(dir: string, name: string, source: string) {
+  const js = join(dir, `${name}-stub.cjs`);
+  writeFileSync(js, source);
+  if (process.platform === "win32") {
+    writeFileSync(join(dir, `${name}.cmd`), `@echo off\r\n"${process.execPath}" "%~dp0${name}-stub.cjs" %*\r\n`);
+  } else {
+    const sh = join(dir, name);
+    writeFileSync(sh, `#!/usr/bin/env node\nrequire("./${name}-stub.cjs");\n`);
+    chmodSync(sh, 0o755);
+  }
+}
+
+function git(cwd: string, args: string[]) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (result.status !== 0) throw new Error(result.stderr || result.stdout);
+  return result.stdout;
+}
+
+function setupRepo() {
+  const root = mkdtempSync(join(tmpdir(), "ralph-"));
+  const origin = join(root, "origin.git");
+  const repo = join(root, "repo");
+  const stubs = join(root, "stubs");
+  mkdirSync(origin);
+  mkdirSync(repo);
+  mkdirSync(stubs);
+  git(origin, ["init", "--bare"]);
+  git(repo, ["init", "-b", "main"]);
+  git(repo, ["config", "user.email", "ralph@example.test"]);
+  git(repo, ["config", "user.name", "Ralph"]);
+  writeFileSync(join(repo, "README.md"), "init\n");
+  writeFileSync(join(repo, ".gitignore"), ".ralph/\n.grok/\nralph-make-fails.txt\nralph-grok-calls.txt\n");
+  git(repo, ["add", "-A"]);
+  git(repo, ["commit", "-m", "chore: init"]);
+  git(repo, ["remote", "add", "origin", origin]);
+  git(repo, ["push", "-u", "origin", "main"]);
+  const statePath = join(root, "gh-state.json");
+  writeFileSync(statePath, JSON.stringify({
+    issues: [{
+      number: 11,
+      title: "stub task",
+      body: "## Критерии готовности\n\n- [ ] сделать stub\n\n## Зависимости\n\nнет\n",
+      labels: [{ name: "phase-2" }],
+      state: "OPEN",
+    }],
+    comments: [],
+    prs: [],
+  }, null, 2));
+  writeStub(stubs, "gh", GH_STUB);
+  writeStub(stubs, "grok", GROK_STUB);
+  writeStub(stubs, "make", MAKE_STUB);
+  return { root, repo, stubs, statePath };
+}
+
+function envFor(setup: ReturnType<typeof setupRepo>, extra: NodeJS.ProcessEnv = {}) {
+  return {
+    PATH: `${setup.stubs}${process.platform === "win32" ? ";" : ":"}${process.env.PATH}`,
+    RALPH_GH_STATE: setup.statePath,
+    RALPH_MAKE_FAILS: extra.RALPH_MAKE_FAILS || "0",
+    RALPH_GROK_STATUS: extra.RALPH_GROK_STATUS || "done",
+    ...extra,
+  };
+}
+
+const GH_STUB = `
+const fs = require("fs");
+const statePath = process.env.RALPH_GH_STATE;
+const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+const args = process.argv.slice(2);
+const save = () => fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
+if (args[0] === "issue" && args[1] === "list") {
+  const wantClosed = args.includes("--state") && args[args.indexOf("--state") + 1] === "closed";
+  const picked = state.issues.filter((issue) => wantClosed ? issue.state === "CLOSED" : issue.state === "OPEN");
+  process.stdout.write(JSON.stringify(picked));
+} else if (args[0] === "issue" && args[1] === "view") {
+  const issue = state.issues.find((item) => String(item.number) === args[2]);
+  process.stdout.write(JSON.stringify({ state: issue ? issue.state : "OPEN", body: issue ? issue.body : "" }));
+} else if (args[0] === "issue" && args[1] === "close") {
+  const issue = state.issues.find((item) => String(item.number) === args[2]);
+  if (issue) issue.state = "CLOSED";
+  save();
+} else if (args[0] === "issue" && args[1] === "comment") {
+  state.comments.push({ number: args[2], body: args[args.indexOf("--body") + 1] });
+  save();
+} else if (args[0] === "issue" && args[1] === "edit") {
+  const issue = state.issues.find((item) => String(item.number) === args[2]);
+  if (issue && args.includes("--add-label")) issue.labels.push({ name: "blocked" });
+  if (issue && args.includes("--body-file")) issue.body = fs.readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
+  save();
+} else if (args[0] === "pr" && args[1] === "list") {
+  process.stdout.write(JSON.stringify(state.prs));
+} else if (args[0] === "pr" && args[1] === "create") {
+  state.prs.push({ number: 1 });
+  save();
+} else if (args[0] === "label") {
+  process.exit(0);
+} else {
+  process.stderr.write("unexpected gh " + args.join(" "));
+  process.exit(1);
+}
+`;
+
+const GROK_STUB = `
+const fs = require("fs");
+const mode = process.env.RALPH_GROK_STATUS || "done";
+let status = mode;
+if (mode === "blocked-then-done" || mode === "done-then-failed") {
+  const path = "ralph-grok-calls.txt";
+  const calls = fs.existsSync(path) ? Number(fs.readFileSync(path, "utf8")) : 0;
+  fs.writeFileSync(path, String(calls + 1));
+  status = mode === "blocked-then-done" ? (calls === 0 ? "blocked" : "done") : (calls === 0 ? "done" : "failed");
+}
+if (status !== "blocked") fs.writeFileSync("agent-change.txt", "changed " + Date.now());
+const report = { status, summary: "stub " + status + " сделать stub", commit_message: "feat: закрывает stub задачу" };
+process.stdout.write(JSON.stringify({ type: "text", data: JSON.stringify(report) }) + "\\n");
+if (process.env.RALPH_GROK_EXIT) process.exit(Number(process.env.RALPH_GROK_EXIT));
+`;
+
+const MAKE_STUB = `
+const fs = require("fs");
+const path = "ralph-make-fails.txt";
+let left = Number(process.env.RALPH_MAKE_FAILS || "0");
+if (fs.existsSync(path)) left = Number(fs.readFileSync(path, "utf8"));
+if (left > 0) {
+  fs.writeFileSync(path, String(left - 1));
+  process.stderr.write("make failed");
+  process.exit(1);
+}
+`;
+
+describe("ralph cli", () => {
+  it("без --phase завершается ошибкой", () => {
+    const result = runRalph([]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /--phase/);
+  });
+
+  it("неизвестная фаза завершается ошибкой", () => {
+    const result = runRalph(["--phase", "99"]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /неизвестная фаза/);
+  });
+});
+
+describe("ralph loop stubs", () => {
+  it("dry-run не создает ветку и не зовет grok", () => {
+    const setup = setupRepo();
+    const before = git(setup.repo, ["branch", "--list"]);
+    const result = runRalph(["--phase", "2", "--dry-run"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /задача #11/);
+    assert.equal(git(setup.repo, ["branch", "--list"]), before);
+  });
+
+  it("done и зеленые проверки коммитят, мержат и закрывают issue", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2", "--max-iterations", "3"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "CLOSED");
+    assert.match(state.issues[0].body, /- \[x\] сделать stub/);
+    assert.equal(state.prs.length, 1);
+    git(setup.repo, ["switch", "phase-2"]);
+    assert.match(git(setup.repo, ["log", "--oneline"]), /закрывает stub задачу/);
+  });
+
+  it("красная проверка один раз повторяет агента", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_MAKE_FAILS: "2" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "CLOSED");
+    const stamp = readdirSync(join(setup.repo, ".ralph", "runs"))[0];
+    const prompt = readFileSync(join(setup.repo, ".ralph", "runs", stamp, "issue-11", "prompt.md"), "utf8");
+    assert.match(prompt, /Предыдущая проверка красная/);
+    assert.match(prompt, /make failed|make check/);
+  });
+
+  it("вторая красная проверка останавливает цикл", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_MAKE_FAILS: "9" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "OPEN");
+    assert.ok(state.comments.length > 0);
+  });
+
+  it("blocked ставит метку и не закрывает задачу", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_STATUS: "blocked" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "OPEN");
+    assert.ok(state.issues[0].labels.some((label: { name: string }) => label.name === "blocked"));
+  });
+
+  it("blocked берет следующую задачу", () => {
+    const setup = setupRepo();
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    state.issues.push({
+      number: 12, title: "second", body: "## Зависимости\n\nнет\n", labels: [{ name: "phase-2" }], state: "OPEN",
+    });
+    writeFileSync(setup.statePath, JSON.stringify(state, null, 2));
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_STATUS: "blocked-then-done" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const after = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(after.issues[0].state, "OPEN");
+    assert.equal(after.issues[1].state, "CLOSED");
+  });
+
+  it("нет подходящих задач - цикл завершается", () => {
+    const setup = setupRepo();
+    writeFileSync(setup.statePath, JSON.stringify({ issues: [], comments: [], prs: [] }, null, 2));
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.equal(git(setup.repo, ["branch", "--list", "issue-11-phase-2"]).trim(), "");
+  });
+
+  it("max-iterations останавливает цикл", () => {
+    const setup = setupRepo();
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    state.issues.push({
+      number: 12, title: "second", body: "## Зависимости\n\nнет\n", labels: [{ name: "phase-2" }], state: "OPEN",
+    });
+    writeFileSync(setup.statePath, JSON.stringify(state, null, 2));
+    const result = runRalph(["--phase", "2", "--max-iterations", "1"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const after = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(after.issues.filter((issue: { state: string }) => issue.state === "CLOSED").length, 1);
+  });
+
+  it("ненулевой код grok останавливает цикл даже при валидном JSON", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_EXIT: "1" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "OPEN");
+    assert.ok(state.comments.length > 0);
+    assert.equal(state.prs.length, 0);
+  });
+
+  it("после стопа создает PR если фаза уже впереди main", () => {
+    const setup = setupRepo();
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    state.issues.push({
+      number: 12, title: "second", body: "## Критерии готовности\n\n- [ ] сделать stub\n\n## Зависимости\n\nнет\n", labels: [{ name: "phase-2" }], state: "OPEN",
+    });
+    writeFileSync(setup.statePath, JSON.stringify(state, null, 2));
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_STATUS: "done-then-failed" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const after = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(after.issues[0].state, "CLOSED");
+    assert.equal(after.issues[1].state, "OPEN");
+    assert.equal(after.prs.length, 1);
+  });
+
+  it("повторно берет уже существующую ветку задачи", () => {
+    const setup = setupRepo();
+    git(setup.repo, ["switch", "-c", "phase-2"]);
+    git(setup.repo, ["push", "-u", "origin", "phase-2"]);
+    git(setup.repo, ["switch", "-c", "issue-11-phase-2"]);
+    git(setup.repo, ["switch", "main"]);
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "CLOSED");
+  });
+
+  it("подтягивает ветку фазы с origin", () => {
+    const setup = setupRepo();
+    git(setup.repo, ["switch", "-c", "phase-2"]);
+    writeFileSync(join(setup.repo, "from-origin.txt"), "remote\n");
+    git(setup.repo, ["add", "-A"]);
+    git(setup.repo, ["commit", "-m", "feat: двигает фазу на origin"]);
+    git(setup.repo, ["push", "-u", "origin", "phase-2"]);
+    git(setup.repo, ["reset", "--hard", "main"]);
+    git(setup.repo, ["switch", "main"]);
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    git(setup.repo, ["switch", "phase-2"]);
+    assert.match(git(setup.repo, ["log", "--oneline"]), /двигает фазу на origin/);
+  });
+
+  it("ошибка коммита не маскируется под красную проверку", () => {
+    const setup = setupRepo();
+    writeFileSync(join(setup.repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
+    chmodSync(join(setup.repo, ".git", "hooks", "pre-commit"), 0o755);
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "OPEN");
+    assert.match(state.comments[0].body, /ошибка коммита/);
+    assert.doesNotMatch(state.comments[0].body, /проверка красная/);
+  });
+
+  it("создает PR фазы если ветка уже впереди main", () => {
+    const setup = setupRepo();
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    state.issues[0].state = "CLOSED";
+    writeFileSync(setup.statePath, JSON.stringify(state, null, 2));
+    git(setup.repo, ["switch", "-c", "phase-2"]);
+    writeFileSync(join(setup.repo, "phase.txt"), "ahead\n");
+    git(setup.repo, ["add", "-A"]);
+    git(setup.repo, ["commit", "-m", "feat: двигает фазу"]);
+    git(setup.repo, ["push", "-u", "origin", "phase-2"]);
+    git(setup.repo, ["switch", "main"]);
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const after = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(after.prs.length, 1);
+  });
+});
+
