@@ -1,9 +1,8 @@
 import { BrandMark } from "@/shared/ui";
 import { HomeAuthLinks } from "./HomeAuthLinks";
+import { HomeSystemChecks } from "./HomeSystemChecks";
 
 export function HomePage() {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
-
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
@@ -22,21 +21,10 @@ export function HomePage() {
         <p className="max-w-xl text-lg leading-8 text-muted">
           Место для ссылок на статьи: сохрани сейчас, обработай и найди позже.
         </p>
-        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
-          <HomeAuthLinks />
-          <p className="text-sm text-muted">
-            API:{" "}
-            <a
-              className="underline-offset-4 hover:underline"
-              href={`${apiUrl}/health`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {apiUrl}/health
-            </a>
-          </p>
-        </div>
+        <HomeAuthLinks />
       </main>
+
+      <HomeSystemChecks />
     </div>
   );
 }
