@@ -1,3 +1,6 @@
 # gofmt in Docker (Linux) treats CRLF as unclean; keep LF in the worktree too.
 *.go text eol=lf
 *.sh text eol=lf
+
+# Сторонний скилл агента, не код продукта: GitHub иначе считает репозиторий питоновским.
+.agents/skills/ui-ux-pro-max/** linguist-vendored
