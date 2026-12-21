@@ -37,7 +37,9 @@ test.describe("login", () => {
     ).toBeVisible();
   });
 
-  test("logs in, stores session and redirects home", async ({ page }) => {
+  test("logs in, keeps cookie session and redirects to links", async ({
+    page,
+  }) => {
     const email = `e2e-login-${Date.now()}@example.com`;
     const password = "password1";
 
@@ -51,12 +53,16 @@ test.describe("login", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Мои ссылки" }),
     ).toBeVisible();
+    await expect(page.getByText(email)).toBeVisible();
 
-    const session = await page.evaluate(() => {
-      const raw = window.localStorage.getItem("linkbook.session");
-      return raw ? (JSON.parse(raw) as { accessToken?: string }) : null;
-    });
-    expect(session?.accessToken).toBeTruthy();
+    const stored = await page.evaluate(() => ({
+      sessionKey: window.localStorage.getItem("linkbook.session"),
+      keys: Object.keys(window.localStorage),
+      cookie: document.cookie,
+    }));
+    expect(stored.sessionKey).toBeNull();
+    expect(stored.keys).not.toContain("linkbook.session");
+    expect(stored.cookie).not.toContain("linkbook_session");
   });
 
   test("rejects wrong password", async ({ page }) => {

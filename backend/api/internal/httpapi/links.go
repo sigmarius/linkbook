@@ -20,16 +20,18 @@ type createLinkRequest struct {
 // createLinkHandler saves POST /api/links for the authenticated owner.
 //
 // @Summary		Create link
-// @Description	Сохраняет URL в списке текущего пользователя. Без Bearer отвечает 401. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready. Тело запроса не больше 4096 байт.
+// @Description	Сохраняет URL в списке текущего пользователя. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready. Тело запроса не больше 4096 байт.
 // @Tags			Links
 // @ID				createLink
 // @Accept			json
 // @Produce		json
 // @Security		BearerAuth
+// @Security		CookieAuth
 // @Param			body	body		CreateLinkRequest	true	"Link payload"
 // @Success		201		{object}	LinkCard
 // @Failure		400		{object}	ErrorBody	"invalid_body or invalid_url"
-// @Failure		401		{object}	ErrorBody	"unauthorized"
+// @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403		{object}	ErrorBody	"csrf_rejected"
 // @Failure		409		{object}	ErrorBody	"link_already_saved"
 // @Failure		413		{object}	ErrorBody	"invalid_body (body too large)"
 // @Failure		500		{object}	ErrorBody	"internal_error"
@@ -78,13 +80,14 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает карточки ссылок текущего пользователя, новые сверху. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без Bearer отвечает 401. Чужие карточки в список не попадают. Пустой список - пустой массив links.
+// @Description	Возвращает карточки ссылок текущего пользователя, новые сверху. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают. Пустой список - пустой массив links.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
 // @Security		BearerAuth
+// @Security		CookieAuth
 // @Success		200	{object}	ListLinksResponse
-// @Failure		401	{object}	ErrorBody	"unauthorized"
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
 // @Failure		500	{object}	ErrorBody	"internal_error"
 // @Router			/api/links [get]
 func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
@@ -106,14 +109,15 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 // getLinkHandler serves GET /api/links/{id} for the authenticated owner.
 //
 // @Summary		Get link
-// @Description	Возвращает карточку текущего пользователя по id. Без Bearer отвечает 401. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
 // @Tags			Links
 // @ID				getLink
 // @Produce		json
 // @Security		BearerAuth
+// @Security		CookieAuth
 // @Param			id	path		string	true	"Link id"
 // @Success		200	{object}	LinkRead
-// @Failure		401	{object}	ErrorBody	"unauthorized"
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
 // @Failure		404	{object}	ErrorBody	"not_found"
 // @Failure		500	{object}	ErrorBody	"internal_error"
 // @Router			/api/links/{id} [get]
@@ -135,14 +139,16 @@ func getLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, 
 // deleteLinkHandler serves DELETE /api/links/{id} for the authenticated owner.
 //
 // @Summary		Delete link
-// @Description	Удаляет карточку текущего пользователя по id в любом статусе. Без Bearer отвечает 401. Успех возвращает 204 без тела. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Корзины и отмены нет.
+// @Description	Удаляет карточку текущего пользователя по id в любом статусе. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 204 без тела. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Корзины и отмены нет.
 // @Tags			Links
 // @ID				deleteLink
 // @Produce		json
 // @Security		BearerAuth
+// @Security		CookieAuth
 // @Param			id	path	string	true	"Link id"
 // @Success		204	"No Content"
-// @Failure		401	{object}	ErrorBody	"unauthorized"
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403	{object}	ErrorBody	"csrf_rejected"
 // @Failure		404	{object}	ErrorBody	"not_found"
 // @Failure		500	{object}	ErrorBody	"internal_error"
 // @Router			/api/links/{id} [delete]

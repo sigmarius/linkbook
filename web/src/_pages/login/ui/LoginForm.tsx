@@ -11,7 +11,7 @@ import {
   type MouseEvent,
 } from "react";
 import { ApiError } from "@/shared/api";
-import { setSession } from "@/shared/auth";
+import { rememberUser } from "@/shared/auth";
 import { ArrowUpRight, Button, Input, Label } from "@/shared/ui";
 import { loginUser } from "../api/login";
 import {
@@ -146,11 +146,7 @@ export function LoginForm() {
         email: values.email.trim(),
         password: values.password,
       });
-      setSession({
-        accessToken: result.access_token,
-        tokenType: result.token_type,
-        user: result.user,
-      });
+      rememberUser(result.user);
       router.push("/links");
     } catch (error) {
       if (error instanceof ApiError) {

@@ -15,4 +15,11 @@ test.describe("home", () => {
     await expect(docs).toHaveAttribute("href", /\/docs\/$/);
     await expect(docs).toHaveAttribute("target", "_blank");
   });
+
+  test("guest sees login and register without redirect", async ({ page }) => {
+    await page.goto("/");
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("link", { name: "Вход" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Регистрация" })).toBeVisible();
+  });
 });

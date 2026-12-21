@@ -1,9 +1,11 @@
 export {
   clearSession,
-  getAccessToken,
+  dropLegacySessionKey,
   getSession,
-  setSession,
+  isSessionLoaded,
+  loadCurrentUser,
+  rememberUser,
   subscribeSession,
-  type Session,
   type SessionUser,
 } from "./session";
+export { useCurrentUser } from "./use-current-user";

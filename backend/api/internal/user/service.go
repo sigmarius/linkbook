@@ -91,6 +91,15 @@ func (s *Service) Login(rawEmail, rawPassword string) (*User, error) {
 	return u, nil
 }
 
+// ByID returns the user for a live session. Missing rows surface as gorm.ErrRecordNotFound.
+func (s *Service) ByID(id string) (*User, error) {
+	u, err := s.repo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
 func normalizeEmail(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

@@ -18,10 +18,11 @@ ReDoc в браузере (когда поднят `docker compose up`): [http:/
 |-------|------|----------|
 | `GET` | `/health` | Живость API и доступность БД |
 | `POST` | `/api/users/register` | Регистрация (без сессии/токена) |
-| `POST` | `/api/users/login` | Вход, JWT в `access_token` |
-| `POST` | `/api/links` | Сохранить ссылку (Bearer) |
-| `GET` | `/api/links` | Список карточек текущего пользователя (Bearer) |
-| `GET` | `/api/links/{id}` | Карточка для чтения: при `ready` заголовок и очищенный HTML (Bearer) |
+| `POST` | `/api/users/login` | Вход: cookie `linkbook_session` и `access_token` той же серверной сессии на 30 дней |
+| `GET` | `/api/users/me` | Текущий пользователь (`id`, `email`) по cookie или Bearer |
+| `POST` | `/api/links` | Сохранить ссылку (cookie или Bearer) |
+| `GET` | `/api/links` | Список карточек текущего пользователя (cookie или Bearer) |
+| `GET` | `/api/links/{id}` | Карточка для чтения: при `ready` заголовок и очищенный HTML (cookie или Bearer) |
 
 Ошибки API:
 

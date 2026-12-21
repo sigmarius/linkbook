@@ -26,7 +26,7 @@ type LoginUser struct {
 
 // LoginResponse is returned after a successful login.
 type LoginResponse struct {
-	AccessToken string    `json:"access_token" binding:"required" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."`
+	AccessToken string    `json:"access_token" binding:"required" example:"dGhpc2lzYXNlY3JldHRva2VuZXhhbXBsZQ"`
 	TokenType   string    `json:"token_type" binding:"required" example:"Bearer"`
 	User        LoginUser `json:"user" binding:"required"`
 }

@@ -32,13 +32,13 @@ Next.js App Router + TypeScript + Tailwind. Структура кода - Featur
 docker compose up -d web --force-recreate
 ```
 
-После успешного входа сессия пишется в `localStorage` (`linkbook.session`) через `shared/auth`. `apiFetch` при наличии токена добавляет `Authorization: Bearer ...`.
+После успешного входа API ставит HttpOnly cookie `linkbook_session`. `shared/auth` не хранит секрет: шапка берет email из `GET /api/users/me`. `apiFetch` ходит same-origin без Bearer, cookie уходит сама. Старый ключ `linkbook.session` из `localStorage` удаляется.
 
 ## Страницы
 
 - `/` - главная
 - `/register` - регистрация (`POST /api/users/register`)
-- `/login` - вход (`POST /api/users/login`), JWT в `shared/auth`, редирект на `/links`
+- `/login` - вход (`POST /api/users/login`), cookie сессии, редирект на `/links`
 - `/links` - список ссылок текущего пользователя (`GET /api/links`, `POST /api/links`). Без сессии редирект на `/login`. Карточка в любом статусе открывает `/links/[id]`
 - `/links/[id]` - экран карточки (`GET /api/links/{id}`). Без сессии редирект на `/login`. При `ready` показывает заголовок, очищенный HTML и изображения; относительные ссылки статьи открываются на исходном сайте. При `processing` показывает статус и URL и повторно запрашивает карточку, пока статус не станет `ready` или `error`. При `error` показывает пояснение без HTML. С экрана можно вернуться к списку
 

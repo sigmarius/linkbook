@@ -93,7 +93,7 @@ components:
     httpapi.LoginResponse:
       properties:
         access_token:
-          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+          example: dGhpc2lzYXNlY3JldHRva2VuZXhhbXBsZQ
           type: string
         token_type:
           example: Bearer
@@ -139,17 +139,22 @@ components:
       type: object
   securitySchemes:
     BearerAuth:
-      bearerFormat: JWT
-      description: 'JWT; клиент передает заголовок Authorization: Bearer {token}.'
+      description: 'Секрет серверной сессии; клиент передает заголовок Authorization:
+        Bearer {access_token}.'
       scheme: bearer
       type: http
+    CookieAuth:
+      description: HttpOnly cookie серверной сессии, которую ставит POST /api/users/login.
+      in: cookie
+      name: linkbook_session
+      type: apiKey
 externalDocs:
   description: ""
   url: ""
 info:
-  description: HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает
-    JWT; регистрация токен не выдает. Список, сохранение, чтение и удаление ссылок
-    требуют Bearer.
+  description: HTTP API Linkbook (сервис отложенного чтения ссылок). Логин создает
+    серверную сессию на 30 дней, ставит cookie и возвращает access_token. Регистрация
+    сессию не выдает. Закрытые методы принимают cookie или Bearer той же сессии.
   license:
     name: MIT
   title: Linkbook API
@@ -159,10 +164,11 @@ paths:
   /api/links:
     get:
       description: Возвращает карточки ссылок текущего пользователя, новые сверху.
-        В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready
-        или error. При ready в карточке есть заголовок и домен источника. Без Bearer
-        отвечает 401. Чужие карточки в список не попадают. Пустой список - пустой
-        массив links.
+        Принимает cookie или Bearer серверной сессии. В поле url - нормализованный
+        адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке
+        есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. Чужие карточки в список не попадают. Пустой
+        список - пустой массив links.
       operationId: listLinks
       responses:
         "200":
@@ -176,7 +182,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/httpapi.ErrorBody'
-          description: unauthorized
+          description: unauthorized or session_expired
         "500":
           content:
             application/json:
@@ -185,17 +191,20 @@ paths:
           description: internal_error
       security:
       - BearerAuth: []
+      - CookieAuth: []
       summary: List links
       tags:
       - Links
     post:
-      description: 'Сохраняет URL в списке текущего пользователя. Без Bearer отвечает
-        401. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не
-        создает. Повтор того же нормализованного URL дает 409 link_already_saved,
-        дубликата нет. В карточке возвращается нормализованный URL без трекинг-меток
-        вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing,
-        список не ждет фоновой обработки. Заголовок появляется позже, когда worker
-        запишет ready. Тело запроса не больше 4096 байт.'
+      description: 'Сохраняет URL в списке текущего пользователя. Принимает cookie
+        или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected.
+        URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает.
+        Повтор того же нормализованного URL дает 409 link_already_saved, дубликата
+        нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_*
+        и ysclid. Успех сразу возвращает карточку в статусе processing, список не
+        ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready.
+        Тело запроса не больше 4096 байт.'
       operationId: createLink
       requestBody:
         content:
@@ -224,7 +233,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/httpapi.ErrorBody'
-          description: unauthorized
+          description: unauthorized or session_expired
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: csrf_rejected
         "409":
           content:
             application/json:
@@ -245,14 +260,17 @@ paths:
           description: internal_error
       security:
       - BearerAuth: []
+      - CookieAuth: []
       summary: Create link
       tags:
       - Links
   /api/links/{id}:
     delete:
-      description: Удаляет карточку текущего пользователя по id в любом статусе. Без
-        Bearer отвечает 401. Успех возвращает 204 без тела. Чужая или несуществующая
-        карточка дает 404 not_found без данных владельца. Корзины и отмены нет.
+      description: Удаляет карточку текущего пользователя по id в любом статусе. Принимает
+        cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized,
+        мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403
+        csrf_rejected. Успех возвращает 204 без тела. Чужая или несуществующая карточка
+        дает 404 not_found без данных владельца. Корзины и отмены нет.
       operationId: deleteLink
       parameters:
       - description: Link id
@@ -269,7 +287,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/httpapi.ErrorBody'
-          description: unauthorized
+          description: unauthorized or session_expired
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: csrf_rejected
         "404":
           content:
             application/json:
@@ -284,15 +308,17 @@ paths:
           description: internal_error
       security:
       - BearerAuth: []
+      - CookieAuth: []
       summary: Delete link
       tags:
       - Links
     get:
-      description: Возвращает карточку текущего пользователя по id. Без Bearer отвечает
-        401. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При
-        processing или error карточка возвращается со статусом и URL, без очищенного
-        HTML для чтения. Чужая или несуществующая карточка дает 404 not_found без
-        данных владельца.
+      description: Возвращает карточку текущего пользователя по id. Принимает cookie
+        или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. При статусе ready в ответе есть заголовок и
+        очищенный HTML статьи. При processing или error карточка возвращается со статусом
+        и URL, без очищенного HTML для чтения. Чужая или несуществующая карточка дает
+        404 not_found без данных владельца.
       operationId: getLink
       parameters:
       - description: Link id
@@ -313,7 +339,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/httpapi.ErrorBody'
-          description: unauthorized
+          description: unauthorized or session_expired
         "404":
           content:
             application/json:
@@ -328,12 +354,14 @@ paths:
           description: internal_error
       security:
       - BearerAuth: []
+      - CookieAuth: []
       summary: Get link
       tags:
       - Links
   /api/users/login:
     post:
-      description: Проверяет email и пароль и возвращает JWT (HS256). Неверный email
+      description: Проверяет email и пароль, создает серверную сессию на 30 дней,
+        ставит HttpOnly cookie и возвращает access_token той же сессии. Неверный email
         и неверный пароль дают один ответ 401 invalid_credentials. Не больше 10 попыток
         с одного IP за минуту (429 rate_limited). Тело запроса не больше 1024 байт.
         Email обрезается и приводится к нижнему регистру.
@@ -385,6 +413,38 @@ paths:
                 $ref: '#/components/schemas/httpapi.ErrorBody'
           description: internal_error
       summary: Login user
+      tags:
+      - Users
+  /api/users/me:
+    get:
+      description: Возвращает id и email текущей серверной сессии без секрета. Нужен
+        шапке после перезагрузки, потому что браузер не читает HttpOnly cookie. Без
+        секрета отвечает 401 unauthorized. Предъявленный мертвый секрет дает 401 session_expired;
+        если секрет пришел в cookie, API ее сбрасывает.
+      operationId: getCurrentUser
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.LoginUser'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: unauthorized or session_expired
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: internal_error
+      security:
+      - BearerAuth: []
+      - CookieAuth: []
+      summary: Current user
       tags:
       - Users
   /api/users/register:
@@ -464,7 +524,7 @@ tags:
 - description: Регистрация, вход и управление аккаунтами пользователей
   name: Users
 - description: Сохранение, список, чтение и удаление карточек текущего пользователя.
-    Все методы требуют Bearer.
+    Все методы требуют cookie или Bearer серверной сессии.
   name: Links
 - description: 'Служебные эндпоинты: health-check и состояние инфраструктуры'
   name: System
