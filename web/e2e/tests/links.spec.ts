@@ -45,7 +45,7 @@ test.describe("links", () => {
     await page.locator("#save-link-url").fill(articleUrl);
     await page.getByRole("button", { name: "Сохранить" }).click();
 
-    const cards = page.getByRole("list").getByRole("article");
+    const cards = page.getByRole("list").getByRole("listitem");
     await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
     await expect(page.getByText(articleUrl)).toBeVisible();
     await expect(cards).toHaveCount(1);
@@ -204,8 +204,11 @@ test.describe("links", () => {
     await page.goto("/links");
     await page.getByRole("link", { name: articleUrl }).click();
     await expect(page).toHaveURL(`/links/${cardId}`);
-    await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
-    await expect(page.getByText(articleUrl)).toBeVisible();
+    const processingMain = page.getByRole("main");
+    await expect(
+      processingMain.getByText("Обрабатываем ссылку..."),
+    ).toBeVisible();
+    await expect(processingMain.getByText(articleUrl)).toBeVisible();
     await expect(
       page.getByText("Should not be readable while processing"),
     ).toHaveCount(0);
@@ -263,8 +266,11 @@ test.describe("links", () => {
     await page.goto("/links");
     await page.getByRole("link", { name: articleUrl }).click();
     await expect(page).toHaveURL(`/links/${cardId}`);
-    await expect(page.getByText("Не удалось обработать ссылку")).toBeVisible();
-    await expect(page.getByText(articleUrl)).toBeVisible();
+    const errorMain = page.getByRole("main");
+    await expect(
+      errorMain.getByText("Не удалось обработать ссылку"),
+    ).toBeVisible();
+    await expect(errorMain.getByText(articleUrl)).toBeVisible();
     await expect(
       page.getByText("Should not be readable after error"),
     ).toHaveCount(0);

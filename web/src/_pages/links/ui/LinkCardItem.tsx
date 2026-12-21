@@ -48,7 +48,7 @@ export function LinkCardItem({ card }: LinkCardItemProps) {
       href={`/links/${card.id}`}
       className="block rounded-[var(--radius)] border border-border bg-card px-4 py-4 transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:px-5"
     >
-      <article>{body}</article>
+      {body}
     </Link>
   );
 }
