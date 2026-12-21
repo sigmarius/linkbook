@@ -35,9 +35,11 @@ node --test tools/ralph/*.test.ts
 grok --prompt-file prompt.md --sandbox ralph --always-approve --output-format streaming-json
 ```
 
+На Windows скрипт передает `--sandbox off`: любой другой профиль там выключает always-approve, headless не может подтвердить команду и обрывает ход.
+
 Промпт идет из файла: headless Grok не читает stdin. Отчет скрипт достает из финального ответа и проверяет через `report.ts`: поля `{status, summary, commit_message}`.
 
-Песочница: профиль `ralph` в [`tools/ralph/sandbox.toml`](../../tools/ralph/sandbox.toml) (`workspace` + запрет сети у дочерних процессов, `.git` только чтение). На Linux и macOS это ядерный барьер. На Windows Grok предупреждает и может продолжить без enforcement; deny-правила на `gh` и git-запись остаются.
+Песочница: профиль `ralph` в [`tools/ralph/sandbox.toml`](../../tools/ralph/sandbox.toml) (`workspace` + запрет сети у дочерних процессов, `.git` только чтение). На Linux и macOS это ядерный барьер. На Windows песочница не включается; остаются deny-правила на `gh` и git-запись.
 
 ## Итерация
 
@@ -56,7 +58,29 @@ grok --prompt-file prompt.md --sandbox ralph --always-approve --output-format st
 
 Каталог `.ralph/runs/<время>/`:
 
-- `run.log` - каждая команда `gh` / `git` / `grok` / Postman, код возврата, длительность;
-- `issue-<номер>/prompt.md`, `events.jsonl`, `report.json`, `check.log`.
+- `run.log` - старт цикла и задачи, каждая команда `gh` / `git` / `grok` / Postman (`start`, затем `exit` и длительность), `stopReason` Grok, статус отчета и проверок;
+- `issue-<номер>/prompt.md` - задание агенту;
+- `issue-<номер>/events.jsonl` - поток Grok, пишется пока агент работает;
+- `issue-<номер>/report.json` - текст, из которого скрипт достает отчет;
+- `issue-<номер>/check.log` - полный вывод `make check` / `make test`.
+
+Пока цикл идет, терминал Ralph печатает только короткие шаги (`ralph: run ...`, задача, grok, проверки). Подробности смотри во втором окне из корня репо.
+
+Последний прогон, без смеси старых логов:
+
+```bash
+ls -1dt .ralph/runs/*/
+tail -f .ralph/runs/<время>/run.log
+```
+
+Пока `grok` думает, в `run.log` уже есть строка `... start`, а строка `exit=` появится в конце. Живой ход агента:
+
+```bash
+tail -f .ralph/runs/<время>/issue-<номер>/events.jsonl
+```
+
+`tail -f .ralph/runs/*/run.log` тоже работает, но склеивает все прошлые запуски. Для текущего цикла бери конкретную папку `<время>`.
+
+После стопа сначала `run.log`, затем `events.jsonl` и `report.json`. Если агент оборвался, в комментарии issue будет `stopReason` или текст ошибки Grok, не только код выхода.
 
 Журнал для следующей итерации - [docs/ralph/progress.md](../ralph/progress.md), он в git.
