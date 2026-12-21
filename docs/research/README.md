@@ -41,3 +41,4 @@
 Готовые отчеты:
 
 - [link-processing-after-save/report.md](link-processing-after-save/report.md)
+- [session-and-password-change/report.md](session-and-password-change/report.md)
