@@ -155,4 +155,149 @@ test.describe("links", () => {
     await page.goto("/links/550e8400-e29b-41d4-a716-446655440000");
     await expect(page).toHaveURL("/login");
   });
+
+  test("opens a processing card without cleaned article text", async ({
+    page,
+  }) => {
+    const email = `e2e-processing-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440001";
+    const articleUrl = "https://example.com/processing-article";
+    const leakedHtml = "<p>Should not be readable while processing</p>";
+
+    await registerAndLogin(page, { email, password });
+
+    await page.route("**/api/links", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            links: [
+              {
+                id: cardId,
+                url: articleUrl,
+                status: "processing",
+              },
+            ],
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: articleUrl,
+          status: "processing",
+          content_html: leakedHtml,
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: articleUrl }).click();
+    await expect(page).toHaveURL(`/links/${cardId}`);
+    await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(page.getByText(articleUrl)).toBeVisible();
+    await expect(
+      page.getByText("Should not be readable while processing"),
+    ).toHaveCount(0);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Мои ссылки" }),
+    ).toBeVisible();
+  });
+
+  test("opens an error card without cleaned article text", async ({ page }) => {
+    const email = `e2e-error-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440002";
+    const articleUrl = "https://example.com/error-article";
+    const leakedHtml = "<p>Should not be readable after error</p>";
+
+    await registerAndLogin(page, { email, password });
+
+    await page.route("**/api/links", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            links: [
+              {
+                id: cardId,
+                url: articleUrl,
+                status: "error",
+              },
+            ],
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: articleUrl,
+          status: "error",
+          content_html: leakedHtml,
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: articleUrl }).click();
+    await expect(page).toHaveURL(`/links/${cardId}`);
+    await expect(page.getByText("Не удалось обработать ссылку")).toBeVisible();
+    await expect(page.getByText(articleUrl)).toBeVisible();
+    await expect(
+      page.getByText("Should not be readable after error"),
+    ).toHaveCount(0);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Мои ссылки" }),
+    ).toBeVisible();
+  });
+
+  test("hides a foreign processing or error card", async ({ page }) => {
+    const email = `e2e-foreign-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440003";
+
+    await registerAndLogin(page, { email, password });
+
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "not_found", message: "link not found" },
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(page.getByText("Карточка недоступна.")).toBeVisible();
+    await expect(page.getByText("secret-processing")).toHaveCount(0);
+    await expect(page.getByText("Should not be readable")).toHaveCount(0);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+  });
 });

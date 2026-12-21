@@ -106,7 +106,7 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 // getLinkHandler serves GET /api/links/{id} for the authenticated owner.
 //
 // @Summary		Get link
-// @Description	Возвращает карточку текущего пользователя по id. Без Bearer отвечает 401. При статусе ready в ответе есть заголовок и очищенный HTML статьи. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Description	Возвращает карточку текущего пользователя по id. Без Bearer отвечает 401. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
 // @Tags			Links
 // @ID				getLink
 // @Produce		json

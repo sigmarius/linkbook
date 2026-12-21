@@ -7,7 +7,11 @@ import { ApiError } from "@/shared/api";
 import { getSession, subscribeSession, type Session } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
 import { getLink } from "../api/links";
-import { sanitizeArticleHTML, type LinkRead } from "../model";
+import {
+  articleHTMLForReading,
+  sanitizeArticleHTML,
+  type LinkRead,
+} from "../model";
 
 type LinkReadPageProps = {
   id: string;
@@ -70,10 +74,6 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
         if (cancelled) {
           return;
         }
-        if (result.status !== "ready") {
-          router.replace("/links");
-          return;
-        }
         setCard(result);
       })
       .catch((error: unknown) => {
@@ -116,7 +116,12 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   }
 
   const title = card?.title?.trim() ? card.title : "Статья";
-  const html = card?.content_html ? sanitizeArticleHTML(card.content_html) : "";
+  const html = card ? sanitizeArticleHTML(articleHTMLForReading(card)) : "";
+  const readingReady = card?.status === "ready";
+  const unavailableLabel =
+    card?.status === "error"
+      ? "Не удалось обработать ссылку"
+      : "Обрабатываем ссылку...";
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -147,7 +152,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
           <p className="text-sm text-muted">Загружаю статью...</p>
         ) : null}
 
-        {card ? (
+        {card && readingReady ? (
           <article className="flex flex-col gap-6">
             <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
               {title}
@@ -163,6 +168,23 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
               </p>
             )}
           </article>
+        ) : null}
+
+        {card && !readingReady ? (
+          <section className="flex flex-col gap-4">
+            <p
+              className="text-xs font-medium tracking-[0.14em] text-muted uppercase"
+              role={card.status === "error" ? "alert" : undefined}
+            >
+              {unavailableLabel}
+            </p>
+            <p className="break-all text-sm leading-6 text-foreground">
+              {card.url}
+            </p>
+            <p className="text-sm text-muted">
+              Чистый текст статьи пока недоступен.
+            </p>
+          </section>
         ) : null}
       </main>
     </div>
