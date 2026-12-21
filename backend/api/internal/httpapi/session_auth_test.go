@@ -247,6 +247,119 @@ func TestCreateLinkCSRF(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 		assertError(t, rec, http.StatusForbidden, "csrf_rejected")
 	})
+
+	t.Run("cookie_web_origin_after_rewrite_host", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		login := loginAccount(t, handler, "csrf-rewrite@example.com")
+
+		req := httptest.NewRequest(http.MethodPost, linksPath, strings.NewReader(`{"url":"https://example.com/csrf-rewrite"}`))
+		req.Host = "api:8080"
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", webOrigin)
+		req.AddCookie(login.cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("cookie_without_origin_like_curl", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		login := loginAccount(t, handler, "csrf-curl@example.com")
+
+		req := httptest.NewRequest(http.MethodPost, linksPath, strings.NewReader(`{"url":"https://example.com/csrf-curl"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(login.cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestCookieLinkCRUD(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+	resetLinkFixtures(t, gdb)
+	login := loginAccount(t, handler, "cookie-crud@example.com")
+
+	create := postLinkWithCookie(t, handler, login.cookie, `{"url":"https://example.com/cookie-crud"}`)
+	if create.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", create.Code, create.Body.String())
+	}
+	var created linkCard
+	decodeJSON(t, create.Body, &created)
+	if created.ID == "" {
+		t.Fatal("expected non-empty id")
+	}
+
+	list := getLinksWithCookie(t, handler, login.cookie)
+	if list.Code != http.StatusOK {
+		t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+	}
+	var listed listLinksOK
+	decodeJSON(t, list.Body, &listed)
+	if len(listed.Links) != 1 || listed.Links[0].ID != created.ID {
+		t.Fatalf("list = %+v, want created card", listed.Links)
+	}
+
+	got := getLinkWithCookie(t, handler, login.cookie, created.ID)
+	if got.Code != http.StatusOK {
+		t.Fatalf("get status = %d, body = %s", got.Code, got.Body.String())
+	}
+
+	del := deleteLinkWithCookie(t, handler, login.cookie, created.ID)
+	if del.Code != http.StatusNoContent {
+		t.Fatalf("delete status = %d, body = %s", del.Code, del.Body.String())
+	}
+}
+
+func TestDeleteLinkCSRF(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("cookie_from_web_origin", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		login := loginAccount(t, handler, "csrf-delete-web@example.com")
+		created := createOwnedLink(t, handler, login.token, "https://example.com/csrf-delete-web")
+
+		req := httptest.NewRequest(http.MethodDelete, linksPath+"/"+created.ID, nil)
+		req.Header.Set("Origin", webOrigin)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.AddCookie(login.cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("bearer_without_origin_like_postman", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "csrf-delete-postman@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/csrf-delete-postman")
+
+		rec := deleteLink(t, handler, token, created.ID)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("cookie_cross_site_rejected", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		login := loginAccount(t, handler, "csrf-delete-cross@example.com")
+		created := createOwnedLink(t, handler, login.token, "https://example.com/csrf-delete-cross")
+
+		req := httptest.NewRequest(http.MethodDelete, linksPath+"/"+created.ID, nil)
+		req.Header.Set("Origin", "https://evil.example")
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		req.AddCookie(login.cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		assertError(t, rec, http.StatusForbidden, "csrf_rejected")
+	})
 }
 
 type loggedInAccount struct {
@@ -287,6 +400,38 @@ func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 func getLinksWithCookie(t *testing.T, handler http.Handler, cookie *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, linksPath, nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func postLinkWithCookie(t *testing.T, handler http.Handler, cookie *http.Cookie, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, linksPath, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", webOrigin)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func getLinkWithCookie(t *testing.T, handler http.Handler, cookie *http.Cookie, id string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, linksPath+"/"+id, nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func deleteLinkWithCookie(t *testing.T, handler http.Handler, cookie *http.Cookie, id string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodDelete, linksPath+"/"+id, nil)
+	req.Header.Set("Origin", webOrigin)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
