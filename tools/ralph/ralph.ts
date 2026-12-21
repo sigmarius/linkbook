@@ -7,12 +7,14 @@ import { runChecks, syncPostmanIfNeeded, tailLog, workingTreeDirty } from "./che
 import { appendRunLog, repoRoot, run, setRunLog } from "./exec.ts";
 import { assertClean, branchAheadOfMain, changedFiles, commitAll, ensurePhaseBranch, issueBranchName, mergeIssueIntoPhase, pushPhase, startIssueBranch, switchPhase } from "./git.ts";
 import { failedReport, parseReport, type AgentReport } from "./report.ts";
+import { parseReviewConfig, reviewCommandLine, reviewLogLine, runReviewRound, stageReviewDiff, verdict, type ReviewCfg, type ReviewVerdict } from "./review.ts";
+import { formatNonBlockingComment, formatPreviousNotes, formatReviewNotes, renderCheckFix, renderReviewFix, renderReviewPrompt } from "./review-prompt.ts";
 import { closeIssue, closedPhaseLines, commentIssue, ensurePhasePr, listPhaseIssues, loadStates, markBlocked, markCriteriaDone, pickNext, type Issue } from "./tasks.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 type PhaseCfg = { label: string; branch: string; maxIterations: number; checks: string[] };
-type LoopCfg = PhaseCfg & { maxFixAttempts: number };
+type LoopCfg = PhaseCfg & { maxFixAttempts: number; review: ReviewCfg };
 
 type AgentAsk = {
   report: AgentReport;
@@ -29,13 +31,15 @@ export function parseMaxFixAttempts(value: unknown): number {
 }
 
 function loadConfig(phase: string): LoopCfg {
-  const raw = JSON.parse(readFileSync(join(here, "ralph.config.json"), "utf8")) as {
+  const path = process.env.RALPH_CONFIG || join(here, "ralph.config.json");
+  const raw = JSON.parse(readFileSync(path, "utf8")) as {
     maxFixAttempts?: unknown;
+    review?: unknown;
     phases: Record<string, PhaseCfg>;
   };
   const cfg = raw.phases[phase];
   if (!cfg) throw new Error(`неизвестная фаза: ${phase}`);
-  return { ...cfg, maxFixAttempts: parseMaxFixAttempts(raw.maxFixAttempts) };
+  return { ...cfg, maxFixAttempts: parseMaxFixAttempts(raw.maxFixAttempts), review: parseReviewConfig(raw.review) };
 }
 
 function renderPrompt(issue: Issue): string {
@@ -45,10 +49,8 @@ function renderPrompt(issue: Issue): string {
     .replaceAll("{{body}}", issue.body || "");
 }
 
-function renderFixPrompt(issue: Issue, log: string): string {
-  return readFileSync(join(here, "ralph-fix.md"), "utf8")
-    .replaceAll("{{number}}", String(issue.number))
-    .replaceAll("{{log}}", log);
+function renderFixPrompt(issue: Issue, log: string, review?: string): string {
+  return review ? renderReviewFix(issue.number, review) : renderCheckFix(issue.number, log);
 }
 
 function artifact(dir: string, attempt: number, kind: "prompt" | "events" | "report" | "agent" | "check"): string {
@@ -135,16 +137,11 @@ async function verify(cfg: PhaseCfg, cwd: string, logPath: string): Promise<bool
   return (await runChecks(cfg.checks, cwd, logPath)).ok;
 }
 
-async function verifyAndCommit(opts: {
-  cfg: LoopCfg;
+async function commitReady(opts: {
   cwd: string;
   report: AgentReport;
   logPath: string;
 }): Promise<boolean> {
-  console.log("ralph: проверки");
-  const green = await verify(opts.cfg, opts.cwd, opts.logPath);
-  appendRunLog(`checks ${green ? "green" : "red"} log=${opts.logPath}`);
-  if (!green) return false;
   const commit = await commitAll(opts.report.commit_message, opts.cwd);
   if (!commit.ok) {
     const prev = existsSync(opts.logPath) ? readFileSync(opts.logPath, "utf8") : "";
@@ -155,12 +152,53 @@ async function verifyAndCommit(opts: {
   return true;
 }
 
-async function ship(issue: Issue, report: AgentReport, cfg: PhaseCfg, cwd: string, branch: string) {
+async function ship(issue: Issue, report: AgentReport, cfg: PhaseCfg, cwd: string, branch: string, extra = "") {
   await mergeIssueIntoPhase(branch, cfg.branch, cwd);
   await pushPhase(cfg.branch, cwd);
   await syncPostmanIfNeeded(await changedFiles(cwd), cwd);
   await markCriteriaDone(issue.number, cwd, report.summary);
-  await closeIssue(issue.number, report.summary, cwd);
+  await closeIssue(issue.number, `${report.summary}${extra}`, cwd);
+}
+
+type ReviewStep =
+  | { kind: "approve"; extra: string }
+  | { kind: "changes"; notes: string; verdict: ReviewVerdict }
+  | { kind: "stop"; error: string };
+
+async function reviewChanges(opts: {
+  cfg: LoopCfg;
+  cwd: string;
+  dir: string;
+  issue: Issue;
+  round: number;
+  previous: ReviewVerdict | null;
+}): Promise<ReviewStep> {
+  mkdirSync(opts.dir, { recursive: true });
+  const diffPath = join(opts.dir, `review-${opts.round}.diff`);
+  const savedDiff = await stageReviewDiff(opts.cwd, diffPath);
+  const promptPath = join(opts.dir, `review-prompt-${opts.round}.md`);
+  writeFileSync(promptPath, renderReviewPrompt({
+    number: opts.issue.number,
+    title: opts.issue.title,
+    body: opts.issue.body || "",
+    diff: diffPath,
+    previous: formatPreviousNotes(opts.previous),
+  }));
+  console.log(`ralph: ревью #${opts.issue.number} раунд ${opts.round}`);
+  const reviewed = await runReviewRound({
+    cwd: opts.cwd,
+    promptPath,
+    eventsPath: join(opts.dir, `review-${opts.round}.jsonl`),
+    reportPath: join(opts.dir, `review-${opts.round}.json`),
+    diffPath,
+    savedDiff,
+  });
+  if (!reviewed.ok) return { kind: "stop", error: reviewed.error };
+  writeFileSync(join(opts.dir, `review-${opts.round}.json`), `${JSON.stringify(reviewed.report, null, 2)}\n`);
+  const judged = verdict(reviewed.report, opts.cfg.review.blockingPriorities);
+  appendRunLog(reviewLogLine(opts.round, reviewed.report, judged.outcome));
+  if (judged.outcome === "changes") return { kind: "changes", notes: formatReviewNotes(judged), verdict: judged };
+  return { kind: "approve", extra: formatNonBlockingComment(judged.nonBlocking) };
 }
 
 async function handleReport(report: AgentReport, issue: Issue, cfg: PhaseCfg, cwd: string): Promise<"next" | "stop" | "continue"> {
@@ -188,11 +226,12 @@ async function returnToAgent(opts: {
   attempt: number;
   sessionId: string | null;
   logPath: string;
+  review?: string;
 }): Promise<AgentAsk & { attempt: number }> {
   const log = tailLog(opts.logPath, 80);
-  const fixPrompt = renderFixPrompt(opts.issue, log);
+  const fixPrompt = renderFixPrompt(opts.issue, log, opts.review);
   if (!opts.sessionId) {
-    appendRunLog("sessionId не найден, холодный старт с логом проверки");
+    appendRunLog(opts.review ? "sessionId не найден, холодный старт с замечаниями ревью" : "sessionId не найден, холодный старт с логом проверки");
     const started = await askAgent({
       cwd: opts.cwd,
       dir: opts.dir,
@@ -212,7 +251,7 @@ async function returnToAgent(opts: {
   });
   if (!resumed.resumeFailed) return { ...resumed, attempt: opts.attempt };
   const reason = resumed.report.summary.replace(/\s+/g, " ");
-  appendRunLog(`resume не удался (${reason}), холодный старт с логом проверки`);
+  appendRunLog(`resume не удался (${reason}), холодный старт${opts.review ? " с замечаниями ревью" : " с логом проверки"}`);
   const fallbackAttempt = opts.attempt + 1;
   const started = await askAgent({
     cwd: opts.cwd,
@@ -237,20 +276,44 @@ async function runIteration(cfg: LoopCfg, cwd: string, runDir: string, issue: Is
   if (handled !== "continue") return handled;
   let sessionId = asked.sessionId;
   let fixAttempts = 0;
+  let reviewRound = 0;
+  let previousReview: ReviewVerdict | null = null;
+  let lastFail = "проверка красная";
   for (;;) {
     const logPath = artifact(dir, attempt, "check");
-    if (await verifyAndCommit({ cfg, cwd, report: asked.report, logPath })) {
-      await ship(issue, asked.report, cfg, cwd, branch);
-      closed.push(`#${issue.number} ${issue.title}`);
-      return "next";
+    console.log("ralph: проверки");
+    const green = await verify(cfg, cwd, logPath);
+    appendRunLog(`checks ${green ? "green" : "red"} log=${logPath}`);
+    let reviewNotes: string | undefined;
+    let extra = "";
+    if (green && cfg.review.enabled) {
+      reviewRound += 1;
+      const step = await reviewChanges({ cfg, cwd, dir, issue, round: reviewRound, previous: previousReview });
+      if (step.kind === "stop") {
+        await commentIssue(issue.number, `ревью не удалось\n${step.error}`, cwd);
+        return "stop";
+      }
+      if (step.kind === "changes") {
+        previousReview = step.verdict;
+        reviewNotes = step.notes;
+        lastFail = "ревью вернуло замечания";
+      } else extra = step.extra;
     }
+    if (green && !reviewNotes) {
+      if (await commitReady({ cwd, report: asked.report, logPath })) {
+        await ship(issue, asked.report, cfg, cwd, branch, extra);
+        closed.push(`#${issue.number} ${issue.title}`);
+        return "next";
+      }
+      lastFail = "проверка красная";
+    } else if (!green) lastFail = "проверка красная";
     if (fixAttempts >= cfg.maxFixAttempts) {
-      await commentIssue(issue.number, `проверка красная после ${cfg.maxFixAttempts} возвратов\n${asked.report.summary}`, cwd);
+      await commentIssue(issue.number, `${lastFail} после ${cfg.maxFixAttempts} возвратов\n${asked.report.summary}`, cwd);
       return "stop";
     }
     fixAttempts += 1;
     attempt += 1;
-    asked = await returnToAgent({ cwd, dir, issue, attempt, sessionId, logPath });
+    asked = await returnToAgent({ cwd, dir, issue, attempt, sessionId, logPath, review: reviewNotes });
     attempt = asked.attempt;
     sessionId = asked.sessionId || sessionId;
     handled = await handleReport(asked.report, issue, cfg, cwd);
@@ -283,8 +346,12 @@ async function main() {
     console.log(`ветка задачи: ${issueBranchName(issue.number, cfg.branch)}`);
     console.log(`проверки: ${cfg.checks.join(", ")}`);
     console.log(`maxFixAttempts: ${cfg.maxFixAttempts}`);
+    console.log(`review: ${cfg.review.enabled ? "on" : "off"}`);
     console.log(`grok: ${grokCommandLine({ promptPath: "prompt-1.md", cwd, cache: null })}`);
     console.log(`grok resume: ${grokCommandLine({ promptPath: "prompt-2.md", cwd, cache: null, sessionId: "<sessionId>" })}`);
+    if (cfg.review.enabled) {
+      console.log(`grok review: ${reviewCommandLine({ promptPath: "review-prompt-1.md", cwd })}`);
+    }
     console.log("команды: gh issue list/view, git switch/commit/merge/push, grok, gh issue close, gh pr create");
     return;
   }
@@ -292,7 +359,7 @@ async function main() {
   const runDir = join(cwd, ".ralph", "runs", stamp);
   setRunLog(join(runDir, "run.log"));
   console.log(`ralph: run ${runDir}`);
-  appendRunLog(`ralph start phase=${cli.phase} max=${max} maxFixAttempts=${cfg.maxFixAttempts}`);
+  appendRunLog(`ralph start phase=${cli.phase} max=${max} maxFixAttempts=${cfg.maxFixAttempts} review=${cfg.review.enabled ? "on" : "off"}`);
   const closed: string[] = [];
   for (let i = 0; i < max; i += 1) {
     const issue = await chooseIssue(cfg, cwd);

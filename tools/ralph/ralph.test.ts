@@ -49,7 +49,7 @@ function setupRepo() {
   git(repo, ["config", "user.email", "ralph@example.test"]);
   git(repo, ["config", "user.name", "Ralph"]);
   writeFileSync(join(repo, "README.md"), "init\n");
-  writeFileSync(join(repo, ".gitignore"), ".ralph/\n.grok/\nralph-make-fails.txt\nralph-grok-calls.txt\nralph-grok-args.txt\nralph-grok-log.txt\n");
+  writeFileSync(join(repo, ".gitignore"), ".ralph/\n.grok/\nralph-make-fails.txt\nralph-grok-calls.txt\nralph-grok-args.txt\nralph-grok-log.txt\nralph-review-calls.txt\nralph-review-args.txt\n");
   git(repo, ["add", "-A"]);
   git(repo, ["commit", "-m", "chore: init"]);
   git(repo, ["remote", "add", "origin", origin]);
@@ -141,6 +141,27 @@ if (args[0] === "issue" && args[1] === "list") {
 const GROK_STUB = `
 const fs = require("fs");
 const args = process.argv.slice(2);
+const isReview = args.includes("--tools");
+if (isReview) {
+  fs.writeFileSync("ralph-review-args.txt", args.join("\\n"));
+  const reviewPath = "ralph-review-calls.txt";
+  const reviews = fs.existsSync(reviewPath) ? Number(fs.readFileSync(reviewPath, "utf8")) : 0;
+  fs.writeFileSync(reviewPath, String(reviews + 1));
+  const reviewMode = process.env.RALPH_GROK_REVIEW || "approve";
+  if (reviewMode === "invalid" || (reviewMode === "invalid-once" && reviews === 0)) {
+    process.stdout.write(JSON.stringify({ type: "text", data: "not json" }) + "\\n");
+    process.stdout.write(JSON.stringify({ type: "end", stopReason: "end_turn", sessionId: "rev-" + (reviews + 1) }) + "\\n");
+    process.exit(0);
+  }
+  const blocking = reviewMode === "block" || (reviewMode === "block-then-approve" && reviews === 0);
+  const findings = blocking
+    ? [{ priority: 1, title: "блокер", body: "надо исправить", file: "agent-change.txt", line: 1 }]
+    : (reviewMode === "notes" ? [{ priority: 2, title: "мелочь", body: "можно позже", file: "agent-change.txt", line: 1 }] : []);
+  const report = { summary: "review " + reviewMode, criteria: [{ criterion: "сделать stub", met: !blocking, evidence: "stub" }], findings };
+  process.stdout.write(JSON.stringify({ type: "text", data: JSON.stringify(report) }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "end", stopReason: "end_turn", sessionId: "rev-" + (reviews + 1) }) + "\\n");
+  process.exit(0);
+}
 fs.writeFileSync("ralph-grok-args.txt", args.join("\\n"));
 fs.appendFileSync("ralph-grok-log.txt", args.join(" ") + "\\n");
 const path = "ralph-grok-calls.txt";
@@ -214,6 +235,8 @@ describe("ralph loop stubs", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /задача #11/);
     assert.match(result.stdout, /--resume <sessionId>/);
+    assert.match(result.stdout, /grok review:/);
+    assert.match(result.stdout, /--tools read_file,grep,list_dir/);
     assert.equal(git(setup.repo, ["branch", "--list"]), before);
   });
 
@@ -232,6 +255,15 @@ describe("ralph loop stubs", () => {
     assert.equal(existsSync(join(issueDir(setup.repo), "report-1.json")), true);
     assert.equal(existsSync(join(issueDir(setup.repo), "agent-1.log")), true);
     assert.equal(existsSync(join(issueDir(setup.repo), "check-1.log")), true);
+    assert.equal(existsSync(join(issueDir(setup.repo), "review-1.diff")), true);
+    assert.equal(existsSync(join(issueDir(setup.repo), "review-1.jsonl")), true);
+    assert.equal(existsSync(join(issueDir(setup.repo), "review-1.json")), true);
+    const reviewArgs = readFileSync(join(setup.repo, "ralph-review-args.txt"), "utf8");
+    assert.match(reviewArgs, /--tools\nread_file,grep,list_dir/);
+    assert.doesNotMatch(reviewArgs, /--resume/);
+    assert.doesNotMatch(reviewArgs, /--add-dir/);
+    const wantReview = process.platform === "win32" ? "off" : "read-only";
+    assert.match(reviewArgs, new RegExp(`--sandbox\\n${wantReview}`));
   });
 
   it("красная проверка возвращает агента через resume той же сессии", () => {
@@ -489,5 +521,79 @@ describe("ralph loop stubs", () => {
     assert.equal(result.status, 0, result.stderr + result.stdout);
     const after = JSON.parse(readFileSync(setup.statePath, "utf8"));
     assert.equal(after.prs.length, 1);
+  });
+
+  it("блокирующее ревью возвращает исполнителя через resume", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_REVIEW: "block-then-approve" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "CLOSED");
+    const prompt = readFileSync(join(issueDir(setup.repo), "prompt-2.md"), "utf8");
+    assert.match(prompt, /Ревью задачи #11/);
+    assert.match(prompt, /блокер/);
+    const grokLog = readFileSync(join(setup.repo, "ralph-grok-log.txt"), "utf8");
+    assert.match(grokLog, /--resume sess-1/);
+    const reviewPrompt = readFileSync(join(issueDir(setup.repo), "review-prompt-2.md"), "utf8");
+    assert.match(reviewPrompt, /блокер/);
+  });
+
+  it("невалидный JSON ревьюера повторяется один раз и останавливает цикл", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_REVIEW: "invalid" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "OPEN");
+    assert.match(state.comments[0].body, /ревью не удалось/);
+    assert.equal(Number(readFileSync(join(setup.repo, "ralph-review-calls.txt"), "utf8")), 2);
+    git(setup.repo, ["switch", "issue-11-phase-2"]);
+    assert.doesNotMatch(git(setup.repo, ["log", "--oneline"]), /закрывает stub задачу/);
+  });
+
+  it("один повтор ревьюера после битого JSON все же закрывает задачу", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_REVIEW: "invalid-once" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "CLOSED");
+    assert.equal(Number(readFileSync(join(setup.repo, "ralph-review-calls.txt"), "utf8")), 2);
+  });
+
+  it("review.enabled false коммитит без ревьюера", () => {
+    const setup = setupRepo();
+    const cfgPath = join(setup.root, "ralph-off.json");
+    writeFileSync(cfgPath, JSON.stringify({
+      maxFixAttempts: 3,
+      review: { enabled: false, blockingPriorities: [0, 1] },
+      phases: { "2": { label: "phase-2", branch: "phase-2", maxIterations: 10, checks: ["make check", "make test"] } },
+    }));
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup, { RALPH_CONFIG: cfgPath }) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "CLOSED");
+    assert.equal(existsSync(join(issueDir(setup.repo), "review-1.diff")), false);
+    assert.equal(existsSync(join(setup.repo, "ralph-review-calls.txt")), false);
+  });
+
+  it("неблокирующие находки попадают в комментарий при закрытии", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_REVIEW: "notes" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "CLOSED");
+    assert.match(state.comments[0].body, /Неблокирующие замечания ревью/);
+    assert.match(state.comments[0].body, /P2 agent-change.txt:1/);
   });
 });

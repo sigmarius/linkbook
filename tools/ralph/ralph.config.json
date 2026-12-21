@@ -1,5 +1,6 @@
 {
   "maxFixAttempts": 3,
+  "review": { "enabled": true, "blockingPriorities": [0, 1] },
   "phases": {
     "2": {
       "label": "phase-2",
