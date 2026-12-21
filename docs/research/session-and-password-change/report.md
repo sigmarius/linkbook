@@ -47,7 +47,7 @@ PRD: [docs/prd/session-and-password-change.md](../../prd/session-and-password-ch
 - Суть: как сейчас. После логина фронт пишет `accessToken` в `localStorage`, `apiFetch` читает его и ставит Bearer.
 - Источники: текущий код `web/src/shared/auth/session.ts`, `web/src/shared/api/client.ts`.
 - Плюсы: почти не трогает API, Postman и httpapi-тесты; CSRF через автоматическую отправку cookie не появляется; email для шапки уже есть на клиенте.
-- Минусы: OWASP прямо запрещает класть JWT и любые credentials в `localStorage` / `sessionStorage`: один XSS читает токен ([Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [HTML5 Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html)). RFC 10017 описывает ту же кражу из `localStorage` при вредоносном JS ([RFC 10017](https://www.rfc-editor.org/info/rfc10017/)). PRD требует сбрасывать сессию в браузере при истечении: при токене в JS это ручная очистка, сейчас ее нет.
+- Минусы: OWASP прямо запрещает класть JWT и любые credentials в `localStorage` / `sessionStorage`: один XSS читает токен ([Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [HTML5 Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html)). RFC 10017 - BCP про OAuth в браузере; кражу из `localStorage` он тоже описывает, но Linkbook - first-party frontend и API на одном origin, это ближе к [RFC 10017 §7.1](https://www.rfc-editor.org/info/rfc10017/#section-7.1): cookie-сессия без OAuth. PRD требует сбрасывать сессию в браузере при истечении: при токене в JS это ручная очистка, сейчас ее нет.
 - Риски: удлинение JWT до 30 дней в `localStorage` увеличивает окно кражи. `sessionStorage` чуть уже по вкладкам, но JS все равно читает значение.
 
 #### 2. Секрет сессии в cookie `HttpOnly`
@@ -95,7 +95,7 @@ PRD: [docs/prd/session-and-password-change.md](../../prd/session-and-password-ch
 
 Выбран **вариант 2**: секрет сессии в `HttpOnly` cookie, браузер больше не кладет токен в `localStorage`. Для шапки логин (или отдельный метод текущего пользователя) может вернуть `id` и `email` без секрета.
 
-Почему не 1: текущая схема проще, но OWASP запрещает JWT в `localStorage`, а PRD как раз про нормальный конец сессии и безопасность аккаунта.  
+Почему не 1: текущая схема проще, но OWASP запрещает JWT в `localStorage`, а PRD как раз про нормальный конец сессии и безопасность аккаунта. Для first-party Linkbook ближе cookie-сессия из RFC 10017 §7.1, не браузерный OAuth-клиент.  
 Почему не 3: BFF оправдан для OAuth-клиента в браузере. Здесь first-party логин и уже есть same-origin rewrite, cookie на Go закрывает XSS без второго контура.
 
 Главный компромисс: меньше кража токена через XSS, зато обязательны CSRF-защита и правки клиентов проверки API.
