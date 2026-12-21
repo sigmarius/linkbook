@@ -68,8 +68,8 @@ async function ship(issue: Issue, report: AgentReport, cfg: PhaseCfg, cwd: strin
   }
   await mergeIssueIntoPhase(branch, cfg.branch, cwd);
   await pushPhase(cfg.branch, cwd);
-  await syncPostmanIfNeeded(await changedFiles(cwd), cwd, logPath);
-  await markCriteriaDone(issue.number, cwd);
+  await syncPostmanIfNeeded(await changedFiles(cwd), cwd);
+  await markCriteriaDone(issue.number, cwd, report.summary);
   await closeIssue(issue.number, report.summary, cwd);
   return true;
 }
@@ -104,7 +104,8 @@ async function runIteration(cfg: PhaseCfg, cwd: string, runDir: string, issue: I
     closed.push(`#${issue.number} ${issue.title}`);
     return "next";
   }
-  await commentIssue(issue.number, `проверка красная после повтора\n${report.summary}`, cwd);
+  const reason = report.status === "done" && green ? "ошибка коммита" : "проверка красная после повтора";
+  await commentIssue(issue.number, `${reason}\n${report.summary}`, cwd);
   return "stop";
 }
 
@@ -135,7 +136,7 @@ async function main() {
     const issue = await chooseIssue(cfg, cwd);
     if (!issue) break;
     const outcome = await runIteration(cfg, cwd, runDir, issue, closed);
-    if (outcome === "stop") return;
+    if (outcome === "stop") break;
   }
   if (await branchAheadOfMain(cfg.branch, cwd)) {
     const lines = closed.length > 0 ? closed : await closedPhaseLines(cfg.label, cwd);

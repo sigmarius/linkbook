@@ -34,15 +34,18 @@ export function parseDependencies(body: string): DepParse {
   return { ok: true, deps: unique };
 }
 
-/** Ставит галочки только в разделе "Критерии готовности". Остальное тело не трогает. */
-export function tickReadyCriteria(body: string): string {
+/** Ставит [x] только у критериев, чей текст есть в summary агента. */
+export function tickReadyCriteria(body: string, summary: string): string {
   const match = READY_HEAD.exec(body);
   if (!match) return body;
   const start = match.index + match[0].length;
   const rest = body.slice(start);
   const next = rest.search(/^##\s+/m);
   const section = next >= 0 ? rest.slice(0, next) : rest;
-  const ticked = section.replace(/^(\s*[-*]\s+)\[ \]/gm, "$1[x]");
+  const ticked = section.replace(/^(\s*[-*]\s+)\[ \](.*)$/gm, (line, prefix: string, text: string) => {
+    const label = text.trim();
+    return label && summary.includes(label) ? `${prefix}[x]${text}` : line;
+  });
   return body.slice(0, start) + ticked + (next >= 0 ? rest.slice(next) : "");
 }
 
@@ -69,24 +72,23 @@ async function ghJson(args: string[], cwd: string): Promise<unknown> {
 }
 
 async function listIssues(label: string, state: "open" | "closed", cwd: string): Promise<Issue[]> {
+  const limit = 1000;
   const data = await ghJson(
-    ["issue", "list", "--label", label, "--state", state, "--json", "number,title,body,labels", "--limit", "100"],
+    ["issue", "list", "--label", label, "--state", state, "--json", "number,title,body,labels", "--limit", String(limit)],
     cwd,
   );
+  if (Array.isArray(data) && data.length === limit) throw new Error("список issues обрезан лимитом gh");
   return Array.isArray(data) ? (data as Issue[]) : [];
 }
 
-/** Читает открытые issues с меткой фазы. */
 export async function listPhaseIssues(label: string, cwd: string): Promise<Issue[]> {
   return listIssues(label, "open", cwd);
 }
 
-/** Строки закрытых задач фазы для тела PR. */
 export async function closedPhaseLines(label: string, cwd: string): Promise<string[]> {
   return (await listIssues(label, "closed", cwd)).map((issue) => `#${issue.number} ${issue.title}`);
 }
 
-/** Возвращает state каждой зависимости через gh issue view. */
 export async function dependencyStates(nums: number[], cwd: string): Promise<Record<number, string>> {
   const states: Record<number, string> = {};
   for (const num of nums) {
@@ -96,7 +98,6 @@ export async function dependencyStates(nums: number[], cwd: string): Promise<Rec
   return states;
 }
 
-/** Собирает статусы всех зависимостей из списка задач. */
 export async function loadStates(issues: Issue[], cwd: string): Promise<Record<number, string>> {
   const nums = new Set<number>();
   for (const issue of issues) {
@@ -124,10 +125,9 @@ export async function closeIssue(num: number, body: string, cwd: string): Promis
   await ghOk(["issue", "close", String(num), "--comment", oneLine(body)], cwd);
 }
 
-/** После зеленой проверки отмечает критерии готовности в issue. Файл тела пишет вне репо. */
-export async function markCriteriaDone(num: number, cwd: string): Promise<void> {
+export async function markCriteriaDone(num: number, cwd: string, summary: string): Promise<void> {
   const data = (await ghJson(["issue", "view", String(num), "--json", "body"], cwd)) as { body?: string };
-  const next = tickReadyCriteria(data.body || "");
+  const next = tickReadyCriteria(data.body || "", summary);
   if (next === (data.body || "")) return;
   const path = join(tmpdir(), `ralph-issue-${num}.md`);
   writeFileSync(path, next);

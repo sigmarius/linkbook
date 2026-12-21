@@ -29,7 +29,11 @@ export async function ensurePhaseBranch(name: string, cwd: string): Promise<void
   if (await branchExists(name, cwd)) {
     const local = await git(["show-ref", "--verify", "--quiet", `refs/heads/${name}`], cwd);
     if (local.code !== 0) await gitOk(["switch", "-c", name, "--track", `origin/${name}`], cwd);
-    else await gitOk(["switch", name], cwd);
+    else {
+      await gitOk(["switch", name], cwd);
+      const remote = await git(["show-ref", "--verify", "--quiet", `refs/remotes/origin/${name}`], cwd);
+      if (remote.code === 0) await gitOk(["pull", "--ff-only", "origin", name], cwd);
+    }
     return;
   }
   await gitOk(["switch", "main"], cwd);
@@ -43,11 +47,13 @@ export function issueBranchName(issue: number, phaseBranch: string): string {
   return `issue-${issue}-${phaseBranch}`;
 }
 
-/** Создает ветку задачи от текущей ветки фазы. */
+/** Создает ветку задачи от фазы или переключается на уже существующую после стопа. */
 export async function startIssueBranch(issue: number, phaseBranch: string, cwd: string): Promise<string> {
   const branch = issueBranchName(issue, phaseBranch);
   await gitOk(["switch", phaseBranch], cwd);
-  await gitOk(["switch", "-c", branch], cwd);
+  const exists = await git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], cwd);
+  if (exists.code === 0) await gitOk(["switch", branch], cwd);
+  else await gitOk(["switch", "-c", branch], cwd);
   return branch;
 }
 

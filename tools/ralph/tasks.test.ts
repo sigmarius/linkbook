@@ -63,10 +63,17 @@ describe("tickReadyCriteria", () => {
       "## Проверка",
       "- [ ] тоже не критерий",
     ].join("\n");
-    const next = tickReadyCriteria(body);
+    const next = tickReadyCriteria(body, "закрыл: первый");
     assert.match(next, /## Что сделать\n- \[ \] не критерий/);
     assert.match(next, /- \[x\] первый/);
     assert.match(next, /- \[x\] уже готов/);
     assert.match(next, /## Проверка\n- \[ \] тоже не критерий/);
+  });
+
+  it("не отмечает критерий, которого нет в summary", () => {
+    const body = "## Критерии готовности\n- [ ] первый\n- [ ] второй\n";
+    const next = tickReadyCriteria(body, "закрыл: первый");
+    assert.match(next, /- \[x\] первый/);
+    assert.match(next, /- \[ \] второй/);
   });
 });

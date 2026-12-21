@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "./exec.ts";
@@ -69,8 +69,4 @@ export async function runAgent(opts: {
   const text = lastText(output.stdout || output.stderr);
   writeFileSync(opts.reportPath, text);
   return { code: output.code, text };
-}
-
-export function readReportFile(path: string): string {
-  return readFileSync(path, "utf8");
 }

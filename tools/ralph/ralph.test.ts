@@ -123,14 +123,14 @@ const GROK_STUB = `
 const fs = require("fs");
 const mode = process.env.RALPH_GROK_STATUS || "done";
 let status = mode;
-if (mode === "blocked-then-done") {
+if (mode === "blocked-then-done" || mode === "done-then-failed") {
   const path = "ralph-grok-calls.txt";
   const calls = fs.existsSync(path) ? Number(fs.readFileSync(path, "utf8")) : 0;
   fs.writeFileSync(path, String(calls + 1));
-  status = calls === 0 ? "blocked" : "done";
+  status = mode === "blocked-then-done" ? (calls === 0 ? "blocked" : "done") : (calls === 0 ? "done" : "failed");
 }
 if (status !== "blocked") fs.writeFileSync("agent-change.txt", "changed " + Date.now());
-const report = { status, summary: "stub " + status, commit_message: "feat: закрывает stub задачу" };
+const report = { status, summary: "stub " + status + " сделать stub", commit_message: "feat: закрывает stub задачу" };
 process.stdout.write(JSON.stringify({ type: "text", data: JSON.stringify(report) }) + "\\n");
 if (process.env.RALPH_GROK_EXIT) process.exit(Number(process.env.RALPH_GROK_EXIT));
 `;
@@ -271,6 +271,63 @@ describe("ralph loop stubs", () => {
     assert.equal(state.issues[0].state, "OPEN");
     assert.ok(state.comments.length > 0);
     assert.equal(state.prs.length, 0);
+  });
+
+  it("после стопа создает PR если фаза уже впереди main", () => {
+    const setup = setupRepo();
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    state.issues.push({
+      number: 12, title: "second", body: "## Критерии готовности\n\n- [ ] сделать stub\n\n## Зависимости\n\nнет\n", labels: [{ name: "phase-2" }], state: "OPEN",
+    });
+    writeFileSync(setup.statePath, JSON.stringify(state, null, 2));
+    const result = runRalph(["--phase", "2"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GROK_STATUS: "done-then-failed" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const after = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(after.issues[0].state, "CLOSED");
+    assert.equal(after.issues[1].state, "OPEN");
+    assert.equal(after.prs.length, 1);
+  });
+
+  it("повторно берет уже существующую ветку задачи", () => {
+    const setup = setupRepo();
+    git(setup.repo, ["switch", "-c", "phase-2"]);
+    git(setup.repo, ["push", "-u", "origin", "phase-2"]);
+    git(setup.repo, ["switch", "-c", "issue-11-phase-2"]);
+    git(setup.repo, ["switch", "main"]);
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "CLOSED");
+  });
+
+  it("подтягивает ветку фазы с origin", () => {
+    const setup = setupRepo();
+    git(setup.repo, ["switch", "-c", "phase-2"]);
+    writeFileSync(join(setup.repo, "from-origin.txt"), "remote\n");
+    git(setup.repo, ["add", "-A"]);
+    git(setup.repo, ["commit", "-m", "feat: двигает фазу на origin"]);
+    git(setup.repo, ["push", "-u", "origin", "phase-2"]);
+    git(setup.repo, ["reset", "--hard", "main"]);
+    git(setup.repo, ["switch", "main"]);
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    git(setup.repo, ["switch", "phase-2"]);
+    assert.match(git(setup.repo, ["log", "--oneline"]), /двигает фазу на origin/);
+  });
+
+  it("ошибка коммита не маскируется под красную проверку", () => {
+    const setup = setupRepo();
+    writeFileSync(join(setup.repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
+    chmodSync(join(setup.repo, ".git", "hooks", "pre-commit"), 0o755);
+    const result = runRalph(["--phase", "2"], { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    assert.equal(state.issues[0].state, "OPEN");
+    assert.match(state.comments[0].body, /ошибка коммита/);
+    assert.doesNotMatch(state.comments[0].body, /проверка красная/);
   });
 
   it("создает PR фазы если ветка уже впереди main", () => {

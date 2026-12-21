@@ -64,6 +64,11 @@ export function logCommand(command: string, code: number, ms: number, logPath?: 
   writeLog(`${command} exit=${code} ms=${ms}`, logPath);
 }
 
+/** Дописывает строку в run.log текущего запуска. */
+export function appendRunLog(line: string): void {
+  writeLog(line);
+}
+
 /** Запускает внешнюю команду и при необходимости пишет строку в лог. */
 export function run(command: string, args: string[] = [], opts: RunOpts = {}): Promise<RunResult> {
   const started = Date.now();

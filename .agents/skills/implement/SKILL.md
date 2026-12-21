@@ -153,7 +153,7 @@ gh issue view <номер> --json body --jq .body
 gh issue edit <номер> --body-file path/to/issue-body.md
 ```
 
-Ralph: `gh` не вызывай. Перечисли закрытые критерии в `summary`.
+Ralph: `gh` не вызывай. Перечисли закрытые критерии в `summary` дословно, как в чеклисте. Скрипт отметит только эти пункты.
 
 ### 9. Итог
 
