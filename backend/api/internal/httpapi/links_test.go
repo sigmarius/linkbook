@@ -465,6 +465,145 @@ func TestGetLink(t *testing.T) {
 		}
 	})
 
+	t.Run("owner_gets_processing_card_without_reading_html", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "processing-read@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/processing-article"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+
+		plantedHTML := "<p>Should not be readable while processing</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET content_html = ? WHERE id = ?",
+			plantedHTML,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("plant html: %v", err)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.ID != created.ID {
+			t.Fatalf("id = %q, want %q", got.ID, created.ID)
+		}
+		if got.Status != "processing" {
+			t.Fatalf("status = %q, want processing", got.Status)
+		}
+		if got.URL != "https://example.com/processing-article" {
+			t.Fatalf("url = %q, want saved URL", got.URL)
+		}
+		if got.ContentHTML != "" {
+			t.Fatalf("content_html = %q, want empty while processing", got.ContentHTML)
+		}
+		if strings.Contains(gotRec.Body.String(), plantedHTML) {
+			t.Fatalf("processing response leaked reading html: %s", gotRec.Body.String())
+		}
+	})
+
+	t.Run("owner_gets_error_card_without_reading_html", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "error-read@example.com")
+
+		rec := postLink(t, handler, token, `{"url":"https://example.com/error-article"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var created linkCard
+		decodeJSON(t, rec.Body, &created)
+
+		plantedHTML := "<p>Should not be readable after error</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, content_html = ? WHERE id = ?",
+			"error",
+			plantedHTML,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark error: %v", err)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.ID != created.ID {
+			t.Fatalf("id = %q, want %q", got.ID, created.ID)
+		}
+		if got.Status != "error" {
+			t.Fatalf("status = %q, want error", got.Status)
+		}
+		if got.URL != "https://example.com/error-article" {
+			t.Fatalf("url = %q, want saved URL", got.URL)
+		}
+		if got.ContentHTML != "" {
+			t.Fatalf("content_html = %q, want empty after error", got.ContentHTML)
+		}
+		if strings.Contains(gotRec.Body.String(), plantedHTML) {
+			t.Fatalf("error response leaked reading html: %s", gotRec.Body.String())
+		}
+	})
+
+	t.Run("foreign_processing_card_is_not_found_without_leak", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "owner-processing-a@example.com")
+		tokenB := registerAndLogin(t, handler, "owner-processing-b@example.com")
+
+		created := postLink(t, handler, tokenA, `{"url":"https://example.com/secret-processing"}`)
+		if created.Code != http.StatusCreated {
+			t.Fatalf("create status = %d, body = %s", created.Code, created.Body.String())
+		}
+		var card linkCard
+		decodeJSON(t, created.Body, &card)
+
+		got := getLink(t, handler, tokenB, card.ID)
+		assertError(t, got, http.StatusNotFound, "not_found")
+		body := got.Body.String()
+		if strings.Contains(body, "secret-processing") || strings.Contains(body, card.ID) {
+			t.Fatalf("foreign processing response leaked owner data: %s", body)
+		}
+	})
+
+	t.Run("foreign_error_card_is_not_found_without_leak", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "owner-error-a@example.com")
+		tokenB := registerAndLogin(t, handler, "owner-error-b@example.com")
+
+		created := postLink(t, handler, tokenA, `{"url":"https://example.com/secret-error"}`)
+		if created.Code != http.StatusCreated {
+			t.Fatalf("create status = %d, body = %s", created.Code, created.Body.String())
+		}
+		var card linkCard
+		decodeJSON(t, created.Body, &card)
+
+		secretHTML := "<p>Owner A error html body</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, content_html = ? WHERE id = ?",
+			"error",
+			secretHTML,
+			card.ID,
+		).Error; err != nil {
+			t.Fatalf("mark error: %v", err)
+		}
+
+		got := getLink(t, handler, tokenB, card.ID)
+		assertError(t, got, http.StatusNotFound, "not_found")
+		body := got.Body.String()
+		if strings.Contains(body, "secret-error") || strings.Contains(body, secretHTML) || strings.Contains(body, card.ID) {
+			t.Fatalf("foreign error response leaked owner data: %s", body)
+		}
+	})
+
 	t.Run("missing_card_is_not_found", func(t *testing.T) {
 		resetLinkFixtures(t, gdb)
 		token := registerAndLogin(t, handler, "missing-read@example.com")

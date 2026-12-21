@@ -70,7 +70,8 @@ type ListLinksResponse struct {
 }
 
 // LinkRead is a saved link for the reading screen.
-// ContentHTML is the cleaned article markup and is present when status is ready.
+// ContentHTML is the cleaned article markup and is present only when status is ready.
+// Processing and error cards keep URL and status, without HTML for reading.
 type LinkRead struct {
 	ID          string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
 	URL         string `json:"url" example:"https://example.com/article"`
