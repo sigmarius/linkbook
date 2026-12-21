@@ -55,14 +55,14 @@ test.describe("login", () => {
     ).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
 
-    const stored = await page.evaluate(() => ({
-      sessionKey: window.localStorage.getItem("linkbook.session"),
-      keys: Object.keys(window.localStorage),
-      cookie: document.cookie,
-    }));
-    expect(stored.sessionKey).toBeNull();
-    expect(stored.keys).not.toContain("linkbook.session");
-    expect(stored.cookie).not.toContain("linkbook_session");
+    const cookies = await page.context().cookies();
+    const session = cookies.find(
+      (cookie) => cookie.name === "linkbook_session",
+    );
+    expect(session?.httpOnly).toBe(true);
+    expect(session?.value).toBeTruthy();
+    const visibleCookie = await page.evaluate(() => document.cookie);
+    expect(visibleCookie).not.toContain("linkbook_session");
   });
 
   test("rejects wrong password", async ({ page }) => {
