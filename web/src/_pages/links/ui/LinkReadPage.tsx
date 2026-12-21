@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api";
-import { getSession, subscribeSession, type Session } from "@/shared/auth";
+import { useCurrentUser } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
 import { getLink } from "../api/links";
 import {
@@ -18,38 +18,9 @@ type LinkReadPageProps = {
   id: string;
 };
 
-function getClientSession(): Session | null {
-  return getSession();
-}
-
-function getServerSession(): Session | null {
-  return null;
-}
-
-function subscribeHydration(): () => void {
-  return () => {};
-}
-
-function getClientHydrated(): boolean {
-  return true;
-}
-
-function getServerHydrated(): boolean {
-  return false;
-}
-
 export function LinkReadPage({ id }: LinkReadPageProps) {
   const router = useRouter();
-  const session = useSyncExternalStore(
-    subscribeSession,
-    getClientSession,
-    getServerSession,
-  );
-  const hydrated = useSyncExternalStore(
-    subscribeHydration,
-    getClientHydrated,
-    getServerHydrated,
-  );
+  const { user: session, ready: hydrated } = useCurrentUser();
   const [card, setCard] = useState<LinkRead | null>(null);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
@@ -154,7 +125,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
       <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
         <BrandMark href="/links" />
         <p className="max-w-[50%] truncate text-sm text-muted">
-          {session.user.email}
+          {session.email}
         </p>
       </header>
 

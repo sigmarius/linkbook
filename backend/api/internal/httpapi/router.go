@@ -6,6 +6,7 @@ import (
 
 	"linkbook/api/internal/link"
 	"linkbook/api/internal/ratelimit"
+	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
 
 	"gorm.io/gorm"
@@ -18,7 +19,7 @@ const (
 
 // NewRouter builds the HTTP mux for the API.
 // docsDir is the filesystem path to ReDoc assets (docs/api); empty disables /docs.
-// jwtSecret signs access tokens for login; empty makes every credentialed login attempt return 500
+// jwtSecret is kept for login misconfiguration checks; empty makes every credentialed login attempt return 500
 // (no 401/500 oracle). Production loads a non-empty value via JWT_SECRET.
 // Login is limited to loginRateLimit attempts per client IP per loginRateWindow.
 func NewRouter(gdb *gorm.DB, docsDir, jwtSecret string) http.Handler {
@@ -30,16 +31,21 @@ func NewRouter(gdb *gorm.DB, docsDir, jwtSecret string) http.Handler {
 func NewRouterWithLoginLimiter(gdb *gorm.DB, docsDir, jwtSecret string, loginLimiter *ratelimit.Limiter) http.Handler {
 	repo := user.NewRepository(gdb)
 	svc := user.NewService(repo)
+	sessions := session.NewStore(gdb)
 	linkSvc := link.NewService(link.NewRepository(gdb))
+	auth := func(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+		return requireAuth(sessions, next)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler(gdb))
 	mux.HandleFunc("POST /api/users/register", registerUserHandler(svc))
-	mux.HandleFunc("POST /api/users/login", loginUserHandler(svc, jwtSecret, loginLimiter))
-	mux.HandleFunc("POST /api/links", requireAuth(jwtSecret, createLinkHandler(linkSvc)))
-	mux.HandleFunc("GET /api/links", requireAuth(jwtSecret, listLinksHandler(linkSvc)))
-	mux.HandleFunc("GET /api/links/{id}", requireAuth(jwtSecret, getLinkHandler(linkSvc)))
-	mux.HandleFunc("DELETE /api/links/{id}", requireAuth(jwtSecret, deleteLinkHandler(linkSvc)))
+	mux.HandleFunc("POST /api/users/login", loginUserHandler(svc, sessions, jwtSecret, loginLimiter))
+	mux.HandleFunc("GET /api/users/me", auth(meHandler(svc)))
+	mux.HandleFunc("POST /api/links", csrfProtect(auth(createLinkHandler(linkSvc))))
+	mux.HandleFunc("GET /api/links", auth(listLinksHandler(linkSvc)))
+	mux.HandleFunc("GET /api/links/{id}", auth(getLinkHandler(linkSvc)))
+	mux.HandleFunc("DELETE /api/links/{id}", csrfProtect(auth(deleteLinkHandler(linkSvc))))
 	mountDocs(mux, docsDir)
 	return mux
 }

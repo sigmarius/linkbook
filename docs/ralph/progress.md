@@ -58,3 +58,28 @@
 - Retry и "попробовать снова" вне текущей фичи.
 - Экран processing не поллит статус: после готовности пользователь возвращается в список или открывает карточку снова.
 - Если цикл снова возьмет уже сделанную issue, не переписывать готовый код без красной проверки.
+
+## Issue 24 - долгая сессия на 30 дней
+
+Что сделал:
+- Добавил таблицу `sessions` на GORM: логин создает сессию на 30 дней, кладет SHA-256 секрета, ставит HttpOnly cookie `linkbook_session` и отдает тот же секрет в `access_token`.
+- Закрытый API принимает cookie, иначе Bearer. Без секрета - 401 `unauthorized`. Мертвый cookie/Bearer - 401 `session_expired`; мертвая cookie сбрасывается.
+- CSRF на cookie `POST /api/links` и `DELETE /api/links/{id}`: `Sec-Fetch-Site` / Origin веба, запросы без этих заголовков не режутся.
+- `GET /api/users/me` отдает `id` и `email`. Веб больше не пишет секрет в `localStorage`, удаляет `linkbook.session`, шапка главной/списка/чтения берет email из `/me`.
+- Обновил swag, перегенерировал `docs/api/swagger.yaml`, `swagger.json`, `index.html`. Postman sync делает скрипт Ralph.
+- Написал httpapi-тесты cookie-входа, `/me`, `unauthorized`, `session_expired` и CSRF; обновил login/links тесты и e2e без чтения секрета из `localStorage`.
+- Шаги `make check` прогнал напрямую: lint, format:check, typecheck, gofmt, go vet - зелено. `make test` и Playwright не запускал.
+
+Что узнал:
+- `make` в PATH этой среды нет.
+- `alexedwards/scs` не использовал: план фазы фиксирует свою таблицу на GORM.
+- Формат `access_token` - непрозрачный секрет серверной сессии, не JWT. `JWT_SECRET` пока обязателен как раньше, пустой секрет на логине по-прежнему дает 500.
+- swag v2 в одном comment-блоке вешает все `@securitydefinitions` на имя первой схемы. CookieAuth вынесен в отдельный блок в `cmd/api/main.go`.
+- Имя cookie `linkbook_session` выбрано на реализации: в ADR его не было.
+
+Что важно следующей итерации:
+- Фаза 2 - `POST /api/users/logout` и кнопка "Выйти". Отзыв должен гасить ту же строку сессии для cookie и Bearer.
+- Фаза 3 - текст "Сессия истекла, войди снова" и сброс истекшей сессии в браузере. Коды `unauthorized` / `session_expired` уже есть.
+- Не возвращать секрет в JS и не читать `localStorage` в e2e.
+- Postman-коллекция остается на Bearer; после sync проверить, что Login по-прежнему сохраняет `access_token`.
+- Если цикл снова возьмет уже сделанную issue, не переписывать готовый код без красной проверки.

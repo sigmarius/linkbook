@@ -55,7 +55,7 @@ func TestLinksRequireBearer(t *testing.T) {
 
 	t.Run("list_with_invalid_bearer", func(t *testing.T) {
 		rec := getLinks(t, handler, "not-a-jwt")
-		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+		assertError(t, rec, http.StatusUnauthorized, "session_expired")
 	})
 
 	t.Run("get_without_bearer", func(t *testing.T) {
@@ -65,7 +65,7 @@ func TestLinksRequireBearer(t *testing.T) {
 
 	t.Run("get_with_invalid_bearer", func(t *testing.T) {
 		rec := getLink(t, handler, "not-a-jwt", "550e8400-e29b-41d4-a716-446655440000")
-		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+		assertError(t, rec, http.StatusUnauthorized, "session_expired")
 	})
 
 	t.Run("delete_without_bearer", func(t *testing.T) {
@@ -75,7 +75,7 @@ func TestLinksRequireBearer(t *testing.T) {
 
 	t.Run("delete_with_invalid_bearer", func(t *testing.T) {
 		rec := deleteLink(t, handler, "not-a-jwt", "550e8400-e29b-41d4-a716-446655440000")
-		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+		assertError(t, rec, http.StatusUnauthorized, "session_expired")
 	})
 }
 
