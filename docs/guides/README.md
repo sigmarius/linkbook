@@ -8,3 +8,4 @@
 | [playwright-cli.md](playwright-cli.md) | Playwright CLI: установка, headed/headless, attach к своему Chrome |
 | [ui-ux-pro-max.md](ui-ux-pro-max.md) | UI/UX Pro Max: нужен ли скилл, установка, Python, поиск, заметки Linkbook |
 | [lefthook.md](lefthook.md) | Lefthook: нужен ли, установка, минимальный конфиг, hooks в Linkbook |
+| [ralph-loop.md](ralph-loop.md) | Ralph Loop: предусловия, команды, роли скрипта и агента, логи |

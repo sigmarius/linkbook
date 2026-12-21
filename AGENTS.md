@@ -52,7 +52,11 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 ## Implement
 
-Одна GitHub Issue → готовый PR. Только по **явному** запросу скиллом [`.agents/skills/implement/`](.agents/skills/implement/). Нужен номер задачи. Реализация - по TDD, PR - только после зеленой проверки. Цепочка этапов: [docs/guides/feature-delivery.md](docs/guides/feature-delivery.md).
+Одна GitHub Issue → готовый PR. Только по **явному** запросу скиллом [`.agents/skills/implement/`](.agents/skills/implement/) или промптом Ralph. Нужен номер задачи. Реализация - по TDD, без ожидания подтверждения списка файлов. PR - только после зеленой автопроверки. Цепочка этапов: [docs/guides/feature-delivery.md](docs/guides/feature-delivery.md).
+
+## Ralph Loop
+
+Автономный цикл по открытым задачам фазы: `make ralph PHASE=2` или `node tools/ralph/ralph.ts --phase 2`. Скрипт ведет git и GitHub, агент меняет файлы. Запуск цикла уже разрешает правки текущей issue. Визуальная проверка UI цикл не блокирует. Что это и как работать: [docs/ralph/README.md](docs/ralph/README.md), [docs/guides/ralph-loop.md](docs/guides/ralph-loop.md).
 
 ## Документация API
 
@@ -60,7 +64,7 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 ## Проверка фронтенда
 
-После правок UI - чеклист в [`web/AGENTS.md`](web/AGENTS.md). Детали: [docs/rules/frontend-verification.md](docs/rules/frontend-verification.md). E2e: [`web/e2e/`](web/e2e/).
+После правок UI при ручной сдаче - чеклист в [`web/AGENTS.md`](web/AGENTS.md). Детали: [docs/rules/frontend-verification.md](docs/rules/frontend-verification.md). E2e: [`web/e2e/`](web/e2e/). В Ralph Loop headed-проверка не обязательна.
 
 ## Playwright CLI
 

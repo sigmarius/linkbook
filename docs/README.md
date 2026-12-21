@@ -10,6 +10,8 @@
 | [guides/playwright-cli.md](guides/playwright-cli.md) | Playwright CLI: установка, headed/headless, attach |
 | [guides/ui-ux-pro-max.md](guides/ui-ux-pro-max.md) | UI/UX Pro Max: установка скилла, Python, поиск рекомендаций |
 | [guides/lefthook.md](guides/lefthook.md) | Lefthook: git hooks, установка и настройка |
+| [guides/ralph-loop.md](guides/ralph-loop.md) | Ralph Loop: запуск автономного цикла по задачам фазы |
+| [ralph/](ralph/) | Что такое Ralph Loop, журнал итераций |
 | [prd/](prd/) | PRD фич: что и зачем (вход для research, feature-plan, issues и implement) |
 | [research/](research/) | Отчеты research: варианты, сравнение, источники (под git) |
 | [decisions/](decisions/) | ADR: что выбрали и почему (итог research) |

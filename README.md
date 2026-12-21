@@ -87,4 +87,14 @@ backend/worker   # фоновый worker
 web              # Next.js
 docker/postgres  # init-скрипты БД (pgvector)
 docs/            # документация (api и др.)
+tools/ralph      # автономный цикл Ralph Loop по задачам фазы
 ```
+
+## Ralph Loop
+
+Автономно закрывает открытые GitHub Issues фазы. Что это и зачем: [docs/ralph/README.md](docs/ralph/README.md). Запуск: [docs/guides/ralph-loop.md](docs/guides/ralph-loop.md).
+
+```bash
+node tools/ralph/ralph.ts --phase 2 --dry-run
+```
+

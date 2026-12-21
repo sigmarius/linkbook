@@ -1,0 +1,64 @@
+# Ralph Loop: как работать
+
+Что это и зачем: [docs/ralph/README.md](../ralph/README.md).
+
+## Предусловия
+
+- Node из [`.nvmrc`](../../.nvmrc) (запуск `.ts` без сборки);
+- `git`, `gh` с доступом к репозиторию, CLI `grok`;
+- Docker, `.env`, собранные образы - для `make test`;
+- чистое рабочее дерево;
+- метка фазы на открытых issues, по умолчанию `phase-2`;
+- GNU `make`, если запускаешь через Makefile.
+
+На этой машине `make` может не быть в PATH. Тогда зови скрипт напрямую.
+
+## Команды
+
+```bash
+make ralph PHASE=2
+node tools/ralph/ralph.ts --phase 2
+node tools/ralph/ralph.ts --phase 2 --dry-run
+node tools/ralph/ralph.ts --phase 2 --max-iterations 3
+node --test tools/ralph/*.test.ts
+```
+
+`--dry-run` выбирает задачу и печатает план команд, ветки и агента не трогает.
+
+Конфиг: [`tools/ralph/ralph.config.json`](../../tools/ralph/ralph.config.json) - метка, ветка фазы, лимит итераций, список проверок.
+
+## Кто что делает
+
+Скрипт: выбор issue, ветки, commit, merge, push, комментарии, close, PR фазы.
+
+Агент: TDD и правки файлов по [`tools/ralph/ralph.md`](../../tools/ralph/ralph.md). Запускается так:
+
+```bash
+grok --prompt-file prompt.md --sandbox ralph --always-approve --output-format streaming-json
+```
+
+Промпт идет из файла: headless Grok не читает stdin. Отчет скрипт достает из финального ответа и проверяет схемой `{status, summary, commit_message}`.
+
+Песочница: профиль `ralph` в [`tools/ralph/sandbox.toml`](../../tools/ralph/sandbox.toml) (`workspace` + запрет сети у дочерних процессов, `.git` только чтение). На Linux и macOS это ядерный барьер. На Windows Grok предупреждает и может продолжить без enforcement; deny-правила на `gh` и git-запись остаются.
+
+## Итерация
+
+1. Чистое дерево, иначе стоп.
+2. Открытые issues с меткой фазы. Берутся номера из раздела "Зависимости". Подходит задача без `blocked`, у которой зависимости закрыты. Из таких - меньший номер.
+3. Ветка фазы от актуальной `main`, затем `issue-<номер>-<ветка фазы>`.
+4. Агент меняет файлы и дописывает [progress.md](../ralph/progress.md).
+5. Скрипт проверяет, что дерево грязное, и гоняет команды конфига. Лог - `check.log`.
+6. `done` и зелено - commit, `merge --no-ff` в фазу, push, галочки критериев, close issue.
+7. `done` и красно - один повтор агента с хвостом `check.log`.
+8. `blocked` - метка и комментарий, следующая задача.
+9. `failed` или вторая красная проверка - комментарий, ветка задачи остается, цикл стоп.
+10. Если ветка фазы впереди `main` - PR фазы, даже если задачи закрыл прошлый прогон.
+
+## Логи
+
+Каталог `.ralph/runs/<время>/`:
+
+- `run.log` - каждая команда `gh` / `git` / `grok`, код возврата, длительность;
+- `issue-<номер>/prompt.md`, `events.jsonl`, `report.json`, `check.log`.
+
+Журнал для следующей итерации - [docs/ralph/progress.md](../ralph/progress.md), он в git.

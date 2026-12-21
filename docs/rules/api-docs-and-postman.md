@@ -38,6 +38,8 @@
 
 Для агента это же закреплено always-on правилом [`.cursor/rules/api-docs-postman-sync.mdc`](../../.cursor/rules/api-docs-postman-sync.mdc) - синхронизацию не ждать по напоминанию пользователя.
 
+В Ralph Loop агент обновляет swag и перегенерирует спеку. Postman CLI sync делает скрипт после зеленой проверки. Если Postman недоступен, цикл пишет это в лог и задачу не валит.
+
 Postman MCP для этой синхронизации не использовать.
 
 ## Postman CLI

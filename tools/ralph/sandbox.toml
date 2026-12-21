@@ -1,0 +1,4 @@
+[profiles.ralph]
+extends = "workspace"
+restrict_network = true
+read_only = [".git"]

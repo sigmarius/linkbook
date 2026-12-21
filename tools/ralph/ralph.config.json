@@ -1,0 +1,10 @@
+{
+  "phases": {
+    "2": {
+      "label": "phase-2",
+      "branch": "phase-2",
+      "maxIterations": 10,
+      "checks": ["make check", "make test"]
+    }
+  }
+}
