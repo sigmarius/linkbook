@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendRunLog, run } from "./exec.ts";
+import { emptyUsage, parseGrokUsage, type TokenUsage } from "./summary.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -132,6 +133,7 @@ export type AgentRun = {
   stopReason: string | null;
   error: string | null;
   sessionId: string | null;
+  usage: TokenUsage;
 };
 
 type AgentLaunch = {
@@ -156,6 +158,8 @@ async function launchGrok(opts: AgentLaunch): Promise<AgentRun> {
   if (!output.stdout && output.stderr) writeFileSync(opts.eventsPath, output.stderr);
   const inspected = inspectAgentEvents(raw);
   writeFileSync(opts.reportPath, inspected.text);
+  const events = existsSync(opts.eventsPath) ? readFileSync(opts.eventsPath, "utf8") : raw;
+  const usage = parseGrokUsage(events);
   if (opts.logPath) {
     writeFileSync(opts.logPath, `${output.stdout}${output.stderr ? `\n${output.stderr}` : ""}`);
   }
@@ -169,6 +173,7 @@ async function launchGrok(opts: AgentLaunch): Promise<AgentRun> {
     stopReason: inspected.stopReason,
     error: inspected.error,
     sessionId: inspected.sessionId || readSessionId(opts.eventsPath) || null,
+    usage: usage.input || usage.output || usage.cache ? usage : emptyUsage(),
   };
 }
 

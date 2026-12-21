@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseReviewConfig, parseReviewReport, reviewArgs, reviewSandboxProfile, verdict } from "./review.ts";
+import { parseReviewConfig, parseReviewReport, renderReviewComment, reviewArgs, reviewSandboxProfile, verdict } from "./review.ts";
 import { renderReviewFix, renderReviewPrompt } from "./review-prompt.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -117,6 +117,47 @@ describe("parseReviewConfig", () => {
   it("неверные приоритеты дают ошибку", () => {
     assert.throws(() => parseReviewConfig({ enabled: true, blockingPriorities: [0, 9] }), /blockingPriorities/);
     assert.throws(() => parseReviewConfig({ enabled: true, blockingPriorities: ["1"] }), /blockingPriorities/);
+  });
+});
+
+describe("renderReviewComment", () => {
+  it("approve без находок", () => {
+    const report = { summary: "чисто", criteria: [{ criterion: "сделать stub", met: true, evidence: "тест есть" }], findings: [] };
+    const text = renderReviewComment(report, 1, verdict(report, [0, 1]));
+    assert.match(text, /Ревью, раунд 1: approve/);
+    assert.match(text, /✅ сделать stub: тест есть/);
+    assert.match(text, /принято, вливается в ветку фазы/);
+    assert.doesNotMatch(text, /возвращено исполнителю/);
+  });
+
+  it("changes с невыполненным критерием и P1", () => {
+    const report = {
+      summary: "есть блокер",
+      criteria: [{ criterion: "сделать stub", met: false, evidence: "нет теста" }],
+      findings: [p1],
+    };
+    const text = renderReviewComment(report, 2, verdict(report, [0, 1]));
+    assert.match(text, /Ревью, раунд 2: changes/);
+    assert.match(text, /❌ сделать stub: нет теста/);
+    assert.match(text, /`a.go:4` - баг/);
+    assert.match(text, /возвращено исполнителю/);
+  });
+
+  it("прошлые замечания исправлены частично", () => {
+    const previous = verdict({
+      summary: "было",
+      criteria: [{ criterion: "сделать stub", met: false, evidence: "нет" }],
+      findings: [p1, p2],
+    }, [0, 1]);
+    const report = {
+      summary: "частично",
+      criteria: [{ criterion: "сделать stub", met: true, evidence: "тест есть" }],
+      findings: [p2],
+    };
+    const text = renderReviewComment(report, 2, verdict(report, [0, 1]), previous);
+    assert.match(text, /исправлены:.*критерий сделать stub/);
+    assert.match(text, /исправлены:.*a.go:4 баг/);
+    assert.match(text, /не исправлены:.*b.go:2 имя/);
   });
 });
 

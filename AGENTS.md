@@ -56,7 +56,7 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 ## Ralph Loop
 
-Автономный цикл по открытым задачам фазы: `make ralph PHASE=2` или `node tools/ralph/ralph.ts --phase 2`. Скрипт ведет git и GitHub, агент меняет файлы. После зеленых проверок цикл гоняет отдельное read-only ревью и только потом коммитит. Запуск цикла уже разрешает правки текущей issue. Визуальная проверка UI цикл не блокирует. Что это и как работать: [docs/ralph/README.md](docs/ralph/README.md), [docs/guides/ralph-loop.md](docs/guides/ralph-loop.md).
+Автономный цикл по открытым задачам фазы: `make ralph PHASE=2` или `node tools/ralph/ralph.ts --phase 2`. Скрипт ведет git и GitHub, агент меняет файлы. После зеленых проверок цикл гоняет отдельное read-only ревью и только потом коммитит. Запуск цикла уже разрешает правки текущей issue. Визуальная проверка UI цикл не блокирует. AFK: одна `ralph-failed` не стопает прогон, красный preflight стопает сразу, в конце `summary.md`. На Windows песочница Grok выключена, проверки и stash идут с хоста. Что это и как работать: [docs/ralph/README.md](docs/ralph/README.md), [docs/guides/ralph-loop.md](docs/guides/ralph-loop.md).
 
 ## Документация API
 

@@ -1,11 +1,13 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { inspectAgentEvents } from "./agent.ts";
 import { appendRunLog, run } from "./exec.ts";
 import { parseReviewReport, type ReviewReport } from "./review-parse.ts";
+import { addUsage, emptyUsage, parseGrokUsage, type TokenUsage } from "./summary.ts";
 
 export { parseReviewConfig, parseReviewReport, reviewLogLine, verdict } from "./review-parse.ts";
 export type { ReviewCfg, ReviewFinding, ReviewReport, ReviewVerdict } from "./review-parse.ts";
+export { renderReviewComment } from "./review-comment.ts";
 
 function grokBin(): string {
   return process.env.RALPH_BIN_GROK || "grok";
@@ -41,9 +43,15 @@ export function reviewCommandLine(opts: ReviewArgsOpts): string {
   return [grokBin(), ...reviewArgs(opts)].join(" ");
 }
 
-export type ReviewRun = { ok: true; report: ReviewReport } | { ok: false; error: string };
+export type ReviewRun =
+  | { ok: true; report: ReviewReport; usage: TokenUsage }
+  | { ok: false; error: string; usage: TokenUsage };
 
 type ReviewLaunch = { cwd: string; promptPath: string; eventsPath: string; reportPath: string };
+
+function reviewUsage(eventsPath: string, raw: string): TokenUsage {
+  return parseGrokUsage(existsSync(eventsPath) ? readFileSync(eventsPath, "utf8") : raw);
+}
 
 async function launchReviewer(opts: ReviewLaunch): Promise<ReviewRun> {
   mkdirSync(dirname(opts.eventsPath), { recursive: true });
@@ -54,15 +62,16 @@ async function launchReviewer(opts: ReviewLaunch): Promise<ReviewRun> {
   if (!output.stdout && output.stderr) writeFileSync(opts.eventsPath, output.stderr);
   const inspected = inspectAgentEvents(raw);
   writeFileSync(opts.reportPath, inspected.text);
-  if (output.code !== 0) return { ok: false, error: `grok review завершился с кодом ${output.code}` };
+  const usage = reviewUsage(opts.eventsPath, raw);
+  if (output.code !== 0) return { ok: false, error: `grok review завершился с кодом ${output.code}`, usage };
   if (inspected.stopReason && inspected.stopReason !== "end_turn") {
-    return { ok: false, error: `stopReason=${inspected.stopReason}` };
+    return { ok: false, error: `stopReason=${inspected.stopReason}`, usage };
   }
-  if (inspected.error) return { ok: false, error: inspected.error };
+  if (inspected.error) return { ok: false, error: inspected.error, usage };
   try {
-    return { ok: true, report: parseReviewReport(inspected.text) };
+    return { ok: true, report: parseReviewReport(inspected.text), usage };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    return { ok: false, error: error instanceof Error ? error.message : String(error), usage };
   }
 }
 
@@ -88,17 +97,19 @@ function sameDiff(saved: string, current: string): boolean {
 
 /** Один повтор при падении или невалидном JSON. Смена индекса после ревью тоже неудача. */
 export async function runReviewRound(opts: ReviewLaunch & { diffPath: string; savedDiff: string }): Promise<ReviewRun> {
-  let last: ReviewRun = { ok: false, error: "ревьюер не запускался" };
+  let last: ReviewRun = { ok: false, error: "ревьюер не запускался", usage: emptyUsage() };
+  let usage = emptyUsage();
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     last = await launchReviewer(opts);
+    usage = addUsage(usage, last.usage);
     if (last.ok) {
       const current = await cachedDiff(opts.cwd);
       if (!sameDiff(opts.savedDiff, current) || !sameDiff(opts.savedDiff, readFileSync(opts.diffPath, "utf8"))) {
-        last = { ok: false, error: "ревьюер изменил индекс" };
+        last = { ok: false, error: "ревьюер изменил индекс", usage: last.usage };
       }
     }
-    if (last.ok) return last;
+    if (last.ok) return { ...last, usage };
     appendRunLog(`review attempt ${attempt} failed: ${last.error.replace(/\s+/g, " ")}`);
   }
-  return last;
+  return { ...last, usage };
 }
