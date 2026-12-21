@@ -2,13 +2,16 @@ package link
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
 	"linkbook/api/internal/urlnormalize"
 )
 
-// Service saves and lists links for an authenticated owner.
+var linkIDPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// Service saves, lists and reads links for an authenticated owner.
 type Service struct {
 	repo *Repository
 }
@@ -61,6 +64,20 @@ func (s *Service) List(userID string) ([]Link, error) {
 		return nil, err
 	}
 	return s.repo.ListByUser(userID)
+}
+
+// Get returns one card owned by userID.
+// Unknown ids, malformed ids and other users' cards return ErrNotFound without
+// revealing whether the row exists. Overdue processing is expired first so a
+// stale card does not stay in processing on the reading request.
+func (s *Service) Get(userID, id string) (*Link, error) {
+	if !linkIDPattern.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	return s.repo.GetByIDForUser(id, userID)
 }
 
 func sameNormalizedURL(item *Link, normalized string) bool {

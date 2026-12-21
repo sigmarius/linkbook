@@ -1,12 +1,17 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { run } from "./exec.ts";
+import { appendRunLog, run } from "./exec.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 function grokBin(): string {
   return process.env.RALPH_BIN_GROK || "grok";
+}
+
+/** На Windows sandbox кроме off выключает always-approve, поэтому там профиль не ставим. */
+export function sandboxProfile(): string {
+  return process.platform === "win32" ? "off" : "ralph";
 }
 
 /** Копирует профиль песочницы ralph в .grok/sandbox.toml текущего репозитория. */
@@ -21,23 +26,67 @@ async function goCacheDir(cwd: string): Promise<string | null> {
   return result.code === 0 && value ? value : null;
 }
 
+function textPiece(event: { type?: string; data?: string; text?: string; result?: string }): string | null {
+  if (typeof event.data === "string" && (event.type === "text" || !event.type)) return event.data;
+  if (typeof event.text === "string") return event.text;
+  if (typeof event.result === "string") return event.result;
+  return null;
+}
+
 function lastText(events: string): string {
-  const texts: string[] = [];
+  const blocks: string[] = [];
+  let current: string[] = [];
+  const flush = () => {
+    if (current.length === 0) return;
+    blocks.push(current.join(""));
+    current = [];
+  };
   for (const line of events.split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
       const event = JSON.parse(line) as { type?: string; data?: string; text?: string; result?: string };
-      if (typeof event.data === "string" && (event.type === "text" || !event.type)) texts.push(event.data);
-      if (typeof event.text === "string") texts.push(event.text);
-      if (typeof event.result === "string") texts.push(event.result);
+      const piece = textPiece(event);
+      if (piece !== null) current.push(piece);
+      else flush();
     } catch {
-      texts.push(line);
+      flush();
+      current.push(line);
     }
   }
-  return texts.join("") || events;
+  flush();
+  return blocks.at(-1) || events;
 }
 
-export type AgentRun = { code: number; text: string };
+export type AgentInspect = {
+  text: string;
+  stopReason: string | null;
+  error: string | null;
+};
+
+/** Достает текст ответа, stopReason и error из streaming-json Grok. */
+export function inspectAgentEvents(events: string): AgentInspect {
+  let stopReason: string | null = null;
+  let error: string | null = null;
+  for (const line of events.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const event = JSON.parse(line) as { type?: string; stopReason?: string; message?: string };
+      if (event.type === "end" && typeof event.stopReason === "string") stopReason = event.stopReason;
+      if (event.type === "error" && typeof event.message === "string") error = event.message;
+    } catch {
+      // сырой stderr без JSON уже попадет в lastText
+    }
+  }
+  return { text: lastText(events), stopReason, error };
+}
+
+export type AgentRun = {
+  code: number;
+  text: string;
+  stderr: string;
+  stopReason: string | null;
+  error: string | null;
+};
 
 /** Единственное место вызова Grok: песочница, prompt-file, стрим в events.jsonl. */
 export async function runAgent(opts: {
@@ -46,11 +95,12 @@ export async function runAgent(opts: {
   eventsPath: string;
   reportPath: string;
 }): Promise<AgentRun> {
-  installSandboxProfile(opts.cwd);
+  const sandbox = sandboxProfile();
+  if (sandbox !== "off") installSandboxProfile(opts.cwd);
   const cache = await goCacheDir(opts.cwd);
   const args = [
     "--prompt-file", opts.promptPath,
-    "--sandbox", "ralph",
+    "--sandbox", sandbox,
     "--always-approve",
     "--cwd", opts.cwd,
     "--output-format", "streaming-json",
@@ -64,9 +114,20 @@ export async function runAgent(opts: {
   ];
   if (cache) args.push("--add-dir", cache);
   mkdirSync(dirname(opts.eventsPath), { recursive: true });
-  const output = await run(grokBin(), args, { cwd: opts.cwd });
-  writeFileSync(opts.eventsPath, output.stdout || output.stderr);
-  const text = lastText(output.stdout || output.stderr);
-  writeFileSync(opts.reportPath, text);
-  return { code: output.code, text };
+  writeFileSync(opts.eventsPath, "");
+  appendRunLog(`grok sandbox=${sandbox} prompt=${opts.promptPath}`);
+  const output = await run(grokBin(), args, { cwd: opts.cwd, streamPath: opts.eventsPath });
+  const raw = output.stdout || output.stderr;
+  if (!output.stdout && output.stderr) writeFileSync(opts.eventsPath, output.stderr);
+  const inspected = inspectAgentEvents(raw);
+  writeFileSync(opts.reportPath, inspected.text);
+  if (inspected.stopReason) appendRunLog(`grok stopReason=${inspected.stopReason}`);
+  if (inspected.error) appendRunLog(`grok error: ${inspected.error.replace(/\s+/g, " ")}`);
+  return {
+    code: output.code,
+    text: inspected.text,
+    stderr: output.stderr,
+    stopReason: inspected.stopReason,
+    error: inspected.error,
+  };
 }

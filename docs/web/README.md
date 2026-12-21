@@ -37,7 +37,8 @@ docker compose up -d web --force-recreate
 - `/` - главная
 - `/register` - регистрация (`POST /api/users/register`)
 - `/login` - вход (`POST /api/users/login`), JWT в `shared/auth`, редирект на `/links`
-- `/links` - список ссылок текущего пользователя (`GET /api/links`, `POST /api/links`). Без сессии редирект на `/login`
+- `/links` - список ссылок текущего пользователя (`GET /api/links`, `POST /api/links`). Без сессии редирект на `/login`. Готовая карточка открывает чтение
+- `/links/[id]` - чтение готовой статьи (`GET /api/links/{id}`): заголовок, очищенный HTML и изображения. Без сессии редирект на `/login`. С экрана можно вернуться к списку
 
 ## UI/UX
 

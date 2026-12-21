@@ -14,6 +14,14 @@ describe("parseReport", () => {
     assert.equal(report.status, "blocked");
   });
 
+  it("берет финальный отчет, если раньше в тексте есть {id}", () => {
+    const report = parseReport(
+      "Сначала тесты на GET `/api/links/{id}`.\n{\"status\":\"done\",\"summary\":\"Swagger отражает GET `/api/links/{id}`.\",\"commit_message\":\"feat(links): открывает чтение статьи\"}",
+    );
+    assert.equal(report.status, "done");
+    assert.match(report.summary, /\/api\/links\/\{id\}/);
+  });
+
   it("отвергает лишнее поле, плохой status и пустой summary", () => {
     assert.throws(() => parseReport('{"status":"done","summary":"ok","commit_message":"feat: x","extra":1}'));
     assert.throws(() => parseReport('{"status":"ready","summary":"ok","commit_message":"feat: x"}'));
