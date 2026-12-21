@@ -62,6 +62,27 @@ func TestFromHTMLResolvesRelativeImageURLs(t *testing.T) {
 	}
 }
 
+func TestFromHTMLResolvesRelativeLinkURLs(t *testing.T) {
+	html := readFixture(t, "article-relative-links.html")
+	got := extract.FromHTML("https://news.example.com/articles/story", html)
+
+	if !got.OK {
+		t.Fatalf("expected ready extract, got error result: title=%q text_runes=%d", got.Title, utf8.RuneCountInString(got.Text))
+	}
+	if !strings.Contains(got.HTML, `href="https://news.example.com/articles/next.html"`) {
+		t.Fatalf("cleaned HTML must rewrite same-folder article link, got: %s", got.HTML)
+	}
+	if !strings.Contains(got.HTML, `href="https://news.example.com/posts/abs"`) {
+		t.Fatalf("cleaned HTML must rewrite root-relative article link, got: %s", got.HTML)
+	}
+	if !strings.Contains(got.HTML, `href="https://example.com/full"`) {
+		t.Fatalf("cleaned HTML must keep absolute article link, got: %s", got.HTML)
+	}
+	if strings.Contains(got.HTML, `href="next.html"`) || strings.Contains(got.HTML, `href="/posts/abs"`) {
+		t.Fatalf("cleaned HTML must not keep relative article links, got: %s", got.HTML)
+	}
+}
+
 func readFixture(t *testing.T, name string) string {
 	t.Helper()
 

@@ -85,6 +85,8 @@ test.describe("links", () => {
       "<blockquote>Quote</blockquote>",
       "<pre><code>fmt.Println</code></pre>",
       '<p><a href="https://example.com/src">Source</a></p>',
+      '<p><a href="next.html">Next chapter</a></p>',
+      '<p><a href="/posts/abs">Root path</a></p>',
       '<figure><img src="https://example.com/img/library.jpg" alt="Desk"></figure>',
     ].join("");
 
@@ -142,6 +144,13 @@ test.describe("links", () => {
     await expect(page.getByText("Quote")).toBeVisible();
     await expect(page.getByText("fmt.Println")).toBeVisible();
     await expect(page.getByRole("link", { name: "Source" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Next chapter" }),
+    ).toHaveAttribute("href", "https://example.com/next.html");
+    await expect(page.getByRole("link", { name: "Root path" })).toHaveAttribute(
+      "href",
+      "https://example.com/posts/abs",
+    );
     await expect(page.getByRole("img", { name: "Desk" })).toBeVisible();
 
     await page.getByRole("link", { name: "К списку" }).click();
@@ -218,6 +227,78 @@ test.describe("links", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Мои ссылки" }),
     ).toBeVisible();
+  });
+
+  test("refreshes an open processing card when it becomes ready", async ({
+    page,
+  }) => {
+    const email = `e2e-processing-ready-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440011";
+    const articleUrl = "https://example.com/processing-then-ready";
+    let ready = false;
+
+    await registerAndLogin(page, { email, password });
+
+    await page.route("**/api/links", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            links: [
+              {
+                id: cardId,
+                url: articleUrl,
+                status: "processing",
+              },
+            ],
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      if (!ready) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            id: cardId,
+            url: articleUrl,
+            status: "processing",
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: articleUrl,
+          status: "ready",
+          title: "Ready after processing",
+          domain: "example.com",
+          content_html: "<p>Article became readable.</p>",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: articleUrl }).click();
+    await expect(page).toHaveURL(`/links/${cardId}`);
+    await expect(
+      page.getByRole("main").getByText("Обрабатываем ссылку..."),
+    ).toBeVisible();
+    ready = true;
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Ready after processing" }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("Article became readable.")).toBeVisible();
   });
 
   test("opens an error card without cleaned article text", async ({ page }) => {

@@ -57,13 +57,15 @@ const DROP_WITH_CONTENT = new Set([
 ]);
 
 const SAFE_URL = /^(https?:)?\/\//i;
-const SAFE_PATH = /^(\/|\.\/|\.\.\/|#)/;
+const HASH_HREF = /^#/;
 
 /**
  * Keeps article markup from saved HTML and drops scripts, event handlers and
  * unsafe URLs before the reading screen injects the result into the page.
+ * Relative href values are resolved against baseUrl when the saved card still
+ * has original-site paths from older extracts.
  */
-export function sanitizeArticleHTML(html: string): string {
+export function sanitizeArticleHTML(html: string, baseUrl?: string): string {
   let i = 0;
   let out = "";
 
@@ -109,7 +111,7 @@ export function sanitizeArticleHTML(html: string): string {
       continue;
     }
 
-    const attrs = sanitizeAttrs(tag.name, tag.attrs);
+    const attrs = sanitizeAttrs(tag.name, tag.attrs, baseUrl);
     if (tag.name === "img" && !attrs.includes("src=")) {
       continue;
     }
@@ -229,6 +231,7 @@ function skipUntilClose(html: string, from: number, name: string): number {
 function sanitizeAttrs(
   tag: string,
   attrs: Array<{ name: string; value: string }>,
+  baseUrl?: string,
 ): string {
   const kept: string[] = [];
   const seen = new Set<string>();
@@ -239,7 +242,7 @@ function sanitizeAttrs(
     }
 
     if (tag === "a" && attr.name === "href") {
-      const href = safeHref(attr.value);
+      const href = safeHref(attr.value, baseUrl);
       if (!href) {
         continue;
       }
@@ -274,10 +277,29 @@ function sanitizeAttrs(
   return kept.join("");
 }
 
-function safeHref(value: string): string | undefined {
+function safeHref(value: string, baseUrl?: string): string | undefined {
   const trimmed = value.trim();
-  if (SAFE_URL.test(trimmed) || SAFE_PATH.test(trimmed)) {
+  if (!trimmed) {
+    return undefined;
+  }
+  if (HASH_HREF.test(trimmed)) {
     return trimmed;
+  }
+
+  let candidate = trimmed;
+  if (!SAFE_URL.test(candidate)) {
+    if (!baseUrl) {
+      return undefined;
+    }
+    try {
+      candidate = new URL(trimmed, baseUrl).href;
+    } catch {
+      return undefined;
+    }
+  }
+
+  if (/^https?:\/\//i.test(candidate) || candidate.startsWith("//")) {
+    return candidate;
   }
   return undefined;
 }

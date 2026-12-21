@@ -68,36 +68,52 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     }
 
     let cancelled = false;
+    let timer: number | undefined;
 
-    getLink(id)
-      .then((result) => {
-        if (cancelled) {
-          return;
-        }
-        setCard(result);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof ApiError && error.status === 401) {
-          router.replace("/login");
-          return;
-        }
-        if (error instanceof ApiError && error.status === 404) {
-          setLoadError("Карточка недоступна.");
-          return;
-        }
-        setLoadError("Не удалось открыть статью. Попробуй позже.");
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
+    const load = (isPoll: boolean) => {
+      getLink(id)
+        .then((result) => {
+          if (cancelled) {
+            return;
+          }
+          setCard(result);
+          setLoadError(undefined);
+          if (result.status === "processing") {
+            timer = window.setTimeout(() => load(true), 2500);
+          }
+        })
+        .catch((error: unknown) => {
+          if (cancelled) {
+            return;
+          }
+          if (error instanceof ApiError && error.status === 401) {
+            router.replace("/login");
+            return;
+          }
+          if (error instanceof ApiError && error.status === 404) {
+            setLoadError("Карточка недоступна.");
+            return;
+          }
+          if (!isPoll) {
+            setLoadError("Не удалось открыть статью. Попробуй позже.");
+            return;
+          }
+          timer = window.setTimeout(() => load(true), 2500);
+        })
+        .finally(() => {
+          if (!cancelled && !isPoll) {
+            setLoading(false);
+          }
+        });
+    };
+
+    load(false);
 
     return () => {
       cancelled = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
     };
   }, [hydrated, session, id, router]);
 
@@ -116,7 +132,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   }
 
   const title = card?.title?.trim() ? card.title : "Статья";
-  const html = card ? sanitizeArticleHTML(articleHTMLForReading(card)) : "";
+  const html = card
+    ? sanitizeArticleHTML(articleHTMLForReading(card), card.url)
+    : "";
   const readingReady = card?.status === "ready";
   const unavailableLabel =
     card?.status === "error"

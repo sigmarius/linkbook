@@ -42,4 +42,30 @@ describe("sanitizeArticleHTML", () => {
     assert.match(got, /<p>Safe<\/p>/);
     assert.match(got, /src="https:\/\/example.com\/ok.jpg"/);
   });
+
+  it("resolves relative article links against the saved page url", () => {
+    const html = [
+      '<p><a href="next.html">Next chapter</a></p>',
+      '<p><a href="/posts/abs">Root path</a></p>',
+      '<p><a href="https://example.com/full">Absolute</a></p>',
+    ].join("");
+
+    const got = sanitizeArticleHTML(
+      html,
+      "https://news.example.com/articles/story",
+    );
+    assert.match(got, /href="https:\/\/news.example.com\/articles\/next.html"/);
+    assert.match(got, /href="https:\/\/news.example.com\/posts\/abs"/);
+    assert.match(got, /href="https:\/\/example.com\/full"/);
+    assert.equal(got.includes('href="next.html"'), false);
+    assert.equal(got.includes('href="/posts/abs"'), false);
+  });
+
+  it("drops relative article links when the page url is missing", () => {
+    const got = sanitizeArticleHTML(
+      '<p><a href="/posts/abs">Root path</a></p>',
+    );
+    assert.equal(got.includes("href="), false);
+    assert.match(got, /<a>Root path<\/a>/);
+  });
 });
