@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError } from "@/shared/api";
 import { getSession, subscribeSession, type Session } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
@@ -45,6 +45,12 @@ export function LinksPage() {
   const [links, setLinks] = useState<LinkCard[]>([]);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const deletedIdsRef = useRef(new Set<string>());
+  const listEpochRef = useRef(0);
+
+  function applyServerLinks(items: LinkCard[]) {
+    setLinks(items.filter((item) => !deletedIdsRef.current.has(item.id)));
+  }
 
   useEffect(() => {
     if (!hydrated) {
@@ -61,11 +67,12 @@ export function LinksPage() {
     }
 
     let cancelled = false;
+    const epoch = listEpochRef.current;
 
     listLinks()
       .then((result) => {
-        if (!cancelled) {
-          setLinks(result.links);
+        if (!cancelled && epoch === listEpochRef.current) {
+          applyServerLinks(result.links);
         }
       })
       .catch((error: unknown) => {
@@ -98,10 +105,11 @@ export function LinksPage() {
 
     let cancelled = false;
     const timer = window.setInterval(() => {
+      const epoch = listEpochRef.current;
       listLinks()
         .then((result) => {
-          if (!cancelled) {
-            setLinks(result.links);
+          if (!cancelled && epoch === listEpochRef.current) {
+            applyServerLinks(result.links);
           }
         })
         .catch((error: unknown) => {
@@ -122,6 +130,12 @@ export function LinksPage() {
 
   function onSaved(card: LinkCard) {
     setLinks((prev) => [card, ...prev.filter((item) => item.id !== card.id)]);
+  }
+
+  function onDeleted(id: string) {
+    deletedIdsRef.current.add(id);
+    listEpochRef.current += 1;
+    setLinks((prev) => prev.filter((item) => item.id !== id));
   }
 
   if (!hydrated || !session) {
@@ -184,7 +198,11 @@ export function LinksPage() {
           <ul className="flex flex-col gap-3">
             {links.map((card) => (
               <li key={card.id}>
-                <LinkCardItem card={card} />
+                <LinkCardItem
+                  card={card}
+                  onDeleted={onDeleted}
+                  onUnauthorized={() => router.replace("/login")}
+                />
               </li>
             ))}
           </ul>

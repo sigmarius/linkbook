@@ -68,6 +68,19 @@ func (r *Repository) GetByIDForUser(id, userID string) (*Link, error) {
 	return &item, nil
 }
 
+// DeleteByIDForUser removes the card when it belongs to the owner.
+// Missing rows and other users' cards both yield ErrNotFound.
+func (r *Repository) DeleteByIDForUser(id, userID string) error {
+	result := r.db.Where("id = ? AND user_id = ?", id, userID).Delete(&Link{})
+	if result.Error != nil {
+		return fmt.Errorf("delete link: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // ListByUser returns the owner's links, newest first.
 func (r *Repository) ListByUser(userID string) ([]Link, error) {
 	var items []Link

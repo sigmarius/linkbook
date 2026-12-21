@@ -20,3 +20,9 @@ export function createLink(payload: CreateLinkRequest): Promise<LinkCard> {
 export function getLink(id: string): Promise<LinkRead> {
   return apiFetch<LinkRead>(`/api/links/${id}`);
 }
+
+export function deleteLink(id: string): Promise<void> {
+  return apiFetch<void>(`/api/links/${id}`, {
+    method: "DELETE",
+  });
+}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError } from "@/shared/api";
 import { getSession, subscribeSession, type Session } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
@@ -12,6 +12,7 @@ import {
   sanitizeArticleHTML,
   type LinkRead,
 } from "../model";
+import { DeleteLinkButton } from "./DeleteLinkButton";
 
 type LinkReadPageProps = {
   id: string;
@@ -52,6 +53,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   const [card, setCard] = useState<LinkRead | null>(null);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const deletingRef = useRef(false);
 
   useEffect(() => {
     if (!hydrated) {
@@ -91,6 +93,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             return;
           }
           if (error instanceof ApiError && error.status === 404) {
+            if (deletingRef.current) {
+              return;
+            }
             setLoadError("Карточка недоступна.");
             return;
           }
@@ -140,6 +145,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     card?.status === "error"
       ? "Не удалось обработать ссылку"
       : "Обрабатываем ссылку...";
+  const deleteLabel = card
+    ? `Удалить ${card.title?.trim() || card.url}`
+    : "Удалить";
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -151,14 +159,25 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10 sm:py-14">
-        <p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/links"
             className="text-sm text-muted underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             К списку
           </Link>
-        </p>
+          {card ? (
+            <DeleteLinkButton
+              id={card.id}
+              label={deleteLabel}
+              onDeleted={() => router.replace("/links")}
+              onUnauthorized={() => router.replace("/login")}
+              onDeletingChange={(deleting) => {
+                deletingRef.current = deleting;
+              }}
+            />
+          ) : null}
+        </div>
 
         {loadError ? (
           <p role="alert" className="text-sm text-danger">
