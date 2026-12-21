@@ -69,6 +69,35 @@
                 },
                 "type": "object"
             },
+            "httpapi.LinkRead": {
+                "properties": {
+                    "content_html": {
+                        "example": "\u003cp\u003eCleaned article text.\u003c/p\u003e",
+                        "type": "string"
+                    },
+                    "domain": {
+                        "example": "example.com",
+                        "type": "string"
+                    },
+                    "id": {
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
+                    },
+                    "status": {
+                        "example": "ready",
+                        "type": "string"
+                    },
+                    "title": {
+                        "example": "How read-later lists keep articles",
+                        "type": "string"
+                    },
+                    "url": {
+                        "example": "https://example.com/article",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "httpapi.ListLinksResponse": {
                 "properties": {
                     "links": {
@@ -177,7 +206,7 @@
         }
     },
     "info": {
-        "description": "HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает. Список и сохранение ссылок требуют Bearer.",
+        "description": "HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает. Список, сохранение и чтение ссылок требуют Bearer.",
         "license": {
             "name": "MIT"
         },
@@ -319,6 +348,74 @@
                     }
                 ],
                 "summary": "Create link",
+                "tags": [
+                    "Links"
+                ]
+            }
+        },
+        "/api/links/{id}": {
+            "get": {
+                "description": "Возвращает карточку текущего пользователя по id. Без Bearer отвечает 401. При статусе ready в ответе есть заголовок и очищенный HTML статьи. Чужая или несуществующая карточка дает 404 not_found без данных владельца.",
+                "operationId": "getLink",
+                "parameters": [
+                    {
+                        "description": "Link id",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.LinkRead"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "unauthorized"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "internal_error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Get link",
                 "tags": [
                     "Links"
                 ]
@@ -524,7 +621,7 @@
             "name": "Users"
         },
         {
-            "description": "Сохранение ссылок и список карточек текущего пользователя. Все методы требуют Bearer.",
+            "description": "Сохранение, список и чтение карточек текущего пользователя. Все методы требуют Bearer.",
             "name": "Links"
         },
         {

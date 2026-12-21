@@ -54,6 +54,20 @@ func (r *Repository) ExpireOverdue(now time.Time) error {
 	return nil
 }
 
+// GetByIDForUser returns the card when it belongs to the owner.
+// Missing rows and other users' cards both yield ErrNotFound.
+func (r *Repository) GetByIDForUser(id, userID string) (*Link, error) {
+	var item Link
+	err := r.db.Where("id = ? AND user_id = ?", id, userID).First(&item).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get link: %w", err)
+	}
+	return &item, nil
+}
+
 // ListByUser returns the owner's links, newest first.
 func (r *Repository) ListByUser(userID string) ([]Link, error) {
 	var items []Link

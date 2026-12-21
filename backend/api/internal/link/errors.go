@@ -7,4 +7,6 @@ var (
 	ErrInvalidURL = errors.New("invalid URL")
 	// ErrAlreadySaved is returned when the owner already has this normalized URL.
 	ErrAlreadySaved = errors.New("link already saved")
+	// ErrNotFound is returned when the card is missing or belongs to another user.
+	ErrNotFound = errors.New("link not found")
 )

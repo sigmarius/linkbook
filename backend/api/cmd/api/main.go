@@ -2,7 +2,7 @@
 //
 // @title			Linkbook API
 // @version		1.0
-// @description	HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает. Список и сохранение ссылок требуют Bearer.
+// @description	HTTP API Linkbook (сервис отложенного чтения ссылок). Логин возвращает JWT; регистрация токен не выдает. Список, сохранение и чтение ссылок требуют Bearer.
 // @license.name	MIT
 // @servers.url	http://localhost:8080
 // @servers.description	Локальная разработка
@@ -10,7 +10,7 @@
 // @tag.name		Users
 // @tag.description	Регистрация, вход и управление аккаунтами пользователей
 // @tag.name		Links
-// @tag.description	Сохранение ссылок и список карточек текущего пользователя. Все методы требуют Bearer.
+// @tag.description	Сохранение, список и чтение карточек текущего пользователя. Все методы требуют Bearer.
 // @tag.name		System
 // @tag.description	Служебные эндпоинты: health-check и состояние инфраструктуры
 //
