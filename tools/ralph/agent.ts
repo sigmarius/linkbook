@@ -26,20 +26,35 @@ async function goCacheDir(cwd: string): Promise<string | null> {
   return result.code === 0 && value ? value : null;
 }
 
+function textPiece(event: { type?: string; data?: string; text?: string; result?: string }): string | null {
+  if (typeof event.data === "string" && (event.type === "text" || !event.type)) return event.data;
+  if (typeof event.text === "string") return event.text;
+  if (typeof event.result === "string") return event.result;
+  return null;
+}
+
 function lastText(events: string): string {
-  const texts: string[] = [];
+  const blocks: string[] = [];
+  let current: string[] = [];
+  const flush = () => {
+    if (current.length === 0) return;
+    blocks.push(current.join(""));
+    current = [];
+  };
   for (const line of events.split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
       const event = JSON.parse(line) as { type?: string; data?: string; text?: string; result?: string };
-      if (typeof event.data === "string" && (event.type === "text" || !event.type)) texts.push(event.data);
-      if (typeof event.text === "string") texts.push(event.text);
-      if (typeof event.result === "string") texts.push(event.result);
+      const piece = textPiece(event);
+      if (piece !== null) current.push(piece);
+      else flush();
     } catch {
-      texts.push(line);
+      flush();
+      current.push(line);
     }
   }
-  return texts.join("") || events;
+  flush();
+  return blocks.at(-1) || events;
 }
 
 export type AgentInspect = {

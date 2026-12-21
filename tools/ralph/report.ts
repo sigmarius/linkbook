@@ -8,10 +8,39 @@ export type AgentReport = {
 
 const STATUSES: ReportStatus[] = ["done", "blocked", "failed"];
 
+/** Вырезает объект с позиции `{`, учитывая строки и экранирование. */
+function sliceObject(source: string, start: number): string | null {
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  for (let i = start; i < source.length; i += 1) {
+    const ch = source[i];
+    if (inString) {
+      if (escape) escape = false;
+      else if (ch === "\\") escape = true;
+      else if (ch === "\"") inString = false;
+      continue;
+    }
+    if (ch === "\"") inString = true;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
 function extractJson(text: string): string {
   const trimmed = text.trim();
-  const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const source = fence ? fence[1].trim() : trimmed;
+  const fences = [...trimmed.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)];
+  const source = fences.length > 0 ? fences[fences.length - 1][1].trim() : trimmed;
+  // Агент пишет промежуточный текст вроде `/api/links/{id}` до финального отчета.
+  const marker = source.lastIndexOf("{\"status\"");
+  if (marker >= 0) {
+    const sliced = sliceObject(source, marker);
+    if (sliced) return sliced;
+  }
   const start = source.indexOf("{");
   const end = source.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("report JSON not found");
