@@ -32,28 +32,52 @@ describe("renderSummary", () => {
   it("пишет все причины остановки и пустые списки", () => {
     for (const stopReason of reasons) {
       const text = renderSummary({
-        phase: "2", startedAt: 0, endedAt: 60_000, usage: { input: 1, cache: 2, output: 3 },
-        closed: [], blocked: [], failed: [], checkReturns: 0, reviewReturns: 0, stopReason,
+        feature: "demo-feature",
+        phase: "2",
+        phaseTitle: "Фаза 2. Чтение статьи",
+        branch: "demo-feature-phase-2",
+        startedAt: 0, endedAt: 60_000, usage: { input: 1, cache: 2, output: 3 },
+        closed: [], blocked: [], failed: [], leftover: [], blockingLeft: [], closedP1: 0,
+        checkReturns: 0, reviewReturns: 0, stopReason,
       });
-      assert.match(text, /фаза: 2/);
+      assert.match(text, /# Фаза 2. Чтение статьи/);
+      assert.match(text, /фича: demo-feature/);
+      assert.match(text, /ветка: demo-feature-phase-2/);
       assert.match(text, /токены: вход 1, кэш 2, выход 3/);
-      assert.match(text, /## Закрытые\n\n- нет/);
+      assert.match(text, /## Что сделано\n\n- нет/);
+      assert.match(text, /## Закрытые задачи\n\n- нет/);
       assert.match(text, /## Blocked\n\n- нет/);
       assert.match(text, /## ralph-failed\n\n- нет/);
+      assert.match(text, /## Прогон\n\n- время:/);
       assert.match(text, new RegExp(`причина остановки: ${stopReason}`));
     }
   });
 
   it("кладет blocked и ralph-failed с причиной в одну строку", () => {
     const text = renderSummary({
-      phase: "2", startedAt: 0, endedAt: 0, usage: { input: 0, cache: 0, output: 0 },
-      closed: ["#11 stub"], blocked: [{ line: "#12 wait", reason: "нужен\nчеловек" }],
-      failed: [{ line: "#13 bad", reason: "нет прогресса" }], checkReturns: 2, reviewReturns: 1,
+      feature: "demo-feature",
+      phase: "2",
+      phaseTitle: "Фаза 2",
+      branch: "demo-feature-phase-2",
+      startedAt: 0, endedAt: 0, usage: { input: 0, cache: 0, output: 0 },
+      closed: [{ line: "#11 stub", result: "сделал stub" }],
+      blocked: [{ line: "#12 wait", reason: "нужен\nчеловек" }],
+      failed: [{ line: "#13 bad", reason: "нет прогресса" }],
+      leftover: [{ issue: 11, file: "agent-change.txt", title: "мелочь", priority: 2 }],
+      blockingLeft: [{ issue: 13, file: "agent-change.txt", title: "блокер", priority: 1 }],
+      closedP1: 2,
+      checkReturns: 2, reviewReturns: 1,
       stopReason: "предохранитель", stopDetail: "2 ralph-failed подряд",
     });
+    assert.match(text, /## Что сделано\n\n- сделал stub/);
+    assert.match(text, /#11 stub - сделал stub/);
     assert.match(text, /#12 wait: нужен человек/);
     assert.match(text, /#13 bad: нет прогресса/);
-    assert.match(text, /возвраты от проверок: 2/);
+    assert.match(text, /P0\/P1 к мержу: `#13` `agent-change.txt` - блокер/);
+    assert.match(text, /найдено и закрыто P1: 2/);
+    assert.match(text, /P2\/P3, можно поправить до мержа: `#11` `agent-change.txt` - мелочь/);
+    assert.match(text, /## Прогон[\s\S]*возвраты от проверок: 2/);
     assert.match(text, /возвраты от ревью: 1/);
+    assert.doesNotMatch(text, /## ralph-failed\n\n- нет\n- возвраты/);
   });
 });

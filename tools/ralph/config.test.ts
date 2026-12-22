@@ -9,6 +9,7 @@ import {
   parseChecks,
   parseMaxConsecutiveFailures,
   parseMaxFixAttempts,
+  parseFeature,
   parseMaxIterationsFlag,
   parseOptionalPositiveInt,
   parsePhase,
@@ -41,7 +42,14 @@ describe("phase", () => {
   it("принимает номер любой фазы", () => {
     assert.equal(parsePhase("2"), "2");
     assert.equal(parsePhase("3"), "3");
-    assert.deepEqual(phaseNames("3"), { label: "phase-3", branch: "phase-3" });
+    assert.deepEqual(phaseNames("demo-feature", "3"), {
+      feature: "demo-feature",
+      phase: "3",
+      label: "demo-feature-phase-3",
+      branch: "demo-feature-phase-3",
+      milestone: "demo-feature",
+      progressPath: "docs/ralph/progress/demo-feature-phase-3.md",
+    });
   });
 
   it("отклоняет пустой и опасный для git номер", () => {
@@ -51,6 +59,23 @@ describe("phase", () => {
     assert.throws(() => parsePhase("phase-2"), /фаза/);
     assert.throws(() => parsePhase("../x"), /фаза/);
     assert.throws(() => parsePhase("2/evil"), /фаза/);
+  });
+
+  it("принимает kebab-case slug фичи", () => {
+    assert.equal(parseFeature("session-and-password-change"), "session-and-password-change");
+    assert.equal(parseFeature("link-processing-after-save"), "link-processing-after-save");
+  });
+
+  it("отклоняет пустой и опасный slug фичи", () => {
+    assert.throws(() => parseFeature(""), /фич/);
+    assert.throws(() => parseFeature("Session"), /фич/);
+    assert.throws(() => parseFeature("demo_feature"), /фич/);
+    assert.throws(() => parseFeature("../x"), /фич/);
+    assert.throws(() => parseFeature("demo/feature"), /фич/);
+  });
+
+  it("отклоняет метку длиннее 50 символов", () => {
+    assert.throws(() => phaseNames("a".repeat(42), "12"), /50/);
   });
 
   it("max-iterations принимает только целое положительное число", () => {
@@ -63,10 +88,12 @@ describe("phase", () => {
 });
 
 describe("loadConfig", () => {
-  it("фаза 3 берет метку и ветку из номера, без записи в конфиге", () => {
-    const cfg = loadConfig("3");
-    assert.equal(cfg.label, "phase-3");
-    assert.equal(cfg.branch, "phase-3");
+  it("фаза 3 берет метку и ветку из фичи и номера, без записи в конфиге", () => {
+    const cfg = loadConfig("demo-feature", "3");
+    assert.equal(cfg.feature, "demo-feature");
+    assert.equal(cfg.label, "demo-feature-phase-3");
+    assert.equal(cfg.branch, "demo-feature-phase-3");
+    assert.equal(cfg.milestone, "demo-feature");
     assert.equal(cfg.maxIterations, 10);
     assert.deepEqual(cfg.checks, ["make check", "make test"]);
   });
@@ -85,8 +112,8 @@ describe("loadConfig", () => {
     const prev = process.env.RALPH_CONFIG;
     process.env.RALPH_CONFIG = path;
     try {
-      const cfg = loadConfig("4");
-      assert.equal(cfg.branch, "phase-4");
+      const cfg = loadConfig("demo-feature", "4");
+      assert.equal(cfg.branch, "demo-feature-phase-4");
       assert.deepEqual(cfg.checks, ["make check"]);
     } finally {
       if (prev === undefined) delete process.env.RALPH_CONFIG;

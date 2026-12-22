@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 export type TokenUsage = { input: number; cache: number; output: number };
 
 export type StopReason =
@@ -10,15 +13,23 @@ export type StopReason =
   | "ошибка раннера";
 
 export type NotedIssue = { line: string; reason: string };
+export type ClosedIssue = { line: string; result: string };
+export type ReviewNote = { issue: number; file: string; title: string; priority: number };
 
 export type RunSummary = {
+  feature: string;
   phase: string;
+  phaseTitle: string;
+  branch: string;
   startedAt: number;
   endedAt: number;
   usage: TokenUsage;
-  closed: string[];
+  closed: ClosedIssue[];
   blocked: NotedIssue[];
   failed: NotedIssue[];
+  leftover: ReviewNote[];
+  blockingLeft: ReviewNote[];
+  closedP1: number;
   checkReturns: number;
   reviewReturns: number;
   stopReason: StopReason;
@@ -77,20 +88,54 @@ function listOrNone(items: string[]): string[] {
   return items.length > 0 ? items : ["- нет"];
 }
 
+function reviewLine(item: ReviewNote): string {
+  return `\`#${item.issue}\` \`${item.file}\` - ${item.title}`;
+}
+
+/** Заголовок фазы из плана фичи. Нет файла или заголовка - короткое "Фаза N". */
+export function readPhaseTitle(cwd: string, feature: string, phase: string): string {
+  const path = join(cwd, "docs", "plans", `${feature}.md`);
+  if (!existsSync(path)) return `Фаза ${phase}`;
+  const text = readFileSync(path, "utf8");
+  const match = text.match(new RegExp(`^### Фаза ${phase}\\. (.+)$`, "m"));
+  return match ? `Фаза ${phase}. ${match[1].trim()}` : `Фаза ${phase}`;
+}
+
+/** Первый абзац отчета агента без списка критериев. */
+export function firstResultLine(summary: string): string {
+  const cut = summary.split(/\n\s*\n|Закрытые критерии(?: готовности)?\s*:/i)[0] || summary;
+  return oneLine(cut).slice(0, 240);
+}
+
 /** Markdown-отчет прогона для summary.md, тела PR и комментария к уже открытому PR. */
 export function renderSummary(summary: RunSummary): string {
   const minutes = ((summary.endedAt - summary.startedAt) / 60_000).toFixed(1);
   const detail = summary.stopDetail ? ` (${oneLine(summary.stopDetail)})` : "";
+  const blocking = summary.blockingLeft.length > 0
+    ? summary.blockingLeft.map(reviewLine).join("; ")
+    : "нет";
+  const leftover = summary.leftover.length > 0
+    ? summary.leftover.map(reviewLine).join("; ")
+    : "нет";
   return [
-    "# Ralph summary",
+    `# ${summary.phaseTitle}`,
     "",
-    `- фаза: ${summary.phase}`,
-    `- время: ${minutes} мин`,
-    `- токены: вход ${summary.usage.input}, кэш ${summary.usage.cache}, выход ${summary.usage.output}`,
+    `- фича: ${summary.feature}`,
+    `- ветка: ${summary.branch}`,
     "",
-    "## Закрытые",
+    "## Что сделано",
     "",
-    ...listOrNone(summary.closed.map((line) => `- ${line}`)),
+    ...listOrNone(summary.closed.map((item) => `- ${item.result}`)),
+    "",
+    "## Закрытые задачи",
+    "",
+    ...listOrNone(summary.closed.map((item) => `- ${item.line} - ${item.result}`)),
+    "",
+    "## Ревью Ralph",
+    "",
+    `- P0/P1 к мержу: ${blocking}`,
+    `- найдено и закрыто P1: ${summary.closedP1}`,
+    `- P2/P3, можно поправить до мержа: ${leftover}`,
     "",
     "## Blocked",
     "",
@@ -100,6 +145,10 @@ export function renderSummary(summary: RunSummary): string {
     "",
     ...listOrNone(summary.failed.map((item) => `- ${item.line}: ${oneLine(item.reason)}`)),
     "",
+    "## Прогон",
+    "",
+    `- время: ${minutes} мин`,
+    `- токены: вход ${summary.usage.input}, кэш ${summary.usage.cache}, выход ${summary.usage.output}`,
     `- возвраты от проверок: ${summary.checkReturns}`,
     `- возвраты от ревью: ${summary.reviewReturns}`,
     `- причина остановки: ${summary.stopReason}${detail}`,

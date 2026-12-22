@@ -100,10 +100,12 @@ describe("review templates", () => {
   });
 
   it("подставляет раздел ревью в ralph-fix.md", () => {
-    const text = renderReviewFix(11, "критерий X\nP1 a.go:4 баг");
+    const text = renderReviewFix(11, "критерий X\nP1 a.go:4 баг", "docs/ralph/progress/demo-feature-phase-2.md");
     assert.match(text, /Ревью задачи #11/);
     assert.match(text, /критерий X/);
     assert.match(text, /P1 a.go:4 баг/);
+    assert.match(text, /docs\/ralph\/progress\/demo-feature-phase-2.md/);
+    assert.match(text, /Не читай и не правь docs\/ralph\/progress\.md/);
     assert.doesNotMatch(text, /Внешняя проверка/);
     assert.doesNotMatch(text, /\{\{/);
   });

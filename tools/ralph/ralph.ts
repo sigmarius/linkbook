@@ -11,19 +11,32 @@ import { runIteration } from "./loop.ts";
 import { PREFLIGHT_RED, runPreflight } from "./preflight.ts";
 import { reviewCommandLine } from "./review.ts";
 import { notifyRunFinished } from "./notify.ts";
-import { billedTokens, emptyUsage, renderSummary, type StopReason, type TokenUsage } from "./summary.ts";
-import { ensurePhasePr, selectNextIssue, type Issue } from "./tasks.ts";
+import { billedTokens, emptyUsage, readPhaseTitle, renderSummary, type StopReason, type TokenUsage } from "./summary.ts";
+import { ensureMilestone, ensurePhasePr, selectNextIssue, type Issue } from "./tasks.ts";
 
 export { parseMaxFixAttempts };
 
 function parseCli(argv: string[]) {
   const { values } = parseArgs({
     args: argv,
-    options: { phase: { type: "string" }, "dry-run": { type: "boolean", default: false }, "skip-preflight": { type: "boolean", default: false }, "max-iterations": { type: "string" } },
+    options: {
+      feature: { type: "string" },
+      phase: { type: "string" },
+      "dry-run": { type: "boolean", default: false },
+      "skip-preflight": { type: "boolean", default: false },
+      "max-iterations": { type: "string" },
+    },
   });
+  if (!values.feature) throw new Error("нужен --feature");
   if (!values.phase) throw new Error("нужен --phase");
   const max = values["max-iterations"] === undefined ? undefined : parseMaxIterationsFlag(values["max-iterations"]);
-  return { phase: values.phase, dryRun: Boolean(values["dry-run"]), skipPreflight: Boolean(values["skip-preflight"]), max };
+  return {
+    feature: values.feature,
+    phase: values.phase,
+    dryRun: Boolean(values["dry-run"]),
+    skipPreflight: Boolean(values["skip-preflight"]),
+    max,
+  };
 }
 
 async function chooseIssue(label: string, cwd: string, skip: Set<number>): Promise<Issue | null> {
@@ -38,15 +51,19 @@ function isDirectRun(): boolean {
   return process.platform === "win32" ? self.toLowerCase() === invoked.toLowerCase() : self === invoked;
 }
 
-async function dryRun(phase: string, cwd: string): Promise<void> {
-  const cfg = loadConfig(phase);
+async function dryRun(feature: string, phase: string, cwd: string): Promise<void> {
+  const cfg = loadConfig(feature, phase);
+  await ensureMilestone(cfg.milestone, cwd);
+  console.log(`фича: ${cfg.feature}`);
+  console.log(`метка: ${cfg.label}`);
+  console.log(`ветка фазы: ${cfg.branch}`);
+  console.log(`журнал: ${cfg.progressPath}`);
   const issue = await chooseIssue(cfg.label, cwd, new Set());
   if (!issue) {
     console.log("нет подходящих задач");
     return;
   }
   console.log(`задача #${issue.number}: ${issue.title}`);
-  console.log(`ветка фазы: ${cfg.branch}`);
   console.log(`ветка задачи: ${issueBranchName(issue.number, cfg.branch)}`);
   console.log(`preflight: ${cfg.checks.join(", ")}`);
   console.log(`проверки: ${cfg.checks.join(", ")}`);
@@ -59,13 +76,17 @@ async function dryRun(phase: string, cwd: string): Promise<void> {
   console.log("команды: gh api issues, gh issue view, git switch/commit/merge/push, grok, gh issue close, gh pr create");
 }
 
+function emptyStats(): RunStats {
+  return { closed: [], blocked: [], failed: [], leftover: [], blockingLeft: [], closedP1: 0, checkReturns: 0, reviewReturns: 0 };
+}
+
 async function main() {
   const cli = parseCli(process.argv.slice(2));
-  const cfg = loadConfig(cli.phase);
+  const cfg = loadConfig(cli.feature, cli.phase);
   const max = cli.max ?? cfg.maxIterations;
   const cwd = await repoRoot();
   if (cli.dryRun) {
-    await dryRun(cli.phase, cwd);
+    await dryRun(cli.feature, cli.phase, cwd);
     return;
   }
   const startedAt = Date.now();
@@ -74,15 +95,18 @@ async function main() {
   mkdirSync(runDir, { recursive: true });
   setRunLog(join(runDir, "run.log"));
   console.log(`ralph: run ${runDir}`);
-  appendRunLog(`ralph start phase=${cli.phase} max=${max} maxFixAttempts=${cfg.maxFixAttempts} review=${cfg.review.enabled ? "on" : "off"}`);
-  const stats: RunStats = { closed: [], blocked: [], failed: [], checkReturns: 0, reviewReturns: 0 };
+  appendRunLog(`ralph start feature=${cli.feature} phase=${cli.phase} max=${max} maxFixAttempts=${cfg.maxFixAttempts} review=${cfg.review.enabled ? "on" : "off"}`);
+  const stats: RunStats = emptyStats();
   const finished = new Set<number>();
   let usage: TokenUsage = emptyUsage();
   let stopReason: StopReason = "задачи кончились";
   let stopDetail: string | undefined;
   let consecutive = 0;
+  let started = false;
   try {
     await assertClean(cwd);
+    await ensureMilestone(cfg.milestone, cwd);
+    started = true;
     await ensurePhaseBranch(cfg.branch, cwd);
     if (!cli.skipPreflight) {
       const logPath = join(runDir, "preflight.log");
@@ -123,22 +147,29 @@ async function main() {
     }
     throw error;
   } finally {
-    const text = renderSummary({
-      phase: cli.phase, startedAt, endedAt: Date.now(), usage, closed: stats.closed, blocked: stats.blocked,
-      failed: stats.failed, checkReturns: stats.checkReturns, reviewReturns: stats.reviewReturns, stopReason, stopDetail,
-    });
-    const summaryPath = join(runDir, "summary.md");
-    writeFileSync(summaryPath, text);
-    try {
-      if (await branchAheadOfMain(cfg.branch, cwd)) await ensurePhasePr(cfg.branch, text, cwd);
-    } catch (error) {
-      appendRunLog(`PR фазы не обновлен: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    console.log(summaryPath);
-    try {
-      await notifyRunFinished({ phase: String(cli.phase), stopReason, summaryPath });
-    } catch (error) {
-      appendRunLog(`уведомление не показано: ${error instanceof Error ? error.message : String(error)}`);
+    if (started) {
+      const text = renderSummary({
+        feature: cfg.feature,
+        phase: cfg.phase,
+        phaseTitle: readPhaseTitle(cwd, cfg.feature, cfg.phase),
+        branch: cfg.branch,
+        startedAt, endedAt: Date.now(), usage, closed: stats.closed, blocked: stats.blocked,
+        failed: stats.failed, leftover: stats.leftover, blockingLeft: stats.blockingLeft, closedP1: stats.closedP1,
+        checkReturns: stats.checkReturns, reviewReturns: stats.reviewReturns, stopReason, stopDetail,
+      });
+      const summaryPath = join(runDir, "summary.md");
+      writeFileSync(summaryPath, text);
+      try {
+        if (await branchAheadOfMain(cfg.branch, cwd)) await ensurePhasePr(cfg.branch, text, cwd, cfg.milestone);
+      } catch (error) {
+        appendRunLog(`PR фазы не обновлен: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      console.log(summaryPath);
+      try {
+        await notifyRunFinished({ phase: `${cfg.feature} / ${cfg.phase}`, stopReason, summaryPath });
+      } catch (error) {
+        appendRunLog(`уведомление не показано: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
 }

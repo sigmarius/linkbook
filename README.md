@@ -95,7 +95,7 @@ tools/ralph      # автономный цикл Ralph Loop по задачам 
 Автономно закрывает открытые GitHub Issues фазы. Что это и зачем: [docs/ralph/README.md](docs/ralph/README.md). Запуск: [docs/guides/ralph-loop.md](docs/guides/ralph-loop.md).
 
 ```bash
-node tools/ralph/ralph.ts --phase 2 --dry-run
-make ralph PHASE=3
+node tools/ralph/ralph.ts --feature session-and-password-change --phase 2 --dry-run
+make ralph FEATURE=session-and-password-change PHASE=3
 ```
 

@@ -6,9 +6,12 @@ import { markBlocked, markFailed, type Issue } from "./tasks.ts";
 export type IssueOutcome = "ok" | "blocked" | "failed";
 
 export type RunStats = {
-  closed: string[];
+  closed: { line: string; result: string }[];
   blocked: { line: string; reason: string }[];
   failed: { line: string; reason: string }[];
+  leftover: { issue: number; file: string; title: string; priority: number }[];
+  blockingLeft: { issue: number; file: string; title: string; priority: number }[];
+  closedP1: number;
   checkReturns: number;
   reviewReturns: number;
 };
