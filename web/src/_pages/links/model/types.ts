@@ -6,6 +6,7 @@ export type LinkCard = {
   status: LinkStatus | string;
   title?: string;
   domain?: string;
+  created_at: string;
 };
 
 export type ListLinksResponse = {
@@ -19,6 +20,11 @@ export type CreateLinkRequest = {
   url: string;
 };
 
-export type LinkRead = LinkCard & {
+export type LinkRead = {
+  id: string;
+  url: string;
+  status: LinkStatus | string;
+  title?: string;
+  domain?: string;
   content_html?: string;
 };

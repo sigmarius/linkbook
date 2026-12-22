@@ -19,11 +19,12 @@ import (
 const linksPath = "/api/links"
 
 type linkCard struct {
-	ID     string `json:"id"`
-	URL    string `json:"url"`
-	Status string `json:"status"`
-	Title  string `json:"title"`
-	Domain string `json:"domain"`
+	ID        string    `json:"id"`
+	URL       string    `json:"url"`
+	Status    string    `json:"status"`
+	Title     string    `json:"title"`
+	Domain    string    `json:"domain"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type listLinksOK struct {
@@ -256,6 +257,44 @@ func TestCreateAndListLinks(t *testing.T) {
 			t.Fatalf("url = %q, want original normalized URL", got.Links[0].URL)
 		}
 		assertListOmitsHTML(t, body)
+	})
+
+	t.Run("list_returns_created_at", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "saved-at@example.com")
+
+		created := createOwnedLink(t, handler, token, "https://example.com/saved-at")
+		savedAt := time.Date(2026, 12, 19, 10, 30, 0, 0, time.UTC)
+		if err := gdb.Exec(
+			"UPDATE links SET created_at = ? WHERE id = ?",
+			savedAt,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("set created_at: %v", err)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		body := append([]byte(nil), list.Body.Bytes()...)
+		var got listLinksOK
+		decodeJSON(t, bytes.NewReader(body), &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].CreatedAt.IsZero() {
+			t.Fatal("list card missing created_at")
+		}
+		if !got.Links[0].CreatedAt.UTC().Equal(savedAt) {
+			t.Fatalf(
+				"created_at = %s, want %s",
+				got.Links[0].CreatedAt.UTC().Format(time.RFC3339Nano),
+				savedAt.Format(time.RFC3339Nano),
+			)
+		}
+		assertListOmitsHTML(t, body)
+		assertListHasCreatedAt(t, body)
 	})
 
 	t.Run("list_keeps_url_after_error", func(t *testing.T) {
@@ -724,6 +763,7 @@ func TestListLinksProcessingPoll(t *testing.T) {
 			t.Fatalf("poll title = %q, want processing title", got.Links[0].Title)
 		}
 		assertListOmitsHTML(t, body)
+		assertListHasCreatedAt(t, body)
 		if strings.Contains(string(body), "Owner A secret html") || strings.Contains(string(body), foreign.ID) {
 			t.Fatalf("poll leaked html or foreign card: %s", body)
 		}
@@ -1161,6 +1201,31 @@ func assertListOmitsHTML(t *testing.T, body []byte) {
 		card, _ := item.(map[string]any)
 		if _, ok := card["content_html"]; ok {
 			t.Fatalf("list card %d includes content_html", i)
+		}
+	}
+}
+
+func assertListHasCreatedAt(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decode list json: %v", err)
+	}
+	links, _ := raw["links"].([]any)
+	for i, item := range links {
+		card, _ := item.(map[string]any)
+		value, ok := card["created_at"]
+		if !ok {
+			t.Fatalf("list card %d missing created_at", i)
+		}
+		text, _ := value.(string)
+		if text == "" {
+			t.Fatalf("list card %d created_at is empty", i)
+		}
+		if _, err := time.Parse(time.RFC3339Nano, text); err != nil {
+			if _, err = time.Parse(time.RFC3339, text); err != nil {
+				t.Fatalf("list card %d created_at = %q, want RFC3339", i, text)
+			}
 		}
 	}
 }

@@ -55,6 +55,7 @@ test.describe("links", () => {
     const cards = page.getByRole("list").getByRole("listitem");
     await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
     await expect(page.getByText(articleUrl)).toBeVisible();
+    await expect(page.getByText("сегодня")).toBeVisible();
     await expect(cards).toHaveCount(1);
 
     await expect(
@@ -1316,5 +1317,53 @@ test.describe("links", () => {
 
     await page.goto("/links?status=foo");
     await expect(page).toHaveURL("/links");
+  });
+
+  test("shows the relative save date and the exact date on hover", async ({
+    page,
+  }) => {
+    const email = `e2e-saved-at-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440051";
+    const now = new Date();
+    const saved = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - 3,
+      10,
+      30,
+      0,
+    );
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const exact = `${pad(saved.getDate())}.${pad(saved.getMonth() + 1)}.${saved.getFullYear()}, ${pad(saved.getHours())}:${pad(saved.getMinutes())}`;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              id: cardId,
+              url: "https://example.com/saved-three-days-ago",
+              status: "ready",
+              title: "Saved three days ago",
+              domain: "example.com",
+              created_at: saved.toISOString(),
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    const relative = page.getByText("3 дня назад");
+    await expect(relative).toBeVisible();
+    await relative.hover();
+    await expect(relative).toHaveAttribute("title", exact);
   });
 });

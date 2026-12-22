@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { LinkCard } from "../model";
+import { formatSavedExact, formatSavedRelative, type LinkCard } from "../model";
 import { DeleteLinkButton } from "./DeleteLinkButton";
 
 type LinkCardItemProps = {
@@ -27,6 +27,8 @@ function deleteLabel(card: LinkCard): string {
 
 export function LinkCardItem({ card, onDeleted }: LinkCardItemProps) {
   const ready = card.status === "ready";
+  const relativeSaved = formatSavedRelative(card.created_at);
+  const exactSaved = formatSavedExact(card.created_at);
   const body = (
     <>
       {ready ? (
@@ -44,6 +46,11 @@ export function LinkCardItem({ card, onDeleted }: LinkCardItemProps) {
       {card.domain ? (
         <p className="mt-1 text-sm text-muted">{card.domain}</p>
       ) : null}
+      <p className="mt-1 text-sm text-muted">
+        <time dateTime={card.created_at} title={exactSaved}>
+          {relativeSaved}
+        </time>
+      </p>
       <p className="mt-2 break-all text-sm leading-6 text-foreground">
         {card.url}
       </p>
