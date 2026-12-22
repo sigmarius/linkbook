@@ -2,16 +2,20 @@ type ListedCard = {
   status?: string;
 };
 
+const uiPageSize = 10;
+const pollPageSize = 100;
+
 /** JSON body for a mocked GET /api/links page. */
 export function listPageBody(
   links: unknown[],
   page = 1,
   total = links.length,
+  pageSize = uiPageSize,
 ): string {
   return JSON.stringify({
     links,
     page,
-    page_size: 10,
+    page_size: pageSize,
     total,
   });
 }
@@ -22,12 +26,27 @@ export function listPageFromRequest(
   total = links.length,
 ): string {
   const url = new URL(requestUrl);
+  const listed = links as ListedCard[];
+  if (url.searchParams.get("poll") === "1") {
+    const processing = listed.filter((card) => card.status === "processing");
+    return listPageBody(
+      processing.slice(0, pollPageSize),
+      1,
+      processing.length,
+      pollPageSize,
+    );
+  }
   const page = Number(url.searchParams.get("page") ?? "1");
   const safePage = Number.isInteger(page) && page > 0 ? page : 1;
   const status = url.searchParams.get("status");
   const filtered = status
-    ? (links as ListedCard[]).filter((card) => card.status === status)
-    : links;
+    ? listed.filter((card) => card.status === status)
+    : listed;
   const filteredTotal = status ? filtered.length : total;
-  return listPageBody(filtered, safePage, filteredTotal);
+  const start = (safePage - 1) * uiPageSize;
+  return listPageBody(
+    filtered.slice(start, start + uiPageSize),
+    safePage,
+    filteredTotal,
+  );
 }

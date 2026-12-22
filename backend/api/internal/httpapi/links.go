@@ -81,7 +81,7 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
+// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
@@ -89,8 +89,9 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // @Security		CookieAuth
 // @Param			page	query		int		false	"Page number starting from 1"
 // @Param			status	query		string	false	"Filter by card status"	Enums(ready, error, processing)
+// @Param			poll	query		string	false	"Set to 1 with status=processing for a light processing poll"
 // @Success		200		{object}	ListLinksResponse
-// @Failure		400		{object}	ErrorBody	"invalid_page or invalid_status"
+// @Failure		400		{object}	ErrorBody	"invalid_page, invalid_status or invalid_poll"
 // @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
 // @Failure		500		{object}	ErrorBody	"internal_error"
 // @Router			/api/links [get]
@@ -106,8 +107,22 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 			writeError(w, http.StatusBadRequest, "invalid_status", "status is invalid")
 			return
 		}
+		poll, err := parseListPollQuery(r.URL.Query())
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_poll", "poll is invalid")
+			return
+		}
+		if poll && status != link.StatusProcessing {
+			writeError(w, http.StatusBadRequest, "invalid_poll", "poll is invalid")
+			return
+		}
 
-		result, err := svc.List(userID, page, status)
+		var result link.ListPage
+		if poll {
+			result, err = svc.ListProcessingPoll(userID)
+		} else {
+			result, err = svc.List(userID, page, status)
+		}
 		if err != nil {
 			if errors.Is(err, link.ErrInvalidPage) {
 				writeError(w, http.StatusBadRequest, "invalid_page", "page is invalid")
@@ -145,6 +160,23 @@ func parseListPageQuery(query map[string][]string) (int, error) {
 		raw = values[0]
 	}
 	return parseListPage(raw)
+}
+
+// parseListPollQuery reads poll from the query. Missing poll is a normal list request.
+// Only poll=1 is accepted; any other present value is invalid.
+func parseListPollQuery(query map[string][]string) (bool, error) {
+	values, ok := query["poll"]
+	if !ok {
+		return false, nil
+	}
+	raw := ""
+	if len(values) > 0 {
+		raw = values[0]
+	}
+	if raw == "1" {
+		return true, nil
+	}
+	return false, link.ErrInvalidPoll
 }
 
 // parseListStatusQuery reads status from the query. A missing status lists every card.

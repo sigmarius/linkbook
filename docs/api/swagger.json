@@ -256,7 +256,7 @@
     "paths": {
         "/api/links": {
             "get": {
-                "description": "Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.",
+                "description": "Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.",
                 "operationId": "listLinks",
                 "parameters": [
                     {
@@ -277,6 +277,14 @@
                                 "error",
                                 "processing"
                             ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Set to 1 with status=processing for a light processing poll",
+                        "in": "query",
+                        "name": "poll",
+                        "schema": {
                             "type": "string"
                         }
                     }
@@ -300,7 +308,7 @@
                                 }
                             }
                         },
-                        "description": "invalid_page or invalid_status"
+                        "description": "invalid_page, invalid_status or invalid_poll"
                     },
                     "401": {
                         "content": {

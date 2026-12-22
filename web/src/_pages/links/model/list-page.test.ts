@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { linksListHref, parseListPage, parseListStatus } from "./list-page.ts";
+import {
+  linksListHref,
+  listLinksQuery,
+  parseListPage,
+  parseListStatus,
+  processingPollQuery,
+} from "./list-page.ts";
 
 describe("parseListPage", () => {
   it("treats a missing page as the first page", () => {
@@ -66,5 +72,19 @@ describe("linksListHref", () => {
   it("resets to the first page when the filter changes", () => {
     assert.equal(linksListHref(1, "ready"), "/links?status=ready");
     assert.equal(linksListHref(1), "/links");
+  });
+});
+
+describe("listLinksQuery", () => {
+  it("always sends the page and keeps the UI status filter", () => {
+    assert.equal(listLinksQuery(1), "page=1");
+    assert.equal(listLinksQuery(2, "error"), "page=2&status=error");
+    assert.equal(listLinksQuery("3", "processing"), "page=3&status=processing");
+  });
+});
+
+describe("processingPollQuery", () => {
+  it("asks for owner processing cards with poll=1 and a page param", () => {
+    assert.equal(processingPollQuery(), "page=1&status=processing&poll=1");
   });
 });

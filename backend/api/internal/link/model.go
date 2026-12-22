@@ -17,6 +17,10 @@ const ProcessingLimit = 2 * time.Minute
 // ListPageSize is the fixed number of cards on one library page.
 const ListPageSize = 10
 
+// ListPollLimit is the ceiling for the light processing poll.
+// It is higher than ListPageSize so polling can see more than one UI page of processing cards.
+const ListPollLimit = 100
+
 // Link is a saved URL owned by one user.
 type Link struct {
 	ID                   string     `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`

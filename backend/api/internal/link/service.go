@@ -108,6 +108,30 @@ func (s *Service) List(userID string, page int, status string) (ListPage, error)
 	}, nil
 }
 
+// ListProcessingPoll returns the owner's processing cards for status polling.
+// The result is not cut to the UI page of 10: it uses ListPollLimit and still
+// omits HTML because the handler maps cards the same way as the list.
+// Overdue processing is expired first, same as List.
+func (s *Service) ListProcessingPoll(userID string) (ListPage, error) {
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return ListPage{}, err
+	}
+	total, err := s.repo.CountByUser(userID, StatusProcessing)
+	if err != nil {
+		return ListPage{}, err
+	}
+	items, err := s.repo.ListByUserPage(userID, StatusProcessing, ListPollLimit, 0)
+	if err != nil {
+		return ListPage{}, err
+	}
+	return ListPage{
+		Items:    items,
+		Page:     1,
+		PageSize: ListPollLimit,
+		Total:    total,
+	}, nil
+}
+
 // Get returns one card owned by userID.
 // Unknown ids, malformed ids and other users' cards return ErrNotFound without
 // revealing whether the row exists. Overdue processing is expired first so a

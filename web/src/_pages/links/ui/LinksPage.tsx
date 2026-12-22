@@ -11,7 +11,7 @@ import {
   useCurrentUser,
 } from "@/shared/auth";
 import { BrandMark, Button } from "@/shared/ui";
-import { listLinks } from "../api/links";
+import { listLinks, pollProcessingLinks } from "../api/links";
 import {
   linksListHref,
   parseListPage,
@@ -52,11 +52,47 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
   const [links, setLinks] = useState<LinkCard[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const [ownerHasProcessing, setOwnerHasProcessing] = useState(false);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [reloadToken, setReloadToken] = useState(0);
   const deletedIdsRef = useRef(new Set<string>());
   const listEpochRef = useRef(0);
+  const processingByIdRef = useRef(new Map<string, LinkCard>());
+
+  const mergeProcessingFields = useCallback((cards: LinkCard[]): LinkCard[] => {
+    return cards.map((card) => {
+      const fresh = processingByIdRef.current.get(card.id);
+      // Page data wins once the card left processing: a slower poll must not revive it.
+      if (!fresh || card.status !== "processing") {
+        return card;
+      }
+      return {
+        ...card,
+        status: fresh.status,
+        title: fresh.title ?? card.title,
+        domain: fresh.domain ?? card.domain,
+      };
+    });
+  }, []);
+
+  const applyProcessingPoll = useCallback(
+    (result: { links: LinkCard[] }) => {
+      const next = new Map<string, LinkCard>();
+      for (const card of result.links) {
+        if (
+          card.status === "processing" &&
+          !deletedIdsRef.current.has(card.id)
+        ) {
+          next.set(card.id, card);
+        }
+      }
+      processingByIdRef.current = next;
+      setOwnerHasProcessing(next.size > 0);
+      setLinks((prev) => mergeProcessingFields(prev));
+    },
+    [mergeProcessingFields],
+  );
 
   const applyServerPage = useCallback(
     (result: {
@@ -66,7 +102,9 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
       page: number;
     }) => {
       setLinks(
-        result.links.filter((item) => !deletedIdsRef.current.has(item.id)),
+        mergeProcessingFields(
+          result.links.filter((item) => !deletedIdsRef.current.has(item.id)),
+        ),
       );
       setTotal(result.total);
       setPageSize(result.page_size);
@@ -80,7 +118,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
         }
       }
     },
-    [router, statusFilter],
+    [mergeProcessingFields, router, statusFilter],
   );
 
   useEffect(() => {
@@ -100,9 +138,13 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     let cancelled = false;
     const epoch = listEpochRef.current;
 
-    listLinks(requestedPage, requestedStatus)
-      .then((result) => {
+    Promise.all([
+      listLinks(requestedPage, requestedStatus),
+      pollProcessingLinks(),
+    ])
+      .then(([result, processing]) => {
         if (!cancelled && epoch === listEpochRef.current) {
+          applyProcessingPoll(processing);
           applyServerPage(result);
           setLoadError(undefined);
         }
@@ -133,10 +175,12 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     requestedPage,
     requestedStatus,
     reloadToken,
+    applyProcessingPoll,
     applyServerPage,
   ]);
 
-  const hasProcessing = links.some((card) => card.status === "processing");
+  const hasProcessing =
+    ownerHasProcessing || links.some((card) => card.status === "processing");
 
   useEffect(() => {
     if (!hydrated || !session || !hasProcessing) {
@@ -146,9 +190,13 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     let cancelled = false;
     const timer = window.setInterval(() => {
       const epoch = listEpochRef.current;
-      listLinks(requestedPage, requestedStatus)
-        .then((result) => {
+      Promise.all([
+        listLinks(requestedPage, requestedStatus),
+        pollProcessingLinks(),
+      ])
+        .then(([result, processing]) => {
           if (!cancelled && epoch === listEpochRef.current) {
+            applyProcessingPoll(processing);
             applyServerPage(result);
           }
         })
@@ -173,6 +221,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     requestedPage,
     requestedStatus,
     router,
+    applyProcessingPoll,
     applyServerPage,
   ]);
 
