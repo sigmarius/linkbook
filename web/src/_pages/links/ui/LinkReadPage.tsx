@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError } from "@/shared/api";
 import {
   LogoutButton,
@@ -14,6 +14,7 @@ import { BrandMark } from "@/shared/ui";
 import { getLink } from "../api/links";
 import {
   articleHTMLForReading,
+  rememberedLinksListHref,
   sanitizeArticleHTML,
   type LinkRead,
 } from "../model";
@@ -23,12 +24,25 @@ type LinkReadPageProps = {
   id: string;
 };
 
+function subscribeListHref() {
+  return () => {};
+}
+
+function listHrefServerSnapshot() {
+  return "/links";
+}
+
 export function LinkReadPage({ id }: LinkReadPageProps) {
   const router = useRouter();
   const { user: session, ready: hydrated } = useCurrentUser();
   const [card, setCard] = useState<LinkRead | null>(null);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const listHref = useSyncExternalStore(
+    subscribeListHref,
+    rememberedLinksListHref,
+    listHrefServerSnapshot,
+  );
   const deletingRef = useRef(false);
 
   useEffect(() => {
@@ -128,7 +142,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-        <BrandMark href="/links" />
+        <BrandMark href={listHref} />
         <div className="flex min-w-0 items-center gap-3">
           <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
             {session.email}
@@ -146,7 +160,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10 sm:py-14">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href="/links"
+            href={listHref}
             className="text-sm text-muted underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             К списку
@@ -155,7 +169,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             <DeleteLinkButton
               id={card.id}
               label={deleteLabel}
-              onDeleted={() => router.replace("/links")}
+              onDeleted={() => router.replace(listHref)}
               onDeletingChange={(deleting) => {
                 deletingRef.current = deleting;
               }}

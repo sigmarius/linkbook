@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expireSessionsForEmail } from "../expire-session";
-import { listPageBody } from "../list-page";
+import { listLinksRoute, listPageBody } from "../list-page";
 
 const EXPIRED_NOTICE = "Сессия истекла, войди снова";
 
@@ -116,7 +116,7 @@ test.describe("expired session", () => {
 
     await registerAndLogin(page, { email, password });
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (
         route.request().method() === "POST" &&
@@ -139,7 +139,7 @@ test.describe("expired session", () => {
 
     // Account already exists after the first register; sign in again.
     await loginExisting(page, { email, password });
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         await route.fulfill({
@@ -178,7 +178,7 @@ test.describe("expired session", () => {
 
     await loginExisting(page, { email, password });
     let listCalls = 0;
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         listCalls += 1;

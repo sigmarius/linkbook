@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { listPageBody } from "../list-page";
+import { listLinksRoute, listPageBody } from "../list-page";
 
 async function expectHttpOnlySessionCookie(page: Page) {
   const cookies = await page.context().cookies();
@@ -71,7 +71,7 @@ test.describe("session", () => {
     await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await expect(page.getByRole("link", { name: "Мои ссылки" })).toBeVisible();
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         await route.fulfill({

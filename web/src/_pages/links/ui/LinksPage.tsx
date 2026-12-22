@@ -16,6 +16,7 @@ import {
   linksListHref,
   parseListPage,
   parseListStatus,
+  rememberLinksListHref,
   type LinkCard,
   type ListStatusFilter,
 } from "../model";
@@ -42,20 +43,20 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
   const { user: session, ready: hydrated } = useCurrentUser();
   const parsedPage = parseListPage(pageParam);
   const parsedStatus = parseListStatus(statusParam);
+  const listAddressValid = parsedPage !== undefined && parsedStatus.ok;
   const page = parsedPage ?? 1;
   const statusFilter = parsedStatus.ok ? parsedStatus.status : undefined;
-  const requestedPage =
-    parsedPage === undefined ? (pageParam ?? "") : parsedPage;
-  const requestedStatus = parsedStatus.ok
-    ? parsedStatus.status
-    : (statusParam ?? "");
+  const requestedPage = parsedPage ?? 1;
+  const requestedStatus = parsedStatus.ok ? parsedStatus.status : undefined;
   const [links, setLinks] = useState<LinkCard[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [ownerHasProcessing, setOwnerHasProcessing] = useState(false);
   const [loadError, setLoadError] = useState<string | undefined>();
-  const [loading, setLoading] = useState(true);
   const [reloadToken, setReloadToken] = useState(0);
+  const listRequestKey = `${page}:${statusFilter ?? ""}:${reloadToken}`;
+  const [settledKey, setSettledKey] = useState<string | undefined>();
+  const loading = settledKey !== listRequestKey;
   const deletedIdsRef = useRef(new Set<string>());
   const listEpochRef = useRef(0);
   const processingByIdRef = useRef(new Map<string, LinkCard>());
@@ -134,6 +135,17 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     if (!hydrated || !session) {
       return;
     }
+    if (!listAddressValid) {
+      router.replace("/links");
+      return;
+    }
+    rememberLinksListHref(linksListHref(page, statusFilter));
+  }, [hydrated, session, listAddressValid, page, statusFilter, router]);
+
+  useEffect(() => {
+    if (!hydrated || !session || !listAddressValid) {
+      return;
+    }
 
     let cancelled = false;
     const epoch = listEpochRef.current;
@@ -147,6 +159,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
           applyProcessingPoll(processing);
           applyServerPage(result);
           setLoadError(undefined);
+          setSettledKey(listRequestKey);
         }
       })
       .catch((error: unknown) => {
@@ -158,11 +171,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
           return;
         }
         setLoadError("Не удалось загрузить список. Попробуй позже.");
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        setSettledKey(listRequestKey);
       });
 
     return () => {
@@ -172,6 +181,8 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     hydrated,
     session,
     router,
+    listAddressValid,
+    listRequestKey,
     requestedPage,
     requestedStatus,
     reloadToken,
@@ -183,7 +194,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     ownerHasProcessing || links.some((card) => card.status === "processing");
 
   useEffect(() => {
-    if (!hydrated || !session || !hasProcessing) {
+    if (!hydrated || !session || !hasProcessing || !listAddressValid) {
       return;
     }
 
@@ -218,6 +229,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     hydrated,
     session,
     hasProcessing,
+    listAddressValid,
     requestedPage,
     requestedStatus,
     router,
@@ -322,7 +334,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
           })}
         </div>
 
-        {loadError ? (
+        {!loading && loadError ? (
           <p role="alert" className="text-sm text-danger">
             {loadError}
           </p>
@@ -338,7 +350,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
           </p>
         ) : null}
 
-        {!loading && links.length > 0 ? (
+        {!loading && !loadError && links.length > 0 ? (
           <ul className="flex flex-col gap-3">
             {links.map((card) => (
               <li key={card.id}>

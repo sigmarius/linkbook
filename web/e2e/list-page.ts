@@ -5,6 +5,9 @@ type ListedCard = {
 const uiPageSize = 10;
 const pollPageSize = 100;
 
+/** Playwright glob for GET/POST /api/links, including `?page=` and other query strings. */
+export const listLinksRoute = "**/api/links*";
+
 /** JSON body for a mocked GET /api/links page. */
 export function listPageBody(
   links: unknown[],

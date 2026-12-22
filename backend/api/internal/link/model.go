@@ -22,9 +22,10 @@ const ListPageSize = 10
 const ListPollLimit = 100
 
 // Link is a saved URL owned by one user.
+// idx_links_user_created_id matches the library list: owner filter, then created_at DESC, id DESC.
 type Link struct {
-	ID                   string     `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
-	UserID               string     `gorm:"type:uuid;not null;uniqueIndex:idx_links_user_normalized_url"`
+	ID                   string     `gorm:"type:uuid;primaryKey;default:gen_random_uuid();index:idx_links_user_created_id,priority:3,sort:desc"`
+	UserID               string     `gorm:"type:uuid;not null;uniqueIndex:idx_links_user_normalized_url;index:idx_links_user_created_id,priority:1"`
 	URL                  string     `gorm:"not null"`
 	NormalizedURL        string     `gorm:"not null;uniqueIndex:idx_links_user_normalized_url"`
 	Status               string     `gorm:"not null"`
@@ -33,6 +34,6 @@ type Link struct {
 	Domain               string     `gorm:"not null;default:''"`
 	ClaimedAt            *time.Time `gorm:"column:claimed_at"`
 	ProcessingDeadlineAt *time.Time `gorm:"column:processing_deadline_at"`
-	CreatedAt            time.Time  `gorm:"not null"`
+	CreatedAt            time.Time  `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
 	UpdatedAt            time.Time  `gorm:"not null"`
 }

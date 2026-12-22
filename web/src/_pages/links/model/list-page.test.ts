@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  isLinksListHref,
   linksListHref,
   listLinksQuery,
   parseListPage,
@@ -86,5 +87,18 @@ describe("listLinksQuery", () => {
 describe("processingPollQuery", () => {
   it("asks for owner processing cards with poll=1 and a page param", () => {
     assert.equal(processingPollQuery(), "page=1&status=processing&poll=1");
+  });
+});
+
+describe("isLinksListHref", () => {
+  it("accepts the list path with optional query and rejects a card path", () => {
+    assert.equal(isLinksListHref("/links"), true);
+    assert.equal(isLinksListHref("/links?page=2"), true);
+    assert.equal(isLinksListHref("/links?status=error"), true);
+    assert.equal(
+      isLinksListHref("/links/550e8400-e29b-41d4-a716-446655440000"),
+      false,
+    );
+    assert.equal(isLinksListHref("/login"), false);
   });
 });

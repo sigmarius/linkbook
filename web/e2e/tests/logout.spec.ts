@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { listPageBody } from "../list-page";
+import { listLinksRoute, listPageBody } from "../list-page";
 
 async function registerAndLogin(
   page: Page,
@@ -55,7 +55,7 @@ test.describe("logout", () => {
     await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         await route.fulfill({
