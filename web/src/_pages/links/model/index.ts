@@ -7,6 +7,11 @@ export type {
 } from "./types";
 export { articleHTMLForReading } from "./article-html-for-reading";
 export {
+  cardActions,
+  type CardAction,
+  type CardActionId,
+} from "./card-actions";
+export {
   isLinksListHref,
   linksListHref,
   listLinksQuery,

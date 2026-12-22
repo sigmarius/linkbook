@@ -1366,4 +1366,161 @@ test.describe("links", () => {
     await relative.hover();
     await expect(relative).toHaveAttribute("title", exact);
   });
+
+  test("shows card actions by status, opens reading and the original in a new tab", async ({
+    page,
+  }) => {
+    const email = `e2e-card-actions-${Date.now()}@example.com`;
+    const password = "password1";
+    const readyCard = {
+      id: "550e8400-e29b-41d4-a716-446655440061",
+      url: "https://example.com/ready-actions",
+      status: "ready",
+      title: "Ready actions article",
+      domain: "example.com",
+    };
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655440062",
+      url: "https://example.com/processing-actions",
+      status: "processing",
+    };
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440063",
+      url: "https://example.com/error-actions",
+      status: "error",
+    };
+    let current = [readyCard, processingCard, errorCard];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route("**/api/links/*", async (route) => {
+      const url = new URL(route.request().url());
+      const id = url.pathname.split("/").pop() ?? "";
+      const card = current.find((item) => item.id === id);
+      if (route.request().method() === "DELETE") {
+        current = current.filter((item) => item.id !== id);
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (!card) {
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "not_found", message: "link not found" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...card,
+          content_html:
+            card.status === "ready" ? "<p>Ready actions body.</p>" : undefined,
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    const readyItem = page.getByRole("listitem").filter({
+      hasText: readyCard.url,
+    });
+    const processingItem = page.getByRole("listitem").filter({
+      hasText: processingCard.url,
+    });
+    const errorItem = page.getByRole("listitem").filter({
+      hasText: errorCard.url,
+    });
+
+    await expect(readyItem.getByText(readyCard.url)).toBeVisible();
+    await expect(
+      readyItem.getByRole("link", { name: "Читать статью", exact: true }),
+    ).toBeVisible();
+    await expect(
+      readyItem.getByRole("link", { name: "Открыть оригинал", exact: true }),
+    ).toBeVisible();
+    await expect(
+      readyItem.getByRole("link", { name: "Открыть", exact: true }),
+    ).toHaveCount(0);
+
+    await expect(processingItem.getByText(processingCard.url)).toBeVisible();
+    await expect(
+      processingItem.getByRole("link", { name: "Открыть", exact: true }),
+    ).toBeVisible();
+    await expect(
+      processingItem.getByRole("link", {
+        name: "Открыть оригинал",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      processingItem.getByRole("link", { name: "Читать статью", exact: true }),
+    ).toHaveCount(0);
+
+    await expect(errorItem.getByText(errorCard.url)).toBeVisible();
+    await expect(
+      errorItem.getByRole("link", { name: "Открыть оригинал", exact: true }),
+    ).toBeVisible();
+    await expect(
+      errorItem.getByRole("link", { name: "Читать статью", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      errorItem.getByRole("link", { name: "Открыть", exact: true }),
+    ).toHaveCount(0);
+
+    await readyItem
+      .getByRole("heading", { level: 2, name: "Ready actions article" })
+      .click();
+    await expect(page).toHaveURL(`/links/${readyCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    await processingItem.getByText(processingCard.url).click();
+    await expect(page).toHaveURL(`/links/${processingCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    await errorItem.getByText(errorCard.url).click();
+    await expect(page).toHaveURL(`/links/${errorCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    const original = readyItem.getByRole("link", {
+      name: "Открыть оригинал",
+      exact: true,
+    });
+    await expect(original).toHaveAttribute("href", readyCard.url);
+    await expect(original).toHaveAttribute("target", "_blank");
+    const popupPromise = page.context().waitForEvent("page");
+    await original.click();
+    const popup = await popupPromise;
+    await expect(popup).toHaveURL(readyCard.url);
+    await popup.close();
+    await expect(page).toHaveURL("/links");
+    await expect(readyItem.getByText(readyCard.url)).toBeVisible();
+
+    await readyItem
+      .getByRole("button", { name: "Удалить Ready actions article" })
+      .click();
+    await expect(readyItem).toHaveCount(0);
+    await expect(processingItem.getByText(processingCard.url)).toBeVisible();
+    await expect(errorItem.getByText(errorCard.url)).toBeVisible();
+  });
 });
