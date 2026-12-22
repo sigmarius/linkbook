@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { listPageBody } from "../list-page";
 
 async function expectHttpOnlySessionCookie(page: Page) {
   const cookies = await page.context().cookies();
@@ -76,17 +77,15 @@ test.describe("session", () => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: "https://example.com/session-article",
-                status: "ready",
-                title: "Session article",
-                domain: "example.com",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: "https://example.com/session-article",
+              status: "ready",
+              title: "Session article",
+              domain: "example.com",
+            },
+          ]),
         });
         return;
       }

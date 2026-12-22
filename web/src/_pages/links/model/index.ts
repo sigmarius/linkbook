@@ -6,5 +6,6 @@ export type {
   ListLinksResponse,
 } from "./types";
 export { articleHTMLForReading } from "./article-html-for-reading";
+export { linksListHref, parseListPage } from "./list-page";
 export { sanitizeArticleHTML } from "./sanitize-article-html";
 export { validateSaveLinkUrl } from "./validate";

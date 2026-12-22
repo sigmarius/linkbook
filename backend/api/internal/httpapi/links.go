@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 
 	"linkbook/api/internal/link"
 	"linkbook/api/internal/urlnormalize"
@@ -80,30 +81,81 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает карточки ссылок текущего пользователя, новые сверху. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают. Пустой список - пустой массив links.
+// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Ответ содержит links, page, page_size и total. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
 // @Security		BearerAuth
 // @Security		CookieAuth
-// @Success		200	{object}	ListLinksResponse
-// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
-// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Param			page	query		int	false	"Page number starting from 1"
+// @Success		200		{object}	ListLinksResponse
+// @Failure		400		{object}	ErrorBody	"invalid_page"
+// @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		500		{object}	ErrorBody	"internal_error"
 // @Router			/api/links [get]
 func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
 	return func(w http.ResponseWriter, r *http.Request, userID string) {
-		items, err := svc.List(userID)
+		page, err := parseListPageQuery(r.URL.Query())
 		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_page", "page is invalid")
+			return
+		}
+
+		result, err := svc.List(userID, page)
+		if err != nil {
+			if errors.Is(err, link.ErrInvalidPage) {
+				writeError(w, http.StatusBadRequest, "invalid_page", "page is invalid")
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 			return
 		}
 
-		cards := make([]LinkCard, 0, len(items))
-		for i := range items {
-			cards = append(cards, linkCardFromModel(&items[i]))
+		cards := make([]LinkCard, 0, len(result.Items))
+		for i := range result.Items {
+			cards = append(cards, linkCardFromModel(&result.Items[i]))
 		}
-		writeJSON(w, http.StatusOK, ListLinksResponse{Links: cards})
+		writeJSON(w, http.StatusOK, ListLinksResponse{
+			Links:    cards,
+			Page:     result.Page,
+			PageSize: result.PageSize,
+			Total:    result.Total,
+		})
 	}
+}
+
+// parseListPageQuery reads page from the query. A missing page is the first page.
+func parseListPageQuery(query map[string][]string) (int, error) {
+	values, ok := query["page"]
+	if !ok {
+		return 1, nil
+	}
+	raw := ""
+	if len(values) > 0 {
+		raw = values[0]
+	}
+	return parseListPage(raw)
+}
+
+// parseListPage reads the list page query. Only a decimal integer >= 1 is accepted;
+// empty, 0, negatives, leading zeros and junk are invalid.
+func parseListPage(raw string) (int, error) {
+	if raw == "" {
+		return 0, link.ErrInvalidPage
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return 0, link.ErrInvalidPage
+		}
+	}
+	if raw[0] == '0' {
+		return 0, link.ErrInvalidPage
+	}
+	page, err := strconv.Atoi(raw)
+	if err != nil || page < 1 {
+		return 0, link.ErrInvalidPage
+	}
+	return page, nil
 }
 
 // getLinkHandler serves GET /api/links/{id} for the authenticated owner.

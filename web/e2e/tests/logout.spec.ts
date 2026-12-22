@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { listPageBody } from "../list-page";
 
 async function registerAndLogin(
   page: Page,
@@ -60,17 +61,15 @@ test.describe("logout", () => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: "https://example.com/logout-article",
-                status: "ready",
-                title: "Logout article",
-                domain: "example.com",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: "https://example.com/logout-article",
+              status: "ready",
+              title: "Logout article",
+              domain: "example.com",
+            },
+          ]),
         });
         return;
       }

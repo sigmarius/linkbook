@@ -14,6 +14,9 @@ const (
 // ProcessingLimit is how long a saved card may stay in processing before it becomes an error.
 const ProcessingLimit = 2 * time.Minute
 
+// ListPageSize is the fixed number of cards on one library page.
+const ListPageSize = 10
+
 // Link is a saved URL owned by one user.
 type Link struct {
 	ID                   string     `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`

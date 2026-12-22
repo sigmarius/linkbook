@@ -9,4 +9,6 @@ var (
 	ErrAlreadySaved = errors.New("link already saved")
 	// ErrNotFound is returned when the card is missing or belongs to another user.
 	ErrNotFound = errors.New("link not found")
+	// ErrInvalidPage is returned when the list page is not a positive integer.
+	ErrInvalidPage = errors.New("invalid page")
 )

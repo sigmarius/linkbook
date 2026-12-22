@@ -71,8 +71,12 @@ type LinkCard struct {
 }
 
 // ListLinksResponse is returned by GET /api/links.
+// Page is 1-based. PageSize is fixed at 10. Total is the owner's full library size.
 type ListLinksResponse struct {
-	Links []LinkCard `json:"links"`
+	Links    []LinkCard `json:"links"`
+	Page     int        `json:"page" example:"1"`
+	PageSize int        `json:"page_size" example:"10"`
+	Total    int        `json:"total" example:"23"`
 }
 
 // LinkRead is a saved link for the reading screen.

@@ -10,6 +10,9 @@ export type LinkCard = {
 
 export type ListLinksResponse = {
   links: LinkCard[];
+  page: number;
+  page_size: number;
+  total: number;
 };
 
 export type CreateLinkRequest = {
