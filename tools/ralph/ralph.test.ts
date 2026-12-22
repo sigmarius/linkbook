@@ -78,6 +78,7 @@ function envFor(setup: ReturnType<typeof setupRepo>, extra: NodeJS.ProcessEnv = 
     RALPH_GH_STATE: setup.statePath,
     RALPH_MAKE_FAILS: extra.RALPH_MAKE_FAILS || "0",
     RALPH_GROK_STATUS: extra.RALPH_GROK_STATUS || "done",
+    RALPH_NOTIFY: extra.RALPH_NOTIFY || "0",
     ...extra,
   };
 }
@@ -104,13 +105,23 @@ const statePath = process.env.RALPH_GH_STATE;
 const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
 const args = process.argv.slice(2);
 const save = () => fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
-if (args[0] === "issue" && args[1] === "list") {
-  const wantClosed = args.includes("--state") && args[args.indexOf("--state") + 1] === "closed";
-  const picked = state.issues.filter((issue) => wantClosed ? issue.state === "CLOSED" : issue.state === "OPEN");
-  process.stdout.write(JSON.stringify(picked));
+if (args[0] === "api") {
+  const endpoint = args.find((item) => String(item).includes("/issues?")) || "";
+  const wantClosed = /[?&]state=closed(?:&|$)/.test(endpoint);
+  const labelMatch = endpoint.match(/[?&]labels=([^&]+)/);
+  const label = labelMatch ? decodeURIComponent(labelMatch[1]) : "";
+  const stale = process.env.RALPH_GH_STALE_OPEN === "1";
+  const picked = state.issues.filter((issue) => {
+    const hasLabel = !label || (issue.labels || []).some((item) => item.name === label);
+    if (!hasLabel) return false;
+    if (stale && issue.number === 11) return !wantClosed;
+    return wantClosed ? issue.state === "CLOSED" : issue.state === "OPEN";
+  });
+  process.stdout.write(JSON.stringify(args.includes("--slurp") ? [picked] : picked));
 } else if (args[0] === "issue" && args[1] === "view") {
   const issue = state.issues.find((item) => String(item.number) === args[2]);
-  process.stdout.write(JSON.stringify({ state: issue ? issue.state : "OPEN", body: issue ? issue.body : "" }));
+  const staleOpen = process.env.RALPH_GH_STALE_OPEN === "1" && String(args[2]) === "11";
+  process.stdout.write(JSON.stringify({ state: staleOpen ? "OPEN" : (issue ? issue.state : "OPEN"), body: issue ? issue.body : "" }));
 } else if (args[0] === "issue" && args[1] === "close") {
   const issue = state.issues.find((item) => String(item.number) === args[2]);
   if (issue) issue.state = "CLOSED";
@@ -234,6 +245,9 @@ describe("ralph cli", () => {
 
   it("фаза без записи в конфиге проходит dry-run", () => {
     const setup = setupRepo();
+    const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
+    state.issues[0].labels = [{ name: "phase-3" }];
+    writeFileSync(setup.statePath, JSON.stringify(state, null, 2));
     const result = runRalph(["--phase", "3", "--dry-run"], { cwd: setup.repo, env: envFor(setup) });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /ветка фазы: phase-3/);
@@ -289,7 +303,8 @@ describe("ralph loop stubs", () => {
     assert.equal(existsSync(join(runDir(setup.repo), "summary.md")), true);
     assert.match(result.stdout.trim().split(/\r?\n/).at(-1) || "", /summary\.md$/);
     assert.match(readFileSync(join(runDir(setup.repo), "summary.md"), "utf8"), /причина остановки: задачи кончились/);
-    assert.match(state.comments.map((item: { body: string }) => item.body).join("\n"), /Ревью, раунд 1: approve/);
+    assert.match(state.comments.map((item: { body: string }) => item.body).join("\n"), /Ревью, раунд 1/);
+    assert.match(state.comments.map((item: { body: string }) => item.body).join("\n"), /\*\*approve\*\*/);
     assert.match(state.comments.map((item: { body: string }) => item.body).join("\n"), /замечания ревью - выше/);
     const reviewArgs = readFileSync(join(setup.repo, "ralph-review-args.txt"), "utf8");
     assert.match(reviewArgs, /--tools\nread_file,grep,list_dir/);
@@ -297,6 +312,20 @@ describe("ralph loop stubs", () => {
     assert.doesNotMatch(reviewArgs, /--add-dir/);
     const wantReview = process.platform === "win32" ? "off" : "read-only";
     assert.match(reviewArgs, new RegExp(`--sandbox\\n${wantReview}`));
+  });
+
+  it("не берет ту же задачу повторно, если GitHub еще отдает ее открытой", () => {
+    const setup = setupRepo();
+    const result = runRalph(["--phase", "2", "--max-iterations", "3"], {
+      cwd: setup.repo,
+      env: envFor(setup, { RALPH_GH_STALE_OPEN: "1" }),
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const summary = readFileSync(join(runDir(setup.repo), "summary.md"), "utf8");
+    assert.equal((summary.match(/#11 stub task/g) || []).length, 1);
+    const grokCalls = readFileSync(join(setup.repo, "ralph-grok-calls.txt"), "utf8");
+    assert.equal(grokCalls.trim(), "1");
+    assert.match(summary, /причина остановки: задачи кончились/);
   });
 
   it("красная проверка возвращает агента через resume той же сессии", () => {
@@ -631,7 +660,8 @@ describe("ralph loop stubs", () => {
     const state = JSON.parse(readFileSync(setup.statePath, "utf8"));
     assert.equal(state.issues[0].state, "CLOSED");
     const bodies = state.comments.map((item: { body: string }) => item.body).join("\n");
-    assert.match(bodies, /Ревью, раунд 1: approve/);
+    assert.match(bodies, /Ревью, раунд 1/);
+    assert.match(bodies, /\*\*approve\*\*/);
     assert.match(bodies, /agent-change.txt:1/);
     assert.match(bodies, /замечания ревью - выше/);
     assert.doesNotMatch(bodies, /Неблокирующие замечания ревью/);

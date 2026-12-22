@@ -124,9 +124,10 @@ describe("renderReviewComment", () => {
   it("approve без находок", () => {
     const report = { summary: "чисто", criteria: [{ criterion: "сделать stub", met: true, evidence: "тест есть" }], findings: [] };
     const text = renderReviewComment(report, 1, verdict(report, [0, 1]));
-    assert.match(text, /Ревью, раунд 1: approve/);
-    assert.match(text, /✅ сделать stub: тест есть/);
-    assert.match(text, /принято, вливается в ветку фазы/);
+    assert.match(text, /Ревью, раунд 1/);
+    assert.match(text, /\[!TIP\]/);
+    assert.match(text, /\*\*approve\*\* - принято, вливается в ветку фазы/);
+    assert.match(text, /✅ сделать stub\n {2}тест есть/);
     assert.doesNotMatch(text, /возвращено исполнителю/);
   });
 
@@ -137,10 +138,11 @@ describe("renderReviewComment", () => {
       findings: [p1],
     };
     const text = renderReviewComment(report, 2, verdict(report, [0, 1]));
-    assert.match(text, /Ревью, раунд 2: changes/);
-    assert.match(text, /❌ сделать stub: нет теста/);
+    assert.match(text, /Ревью, раунд 2/);
+    assert.match(text, /\[!WARNING\]/);
+    assert.match(text, /\*\*changes\*\* - возвращено исполнителю/);
+    assert.match(text, /❌ сделать stub\n {2}нет теста/);
     assert.match(text, /`a.go:4` - баг/);
-    assert.match(text, /возвращено исполнителю/);
   });
 
   it("прошлые замечания исправлены частично", () => {
