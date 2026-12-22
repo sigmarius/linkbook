@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   PASSWORD_CHANGED_LOGIN_NOTICE,
   SESSION_EXPIRED_LOGIN_NOTICE,
+  closedScreenLostSessionPath,
   loginPathAfterPasswordChange,
   loginPathForAuthFailure,
   shouldShowPasswordChangedNotice,
@@ -45,6 +46,60 @@ describe("shouldShowPasswordChangedNotice", () => {
     assert.equal(
       loginPathAfterPasswordChange(),
       "/login?reason=password_changed",
+    );
+  });
+});
+
+describe("closedScreenLostSessionPath", () => {
+  it("sends explicit logout from a closed screen to guest home", () => {
+    assert.equal(
+      closedScreenLostSessionPath({
+        passwordChangeRedirectPending: false,
+        logoutRedirectPending: true,
+        lastAuthFailureCode: null,
+      }),
+      "/",
+    );
+  });
+
+  it("keeps the password-changed login notice after a successful change", () => {
+    assert.equal(
+      closedScreenLostSessionPath({
+        passwordChangeRedirectPending: true,
+        logoutRedirectPending: false,
+        lastAuthFailureCode: null,
+      }),
+      "/login?reason=password_changed",
+    );
+  });
+
+  it("sends a guest without a secret to login without the expired reason", () => {
+    assert.equal(
+      closedScreenLostSessionPath({
+        passwordChangeRedirectPending: false,
+        logoutRedirectPending: false,
+        lastAuthFailureCode: "unauthorized",
+      }),
+      "/login",
+    );
+    assert.equal(
+      closedScreenLostSessionPath({
+        passwordChangeRedirectPending: false,
+        logoutRedirectPending: false,
+        lastAuthFailureCode: null,
+      }),
+      "/login",
+    );
+  });
+
+  it("keeps the expired-session login notice after session_expired", () => {
+    assert.equal(
+      closedScreenLostSessionPath({
+        passwordChangeRedirectPending: false,
+        logoutRedirectPending: false,
+        lastAuthFailureCode: "session_expired",
+      }),
+      "/login?reason=session_expired",
     );
   });
 });

@@ -5,10 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import {
   LogoutButton,
-  dropBrowserSessionAfterAuthFailure,
-  getLastAuthFailureCode,
-  isPasswordChangeRedirectPending,
-  loginPathAfterPasswordChange,
+  pathAfterClosedScreenLostSession,
   useCurrentUser,
 } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
@@ -23,14 +20,8 @@ export function PasswordChangePage() {
       return;
     }
     if (!session) {
-      // Successful change clears the in-memory user on purpose; keep the login notice.
-      if (isPasswordChangeRedirectPending()) {
-        router.replace(loginPathAfterPasswordChange());
-        return;
-      }
-      router.replace(
-        dropBrowserSessionAfterAuthFailure(getLastAuthFailureCode()),
-      );
+      // Password change and logout clear the user on purpose; keep their own redirects.
+      router.replace(pathAfterClosedScreenLostSession());
     }
   }, [hydrated, session, router]);
 

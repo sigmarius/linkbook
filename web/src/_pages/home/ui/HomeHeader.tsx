@@ -1,10 +1,22 @@
 "use client";
 
-import { LogoutButton, useCurrentUser } from "@/shared/auth";
+import Link from "next/link";
+import { useEffect } from "react";
+import {
+  LogoutButton,
+  clearLogoutRedirectPending,
+  useCurrentUser,
+} from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
 
 export function HomeHeader() {
   const { user, ready } = useCurrentUser();
+
+  useEffect(() => {
+    if (ready && !user) {
+      clearLogoutRedirectPending();
+    }
+  }, [ready, user]);
 
   return (
     <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
@@ -14,6 +26,12 @@ export function HomeHeader() {
           <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
             {user.email}
           </p>
+          <Link
+            href="/password"
+            className="text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            Смена пароля
+          </Link>
           <LogoutButton />
         </div>
       ) : (

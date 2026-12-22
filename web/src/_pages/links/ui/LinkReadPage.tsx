@@ -7,7 +7,7 @@ import { ApiError } from "@/shared/api";
 import {
   LogoutButton,
   dropBrowserSessionAfterAuthFailure,
-  getLastAuthFailureCode,
+  pathAfterClosedScreenLostSession,
   useCurrentUser,
 } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
@@ -36,9 +36,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
       return;
     }
     if (!session) {
-      router.replace(
-        dropBrowserSessionAfterAuthFailure(getLastAuthFailureCode()),
-      );
+      router.replace(pathAfterClosedScreenLostSession());
     }
   }, [hydrated, session, router]);
 
@@ -135,6 +133,12 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
           <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
             {session.email}
           </p>
+          <Link
+            href="/password"
+            className="text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            Смена пароля
+          </Link>
           <LogoutButton />
         </div>
       </header>
