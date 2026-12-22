@@ -22,7 +22,7 @@ type createLinkRequest struct {
 // createLinkHandler saves POST /api/links for the authenticated owner.
 //
 // @Summary		Create link
-// @Description	Сохраняет URL в списке текущего пользователя. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready. Тело запроса не больше 4096 байт.
+// @Description	Сохраняет URL в списке текущего пользователя. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. В ответе 409 есть id существующей карточки, чтобы список мог подсветить ее, если она на текущей странице. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready. Тело запроса не больше 4096 байт.
 // @Tags			Links
 // @ID				createLink
 // @Accept			json
@@ -34,7 +34,7 @@ type createLinkRequest struct {
 // @Failure		400		{object}	ErrorBody	"invalid_body or invalid_url"
 // @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
 // @Failure		403		{object}	ErrorBody	"csrf_rejected"
-// @Failure		409		{object}	ErrorBody	"link_already_saved"
+// @Failure		409		{object}	LinkAlreadySavedBody	"link_already_saved"
 // @Failure		413		{object}	ErrorBody	"invalid_body (body too large)"
 // @Failure		500		{object}	ErrorBody	"internal_error"
 // @Router			/api/links [post]
@@ -68,7 +68,12 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 			case errors.Is(err, link.ErrInvalidURL):
 				writeError(w, http.StatusBadRequest, "invalid_url", "url is invalid")
 			case errors.Is(err, link.ErrAlreadySaved):
-				writeError(w, http.StatusConflict, "link_already_saved", "link is already saved")
+				existingID := ""
+				var already *link.AlreadySavedError
+				if errors.As(err, &already) {
+					existingID = already.ExistingID
+				}
+				writeLinkAlreadySaved(w, existingID)
 			default:
 				writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 			}

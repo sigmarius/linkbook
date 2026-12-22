@@ -10,6 +10,7 @@ import { DeleteLinkButton } from "./DeleteLinkButton";
 
 type LinkCardItemProps = {
   card: LinkCard;
+  highlighted?: boolean;
   onDeleted: (id: string) => void;
 };
 
@@ -55,7 +56,11 @@ function CardActionLink({ action }: { action: CardAction }) {
   );
 }
 
-export function LinkCardItem({ card, onDeleted }: LinkCardItemProps) {
+export function LinkCardItem({
+  card,
+  highlighted = false,
+  onDeleted,
+}: LinkCardItemProps) {
   const ready = card.status === "ready";
   const relativeSaved = formatSavedRelative(card.created_at);
   const exactSaved = formatSavedExact(card.created_at);
@@ -89,7 +94,14 @@ export function LinkCardItem({ card, onDeleted }: LinkCardItemProps) {
   );
 
   return (
-    <article className="flex flex-col gap-3 rounded-[var(--radius)] border border-border bg-card px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+    <article
+      data-highlighted={highlighted ? "true" : undefined}
+      className={`flex flex-col gap-3 rounded-[var(--radius)] border bg-card px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5 ${
+        highlighted
+          ? "border-foreground ring-1 ring-foreground/30"
+          : "border-border"
+      }`}
+    >
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <Link
           href={`/links/${card.id}`}

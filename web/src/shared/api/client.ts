@@ -4,7 +4,12 @@ async function parseErrorBody(response: Response): Promise<ApiError> {
   try {
     const body = (await response.json()) as ErrorBody;
     if (body?.error?.code && body?.error?.message) {
-      return new ApiError(response.status, body.error.code, body.error.message);
+      return new ApiError(
+        response.status,
+        body.error.code,
+        body.error.message,
+        body.error.id,
+      );
     }
   } catch {
     // Non-JSON or unexpected shape - fall through to generic error.

@@ -16,3 +16,14 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 		Error: APIError{Code: code, Message: message},
 	})
 }
+
+// writeLinkAlreadySaved answers 409 with the existing card id for list highlight.
+func writeLinkAlreadySaved(w http.ResponseWriter, existingID string) {
+	writeJSON(w, http.StatusConflict, LinkAlreadySavedBody{
+		Error: LinkAlreadySavedError{
+			Code:    "link_already_saved",
+			Message: "link is already saved",
+			ID:      existingID,
+		},
+	})
+}

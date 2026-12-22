@@ -10,7 +10,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/_pages/register/model/validate.test.ts src/_pages/login/model/validate.test.ts src/_pages/password/model/validate.test.ts src/_pages/links/model/validate.test.ts src/_pages/links/model/list-page.test.ts src/_pages/links/model/saved-date.test.ts src/_pages/links/model/card-actions.test.ts src/_pages/links/model/sanitize-article-html.test.ts src/_pages/links/model/article-html-for-reading.test.ts src/shared/auth/closed-session.test.ts",
+    "test": "node --experimental-strip-types --test src/_pages/register/model/validate.test.ts src/_pages/login/model/validate.test.ts src/_pages/password/model/validate.test.ts src/_pages/links/model/validate.test.ts src/_pages/links/model/list-page.test.ts src/_pages/links/model/saved-date.test.ts src/_pages/links/model/card-actions.test.ts src/_pages/links/model/duplicate-save.test.ts src/_pages/links/model/sanitize-article-html.test.ts src/_pages/links/model/article-html-for-reading.test.ts src/shared/auth/closed-session.test.ts",
     "test:e2e": "playwright test --config=e2e/playwright.config.ts"
   },
   "dependencies": {

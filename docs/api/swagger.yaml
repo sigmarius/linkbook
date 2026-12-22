@@ -43,6 +43,23 @@ components:
           example: ok
           type: string
       type: object
+    httpapi.LinkAlreadySavedBody:
+      properties:
+        error:
+          $ref: '#/components/schemas/httpapi.LinkAlreadySavedError'
+      type: object
+    httpapi.LinkAlreadySavedError:
+      properties:
+        code:
+          example: link_already_saved
+          type: string
+        id:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+        message:
+          example: link is already saved
+          type: string
+      type: object
     httpapi.LinkCard:
       properties:
         created_at:
@@ -264,10 +281,11 @@ paths:
         секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected.
         URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает.
         Повтор того же нормализованного URL дает 409 link_already_saved, дубликата
-        нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_*
-        и ysclid. Успех сразу возвращает карточку в статусе processing, список не
-        ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready.
-        Тело запроса не больше 4096 байт.'
+        нет. В ответе 409 есть id существующей карточки, чтобы список мог подсветить
+        ее, если она на текущей странице. В карточке возвращается нормализованный
+        URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку
+        в статусе processing, список не ждет фоновой обработки. Заголовок появляется
+        позже, когда worker запишет ready. Тело запроса не больше 4096 байт.'
       operationId: createLink
       requestBody:
         content:
@@ -307,7 +325,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/httpapi.ErrorBody'
+                $ref: '#/components/schemas/httpapi.LinkAlreadySavedBody'
           description: link_already_saved
         "413":
           content:
