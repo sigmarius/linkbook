@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from "@/shared/api";
+import { loginPathForAuthFailure } from "./closed-session";
 
 const LEGACY_SESSION_KEY = "linkbook.session";
 /** Other tabs listen for this key; HttpOnly cookie itself is not visible to JS. */
@@ -13,6 +14,8 @@ export type SessionUser = {
 let snapshot: SessionUser | null | undefined;
 let loadPromise: Promise<SessionUser | null> | null = null;
 let logoutSyncReady = false;
+/** Last `/api/users/me` 401 code; closed screens read it after a guest snapshot. */
+let lastAuthFailureCode: string | null = null;
 const listeners = new Set<() => void>();
 
 function canUseStorage(): boolean {
@@ -85,7 +88,21 @@ export function subscribeSession(onStoreChange: () => void): () => void {
 export function rememberUser(user: SessionUser): void {
   dropLegacySessionKey();
   snapshot = user;
+  lastAuthFailureCode = null;
   emit();
+}
+
+/**
+ * 401 code from the latest `/api/users/me` probe.
+ * Closed screens use it because a dead cookie is cleared on that first 401.
+ */
+export function getLastAuthFailureCode(): string | null {
+  return lastAuthFailureCode;
+}
+
+function rememberAuthFailure(code: string): void {
+  lastAuthFailureCode =
+    code === "session_expired" ? "session_expired" : "unauthorized";
 }
 
 /** Clears the in-memory user. Does not call the API. */
@@ -93,6 +110,18 @@ export function clearSession(): void {
   dropLegacySessionKey();
   snapshot = null;
   emit();
+}
+
+/**
+ * Drops the in-memory user after a closed-screen 401 and returns the login path.
+ * Stores the code so a follow-up guest redirect keeps `session_expired` if needed.
+ */
+export function dropBrowserSessionAfterAuthFailure(
+  code: string | null | undefined,
+): string {
+  rememberAuthFailure(code ?? "unauthorized");
+  clearSession();
+  return loginPathForAuthFailure(lastAuthFailureCode);
 }
 
 /**
@@ -115,10 +144,12 @@ async function fetchCurrentUser(): Promise<SessionUser | null> {
   try {
     const user = await apiFetch<SessionUser>("/api/users/me");
     snapshot = user;
+    lastAuthFailureCode = null;
     emit();
     return user;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
+      rememberAuthFailure(error.code);
       snapshot = null;
       emit();
       return null;
@@ -128,13 +159,14 @@ async function fetchCurrentUser(): Promise<SessionUser | null> {
 }
 
 /**
- * Loads the current user from GET /api/users/me once per page lifetime,
- * unless login already filled the in-memory snapshot.
+ * Loads the current user from GET /api/users/me.
+ * A live in-memory user is reused; a guest snapshot is probed again so a later
+ * closed screen sees `unauthorized` after the dead cookie was already cleared.
  */
 export function loadCurrentUser(): Promise<SessionUser | null> {
   dropLegacySessionKey();
   ensureLogoutSync();
-  if (snapshot !== undefined) {
+  if (snapshot) {
     return Promise.resolve(snapshot);
   }
   if (!loadPromise) {

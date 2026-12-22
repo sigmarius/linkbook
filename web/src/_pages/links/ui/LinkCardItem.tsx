@@ -5,7 +5,6 @@ import { DeleteLinkButton } from "./DeleteLinkButton";
 type LinkCardItemProps = {
   card: LinkCard;
   onDeleted: (id: string) => void;
-  onUnauthorized: () => void;
 };
 
 function statusLabel(card: LinkCard): string {
@@ -26,11 +25,7 @@ function deleteLabel(card: LinkCard): string {
   return `Удалить ${name}`;
 }
 
-export function LinkCardItem({
-  card,
-  onDeleted,
-  onUnauthorized,
-}: LinkCardItemProps) {
+export function LinkCardItem({ card, onDeleted }: LinkCardItemProps) {
   const ready = card.status === "ready";
   const body = (
     <>
@@ -67,7 +62,6 @@ export function LinkCardItem({
         id={card.id}
         label={deleteLabel(card)}
         onDeleted={() => onDeleted(card.id)}
-        onUnauthorized={onUnauthorized}
       />
     </article>
   );

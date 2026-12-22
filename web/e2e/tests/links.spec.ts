@@ -24,6 +24,7 @@ test.describe("links", () => {
   test("redirects guests to login", async ({ page }) => {
     await page.goto("/links");
     await expect(page).toHaveURL("/login");
+    await expect(page.getByText("Сессия истекла, войди снова")).toHaveCount(0);
   });
 
   test("saves a valid url, rejects duplicate and invalid url", async ({
@@ -164,6 +165,7 @@ test.describe("links", () => {
   test("redirects guests from reading to login", async ({ page }) => {
     await page.goto("/links/550e8400-e29b-41d4-a716-446655440000");
     await expect(page).toHaveURL("/login");
+    await expect(page.getByText("Сессия истекла, войди снова")).toHaveCount(0);
   });
 
   test("opens a processing card without cleaned article text", async ({

@@ -1,6 +1,6 @@
 # E2E (Playwright)
 
-Сценарии UI Linkbook. Запускать при поднятом стеке (`docker compose up`): frontend `http://localhost:3000`, API `http://localhost:8080`.
+Сценарии UI Linkbook. Запускать при поднятом стеке (`docker compose up`): frontend `http://localhost:3000`, API `http://localhost:8080`. Сценарий истекшей сессии закрывает `sessions.expires_at` через `docker compose exec` в сервис `db`.
 
 Зависимости ставятся вместе с `web` (`npm install` в `web/`).
 

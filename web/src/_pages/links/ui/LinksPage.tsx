@@ -3,7 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api";
-import { LogoutButton, useCurrentUser } from "@/shared/auth";
+import {
+  LogoutButton,
+  dropBrowserSessionAfterAuthFailure,
+  getLastAuthFailureCode,
+  useCurrentUser,
+} from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
 import { listLinks } from "../api/links";
 import type { LinkCard } from "../model";
@@ -28,7 +33,9 @@ export function LinksPage() {
       return;
     }
     if (!session) {
-      router.replace("/login");
+      router.replace(
+        dropBrowserSessionAfterAuthFailure(getLastAuthFailureCode()),
+      );
     }
   }, [hydrated, session, router]);
 
@@ -51,7 +58,7 @@ export function LinksPage() {
           return;
         }
         if (error instanceof ApiError && error.status === 401) {
-          router.replace("/login");
+          router.replace(dropBrowserSessionAfterAuthFailure(error.code));
           return;
         }
         setLoadError("Не удалось загрузить список. Попробуй позже.");
@@ -88,7 +95,7 @@ export function LinksPage() {
             return;
           }
           if (error instanceof ApiError && error.status === 401) {
-            router.replace("/login");
+            router.replace(dropBrowserSessionAfterAuthFailure(error.code));
           }
         });
     }, 2500);
@@ -172,11 +179,7 @@ export function LinksPage() {
           <ul className="flex flex-col gap-3">
             {links.map((card) => (
               <li key={card.id}>
-                <LinkCardItem
-                  card={card}
-                  onDeleted={onDeleted}
-                  onUnauthorized={() => router.replace("/login")}
-                />
+                <LinkCardItem card={card} onDeleted={onDeleted} />
               </li>
             ))}
           </ul>

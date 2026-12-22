@@ -7,7 +7,11 @@ export const metadata: Metadata = {
   description: "Войди в Linkbook по email и паролю",
 };
 
-export function LoginPage() {
+type LoginPageProps = {
+  reason?: string;
+};
+
+export function LoginPage({ reason }: LoginPageProps) {
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
@@ -63,7 +67,7 @@ export function LoginPage() {
 
         <section className="flex flex-col justify-center">
           <div className="mx-auto w-full max-w-md">
-            <LoginForm />
+            <LoginForm reason={reason} />
           </div>
         </section>
       </main>

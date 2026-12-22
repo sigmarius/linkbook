@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "@/shared/api";
+import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
 import { ArrowUpRight, Button, Input, Label } from "@/shared/ui";
 import { createLink } from "../api/links";
 import { validateSaveLinkUrl, type LinkCard } from "../model";
@@ -16,8 +18,6 @@ function mapApiError(error: ApiError): string {
       return "Некорректный URL";
     case "link_already_saved":
       return "Эта ссылка уже сохранена";
-    case "unauthorized":
-      return "Нужно войти, чтобы сохранить ссылку";
     case "invalid_body":
       return "Некорректное тело запроса";
     default:
@@ -26,6 +26,7 @@ function mapApiError(error: ApiError): string {
 }
 
 export function SaveLinkForm({ onSaved }: SaveLinkFormProps) {
+  const router = useRouter();
   const idPrefix = useId();
   const errorId = `${idPrefix}-url-error`;
   const [url, setUrl] = useState("");
@@ -49,6 +50,10 @@ export function SaveLinkForm({ onSaved }: SaveLinkFormProps) {
       setUrl("");
       onSaved(card);
     } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace(dropBrowserSessionAfterAuthFailure(caught.code));
+        return;
+      }
       if (caught instanceof ApiError) {
         setError(mapApiError(caught));
       } else {
