@@ -45,6 +45,9 @@ components:
       type: object
     httpapi.LinkCard:
       properties:
+        created_at:
+          example: "2026-12-22T14:16:00Z"
+          type: string
         domain:
           example: example.com
           type: string
@@ -194,14 +197,15 @@ paths:
         опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных
         и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает
         400 invalid_poll. Обычный фильтр processing без poll остается страницей из
-        10. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page.
-        Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll.
-        Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная
-        обработка переводится в error. Принимает cookie или Bearer серверной сессии.
-        В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready
-        или error. При ready в карточке есть заголовок и домен источника. Без секрета
-        отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки
-        в список не попадают.'
+        10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at
+        в RFC3339; относительную и точную дату клиент считает сам. Невалидный page
+        дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный
+        poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот
+        же total. Перед выборкой просроченная обработка переводится в error. Принимает
+        cookie или Bearer серверной сессии. В поле url - нормализованный адрес без
+        трекинг-меток. Статус processing, ready или error. При ready в карточке есть
+        заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. Чужие карточки в список не попадают.'
       operationId: listLinks
       parameters:
       - description: Page number starting from 1

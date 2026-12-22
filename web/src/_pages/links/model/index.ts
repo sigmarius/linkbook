@@ -17,5 +17,6 @@ export {
   rememberedLinksListHref,
   type ListStatusFilter,
 } from "./list-page";
+export { formatSavedExact, formatSavedRelative } from "./saved-date";
 export { sanitizeArticleHTML } from "./sanitize-article-html";
 export { validateSaveLinkUrl } from "./validate";
