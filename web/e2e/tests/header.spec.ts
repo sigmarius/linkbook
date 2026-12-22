@@ -71,7 +71,8 @@ async function mockReadyArticle(page: Page, cardId: string, title: string) {
 }
 
 async function expectSignedInHeader(page: Page, email: string) {
-  await expect(page.getByText(email)).toBeVisible();
+  // Home also repeats the email in the main "Вы вошли как ..." line.
+  await expect(page.getByRole("banner").getByText(email)).toBeVisible();
   await expect(page.getByRole("link", { name: "Смена пароля" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
 }

@@ -19,6 +19,9 @@ components:
           maxLength: 72
           minLength: 8
           type: string
+      required:
+      - current_password
+      - new_password
       type: object
     httpapi.CreateLinkRequest:
       properties:

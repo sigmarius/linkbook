@@ -26,8 +26,8 @@ type LoginUser struct {
 
 // ChangePasswordRequest is the JSON body for POST /api/users/password.
 type ChangePasswordRequest struct {
-	CurrentPassword string `json:"current_password" example:"password1"`
-	NewPassword     string `json:"new_password" example:"password2" minLength:"8" maxLength:"72"`
+	CurrentPassword string `json:"current_password" binding:"required" example:"password1"`
+	NewPassword     string `json:"new_password" binding:"required" example:"password2" minLength:"8" maxLength:"72"`
 }
 
 // LoginResponse is returned after a successful login.

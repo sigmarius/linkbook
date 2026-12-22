@@ -27,6 +27,10 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "current_password",
+                    "new_password"
+                ],
                 "type": "object"
             },
             "httpapi.CreateLinkRequest": {

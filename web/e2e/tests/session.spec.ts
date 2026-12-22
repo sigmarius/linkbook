@@ -46,7 +46,7 @@ test.describe("session", () => {
     const loginListRequest = await listAfterLogin;
     await expectSessionCookieOnRequest(loginListRequest);
 
-    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await expectHttpOnlySessionCookie(page);
 
     const listAfterReload = page.waitForRequest(
@@ -60,14 +60,14 @@ test.describe("session", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Мои ссылки" }),
     ).toBeVisible();
-    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await expectHttpOnlySessionCookie(page);
 
     await page.goto("/");
-    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL("/");
-    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await expect(page.getByRole("link", { name: "Мои ссылки" })).toBeVisible();
 
     await page.route("**/api/links", async (route) => {
@@ -110,10 +110,11 @@ test.describe("session", () => {
     await page.goto("/links");
     await page.getByRole("link", { name: /Session article/ }).click();
     await expect(page).toHaveURL(`/links/${cardId}`);
-    await expect(page.getByText(email)).toBeVisible();
+    // Client navigation can leave the previous /links header in a hidden tree.
+    await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(`/links/${cardId}`);
-    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await expect(page.getByText("Readable after reload.")).toBeVisible();
     await expectHttpOnlySessionCookie(page);
   });

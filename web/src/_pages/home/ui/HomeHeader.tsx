@@ -13,10 +13,12 @@ export function HomeHeader() {
   const { user, ready } = useCurrentUser();
 
   useEffect(() => {
-    if (ready && !user) {
+    // Guest chrome is already on `/` before `/me` returns. Clear immediately so
+    // leaving home during that probe does not keep sending `/links` back here.
+    if (!user) {
       clearLogoutRedirectPending();
     }
-  }, [ready, user]);
+  }, [user]);
 
   return (
     <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">

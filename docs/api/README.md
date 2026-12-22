@@ -21,6 +21,7 @@ ReDoc в браузере (когда поднят `docker compose up`): [http:/
 | `POST` | `/api/users/login` | Вход: cookie `linkbook_session` и `access_token` той же серверной сессии на 30 дней |
 | `GET` | `/api/users/me` | Текущий пользователь (`id`, `email`) по cookie или Bearer |
 | `POST` | `/api/users/logout` | Выход: удаляет текущую сессию и очищает cookie; другие сессии пользователя живут |
+| `POST` | `/api/users/password` | Смена пароля: проверяет текущий, пишет новый хэш и закрывает все сессии пользователя |
 | `POST` | `/api/links` | Сохранить ссылку (cookie или Bearer) |
 | `GET` | `/api/links` | Список карточек текущего пользователя (cookie или Bearer) |
 | `GET` | `/api/links/{id}` | Карточка для чтения: при `ready` заголовок и очищенный HTML (cookie или Bearer) |

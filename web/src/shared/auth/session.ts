@@ -148,8 +148,9 @@ export function isPasswordChangeRedirectPending(): boolean {
 }
 
 /**
- * Guest home is on screen after logout, so a later closed screen can send
- * the guest to `/login` again.
+ * Guest home is mounted after logout, so a later closed screen can send
+ * the guest to `/login` again. Call as soon as `/` is on screen, without
+ * waiting for `/api/users/me`.
  */
 export function clearLogoutRedirectPending(): void {
   logoutRedirectPending = false;

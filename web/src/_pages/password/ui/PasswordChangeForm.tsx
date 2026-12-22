@@ -139,6 +139,12 @@ export function PasswordChangeForm() {
     event.preventDefault();
   }
 
+  // Keep focus in the field so blur does not insert an error and move the submit
+  // button between mousedown and click. The first submit must reach the form.
+  function onSubmitMouseDown(event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -255,11 +261,9 @@ export function PasswordChangeForm() {
           }
           onBlur={() => onBlurField("currentPassword")}
         />
-        {errors.currentPassword ? (
-          <p id={currentPasswordErrorId} className="text-sm text-danger">
-            {errors.currentPassword}
-          </p>
-        ) : null}
+        <p id={currentPasswordErrorId} className="min-h-5 text-sm text-danger">
+          {errors.currentPassword ?? ""}
+        </p>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -320,17 +324,19 @@ export function PasswordChangeForm() {
           }
           onBlur={() => onBlurField("newPasswordConfirm")}
         />
-        {errors.newPasswordConfirm ? (
-          <p id={newPasswordConfirmErrorId} className="text-sm text-danger">
-            {errors.newPasswordConfirm}
-          </p>
-        ) : null}
+        <p
+          id={newPasswordConfirmErrorId}
+          className="min-h-5 text-sm text-danger"
+        >
+          {errors.newPasswordConfirm ?? ""}
+        </p>
       </div>
 
       <Button
         type="submit"
         disabled={pending}
         className="w-full justify-between"
+        onMouseDown={onSubmitMouseDown}
       >
         <span>{pending ? "Сохраняю..." : "Сменить пароль"}</span>
         <ArrowUpRight className="size-4" />
