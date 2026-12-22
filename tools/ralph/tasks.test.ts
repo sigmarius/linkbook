@@ -115,9 +115,28 @@ describe("formatIssueComment", () => {
     const text = formatIssueComment(
       "Сделал сессию. Закрытые критерии: После входа остается в аккаунте; Шапка показывает email\n\nзамечания ревью - выше",
     );
-    assert.match(text, /- После входа остается в аккаунте\n- Шапка показывает email/);
-    assert.match(text, /замечания ревью - выше/);
+    assert.match(text, /- После входа остается в аккаунте\n- Шапка показывает email\n/);
+    assert.match(text, /\nзамечания ревью - выше\n/);
+    assert.doesNotMatch(text, /email замечания ревью/);
     assert.doesNotMatch(text, /- замечания ревью/);
+  });
+
+  it("не режет критерий, если точка с запятой внутри пункта чеклиста", () => {
+    const issueBody = [
+      "## Критерии готовности",
+      "- [ ] Логин отдает access_token; Postman проходит",
+      "- [ ] Шапка показывает email",
+      "## Зависимости",
+      "нет",
+    ].join("\n");
+    const text = formatIssueComment(
+      "Сделал сессию. Закрытые критерии: Логин отдает access_token; Postman проходит; Шапка показывает email\n\nзамечания ревью - выше",
+      issueBody,
+    );
+    assert.match(text, /- Логин отдает access_token; Postman проходит\n- Шапка показывает email\n/);
+    assert.doesNotMatch(text, /^- Postman проходит$/m);
+    assert.match(text, /\nзамечания ревью - выше\n/);
+    assert.doesNotMatch(text, /email замечания ревью/);
   });
 
   it("сохраняет причину стопа без списка критериев", () => {

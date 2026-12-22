@@ -155,9 +155,20 @@ async function ghOk(args: string[], cwd: string): Promise<string> {
 }
 
 const CRITERIA_HEAD = /Закрытые критерии(?: готовности)?\s*:\s*/i;
-const REVIEW_NOTE = /^замечания ревью\b/i;
+// `\b` в JS не считает кириллицу словом, поэтому граница - пробел или конец строки.
+const REVIEW_NOTE = /^замечания ревью(?:\s|$)/i;
 
-function criterionItems(rest: string): { items: string[]; notes: string[] } {
+function readyCriteria(issueBody: string): string[] {
+  const match = READY_HEAD.exec(issueBody);
+  if (!match) return [];
+  const start = match.index + match[0].length;
+  const rest = issueBody.slice(start);
+  const next = rest.search(/^##\s+/m);
+  const section = next >= 0 ? rest.slice(0, next) : rest;
+  return [...section.matchAll(/^\s*[-*]\s+\[[ xX]\]\s+(.*)$/gm)].map((item) => item[1].trim()).filter(Boolean);
+}
+
+function criterionItems(rest: string, issueBody = ""): { items: string[]; notes: string[] } {
   const notes: string[] = [];
   const lines = rest
     .split(/\r?\n/)
@@ -169,6 +180,8 @@ function criterionItems(rest: string): { items: string[]; notes: string[] } {
       return false;
     });
   const source = lines.join(" ");
+  const known = readyCriteria(issueBody).filter((label) => source.includes(label));
+  if (known.length > 0) return { items: known, notes };
   const parts = source.includes(";") ? source.split(/\s*;\s*/) : lines;
   return {
     items: parts.map((item) => item.replace(/^[.\s]+|[.\s]+$/g, "")).filter(Boolean),
@@ -177,12 +190,12 @@ function criterionItems(rest: string): { items: string[]; notes: string[] } {
 }
 
 /** Собирает markdown-комментарий issue: абзац отчета и список критериев. */
-export function formatIssueComment(body: string): string {
+export function formatIssueComment(body: string, issueBody = ""): string {
   const trimmed = body.trim();
   const match = CRITERIA_HEAD.exec(trimmed);
   if (!match) return `## Ralph\n\n${trimmed}\n`;
   const intro = trimmed.slice(0, match.index).trim();
-  const { items, notes } = criterionItems(trimmed.slice(match.index + match[0].length));
+  const { items, notes } = criterionItems(trimmed.slice(match.index + match[0].length), issueBody);
   const blocks = [
     "## Ralph",
     "",
@@ -206,7 +219,8 @@ function writeMarkdown(name: string, body: string): string {
 }
 
 export async function commentIssue(num: number, body: string, cwd: string): Promise<void> {
-  const path = writeMarkdown(`ralph-comment-${num}.md`, formatIssueComment(body));
+  const data = (await ghJson(["issue", "view", String(num), "--json", "body"], cwd)) as { body?: string };
+  const path = writeMarkdown(`ralph-comment-${num}.md`, formatIssueComment(body, data.body || ""));
   await ghOk(["issue", "comment", String(num), "--body-file", path], cwd);
 }
 
