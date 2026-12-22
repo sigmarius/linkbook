@@ -11,7 +11,11 @@ import {
   type MouseEvent,
 } from "react";
 import { ApiError } from "@/shared/api";
-import { rememberUser } from "@/shared/auth";
+import {
+  SESSION_EXPIRED_LOGIN_NOTICE,
+  rememberUser,
+  shouldShowSessionExpiredNotice,
+} from "@/shared/auth";
 import { ArrowUpRight, Button, Input, Label } from "@/shared/ui";
 import { loginUser } from "../api/login";
 import {
@@ -51,8 +55,13 @@ function hasFieldErrors(errors: LoginFieldErrors): boolean {
   return Boolean(errors.email || errors.password || errors.form);
 }
 
-export function LoginForm() {
+type LoginFormProps = {
+  reason?: string;
+};
+
+export function LoginForm({ reason }: LoginFormProps) {
   const router = useRouter();
+  const sessionExpired = shouldShowSessionExpiredNotice(reason);
   const idPrefix = useId();
   const emailErrorId = `${idPrefix}-email-error`;
   const passwordErrorId = `${idPrefix}-password-error`;
@@ -174,6 +183,12 @@ export function LoginForm() {
           Email и пароль - и вы в своей библиотеке.
         </p>
       </div>
+
+      {sessionExpired ? (
+        <p role="status" className="text-sm leading-6 text-foreground">
+          {SESSION_EXPIRED_LOGIN_NOTICE}
+        </p>
+      ) : null}
 
       {showSummary ? (
         <div

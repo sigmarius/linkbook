@@ -21,5 +21,6 @@ test.describe("home", () => {
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("link", { name: "Вход" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Регистрация" })).toBeVisible();
+    await expect(page.getByText("Сессия истекла, войди снова")).toHaveCount(0);
   });
 });

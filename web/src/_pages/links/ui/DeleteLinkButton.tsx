@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@/shared/api";
+import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
 import { Button } from "@/shared/ui";
 import { deleteLink } from "../api/links";
 
@@ -9,7 +11,6 @@ type DeleteLinkButtonProps = {
   id: string;
   label: string;
   onDeleted: () => void;
-  onUnauthorized: () => void;
   onDeletingChange?: (deleting: boolean) => void;
 };
 
@@ -17,9 +18,9 @@ export function DeleteLinkButton({
   id,
   label,
   onDeleted,
-  onUnauthorized,
   onDeletingChange,
 }: DeleteLinkButtonProps) {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
@@ -33,7 +34,7 @@ export function DeleteLinkButton({
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         onDeletingChange?.(false);
-        onUnauthorized();
+        router.replace(dropBrowserSessionAfterAuthFailure(caught.code));
         return;
       }
       // Owner 404 means the card is already gone: another tab, retry, or stale list.

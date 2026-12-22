@@ -4,7 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api";
-import { LogoutButton, useCurrentUser } from "@/shared/auth";
+import {
+  LogoutButton,
+  dropBrowserSessionAfterAuthFailure,
+  getLastAuthFailureCode,
+  useCurrentUser,
+} from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
 import { getLink } from "../api/links";
 import {
@@ -31,7 +36,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
       return;
     }
     if (!session) {
-      router.replace("/login");
+      router.replace(
+        dropBrowserSessionAfterAuthFailure(getLastAuthFailureCode()),
+      );
     }
   }, [hydrated, session, router]);
 
@@ -60,7 +67,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             return;
           }
           if (error instanceof ApiError && error.status === 401) {
-            router.replace("/login");
+            router.replace(dropBrowserSessionAfterAuthFailure(error.code));
             return;
           }
           if (error instanceof ApiError && error.status === 404) {
@@ -145,7 +152,6 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
               id={card.id}
               label={deleteLabel}
               onDeleted={() => router.replace("/links")}
-              onUnauthorized={() => router.replace("/login")}
               onDeletingChange={(deleting) => {
                 deletingRef.current = deleting;
               }}
