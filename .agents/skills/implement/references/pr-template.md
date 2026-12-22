@@ -28,6 +28,8 @@
 Closes #<номер issue>
 ```
 
+На PR ставь milestone той же issue: `gh pr create --milestone <slug>`. Если у issue нет milestone - остановись и не создавай PR без него.
+
 ## Как заполнять разделы
 
 - **Что сделано** - по пунктам, результат, не пересказ diff.

@@ -28,15 +28,18 @@ export function artifact(dir: string, attempt: number, kind: "prompt" | "events"
   return join(dir, names[kind]);
 }
 
-export function renderPrompt(issue: Issue): string {
+export function renderPrompt(issue: Issue, progressPath: string): string {
   return readFileSync(join(here, "ralph.md"), "utf8")
     .replaceAll("{{number}}", String(issue.number))
     .replaceAll("{{title}}", issue.title)
-    .replaceAll("{{body}}", issue.body || "");
+    .replaceAll("{{body}}", issue.body || "")
+    .replaceAll("{{progress}}", progressPath);
 }
 
-function renderFixPrompt(issue: Issue, log: string, review?: string): string {
-  return review ? renderReviewFix(issue.number, review) : renderCheckFix(issue.number, log);
+function renderFixPrompt(issue: Issue, progressPath: string, log: string, review?: string): string {
+  return review
+    ? renderReviewFix(issue.number, review, progressPath)
+    : renderCheckFix(issue.number, log, progressPath);
 }
 
 function agentFailure(run: { code: number; text: string; stderr: string; stopReason: string | null; error: string | null }, parseError?: string): string {
@@ -103,13 +106,14 @@ export async function returnToAgent(opts: {
   logPath: string;
   review?: string;
   logTail: string;
+  progressPath: string;
 }): Promise<AgentAsk & { attempt: number }> {
-  const fixPrompt = renderFixPrompt(opts.issue, opts.logTail, opts.review);
+  const fixPrompt = renderFixPrompt(opts.issue, opts.progressPath, opts.logTail, opts.review);
   if (!opts.sessionId) {
     appendRunLog(opts.review ? "sessionId не найден, холодный старт с замечаниями ревью" : "sessionId не найден, холодный старт с логом проверки");
     const started = await askAgent({
       cwd: opts.cwd, dir: opts.dir, issue: opts.issue, attempt: opts.attempt,
-      prompt: `${renderPrompt(opts.issue)}\n\n${fixPrompt}`,
+      prompt: `${renderPrompt(opts.issue, opts.progressPath)}\n\n${fixPrompt}`,
     });
     return { ...started, attempt: opts.attempt };
   }
@@ -122,7 +126,7 @@ export async function returnToAgent(opts: {
   const fallbackAttempt = opts.attempt + 1;
   const started = await askAgent({
     cwd: opts.cwd, dir: opts.dir, issue: opts.issue, attempt: fallbackAttempt,
-    prompt: `${renderPrompt(opts.issue)}\n\n${fixPrompt}`,
+    prompt: `${renderPrompt(opts.issue, opts.progressPath)}\n\n${fixPrompt}`,
   });
   return { ...started, attempt: fallbackAttempt, usage: addUsage(resumed.usage, started.usage) };
 }

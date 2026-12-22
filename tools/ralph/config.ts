@@ -5,7 +5,18 @@ import { parseReviewConfig, type ReviewCfg } from "./review-parse.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-export type PhaseCfg = { label: string; branch: string; maxIterations: number; checks: string[] };
+export type PhaseCfg = {
+  feature: string;
+  phase: string;
+  label: string;
+  branch: string;
+  milestone: string;
+  progressPath: string;
+  maxIterations: number;
+  checks: string[];
+};
+
+const LABEL_MAX = 50;
 export type LoopCfg = PhaseCfg & {
   maxFixAttempts: number;
   maxConsecutiveFailures: number;
@@ -50,6 +61,14 @@ export function parsePhase(value: string): string {
   return value;
 }
 
+/** Slug плана: kebab-case, как в `docs/plans/<slug>.md`. */
+export function parseFeature(value: string): string {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) {
+    throw new Error("фича должна быть slug плана в kebab-case");
+  }
+  return value;
+}
+
 /** Команды preflight и проверки задачи. Пустой список или не-строка - ошибка конфига. */
 export function parseChecks(value: unknown): string[] {
   if (!Array.isArray(value) || value.length === 0 || value.some((item) => typeof item !== "string" || item.trim() === "")) {
@@ -58,10 +77,29 @@ export function parseChecks(value: unknown): string[] {
   return value;
 }
 
-/** Метка issues и ветка фазы собираются из номера: конфиг от фазы не зависит. */
-export function phaseNames(phase: string): { label: string; branch: string } {
-  const name = `phase-${phase}`;
-  return { label: name, branch: name };
+/** Метка, ветка, milestone и журнал собираются из slug фичи и номера фазы. */
+export function phaseNames(feature: string, phase: string): {
+  feature: string;
+  phase: string;
+  label: string;
+  branch: string;
+  milestone: string;
+  progressPath: string;
+} {
+  const parsedFeature = parseFeature(feature);
+  const parsedPhase = parsePhase(phase);
+  const name = `${parsedFeature}-phase-${parsedPhase}`;
+  if (name.length > LABEL_MAX) {
+    throw new Error(`метка ${name} длиннее ${LABEL_MAX} символов`);
+  }
+  return {
+    feature: parsedFeature,
+    phase: parsedPhase,
+    label: name,
+    branch: name,
+    milestone: parsedFeature,
+    progressPath: `docs/ralph/progress/${name}.md`,
+  };
 }
 
 /** CLI `--max-iterations`: та же проверка, что у числовых полей конфига. */
@@ -72,8 +110,8 @@ export function parseMaxIterationsFlag(value: string): number {
   return Number(value);
 }
 
-export function loadConfig(phase: string): LoopCfg {
-  const parsedPhase = parsePhase(phase);
+export function loadConfig(feature: string, phase: string): LoopCfg {
+  const names = phaseNames(feature, phase);
   const path = process.env.RALPH_CONFIG || join(here, "ralph.config.json");
   const raw = JSON.parse(readFileSync(path, "utf8")) as {
     maxIterations?: unknown;
@@ -85,7 +123,7 @@ export function loadConfig(phase: string): LoopCfg {
     review?: unknown;
   };
   return {
-    ...phaseNames(parsedPhase),
+    ...names,
     maxIterations: parsePositiveInt("maxIterations", raw.maxIterations),
     checks: parseChecks(raw.checks),
     maxFixAttempts: parseMaxFixAttempts(raw.maxFixAttempts),

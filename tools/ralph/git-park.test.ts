@@ -20,8 +20,8 @@ function setupRepo() {
   writeFileSync(join(repo, "README.md"), "init\n");
   git(repo, ["add", "-A"]);
   git(repo, ["commit", "-m", "chore: init"]);
-  git(repo, ["switch", "-c", "phase-2"]);
-  git(repo, ["switch", "-c", "issue-11-phase-2"]);
+  git(repo, ["switch", "-c", "demo-feature-phase-2"]);
+  git(repo, ["switch", "-c", "issue-11-demo-feature-phase-2"]);
   return repo;
 }
 
@@ -43,10 +43,10 @@ describe("parkFailedChanges", () => {
   it("прячет untracked в stash и возвращает на фазу", async () => {
     const repo = setupRepo();
     writeFileSync(join(repo, "agent-change.txt"), "work\n");
-    const sha = await parkFailedChanges(11, "phase-2", repo);
+    const sha = await parkFailedChanges(11, "demo-feature-phase-2", repo);
     assert.ok(sha);
     assert.equal(git(repo, ["status", "--porcelain"]).trim(), "");
-    assert.equal(git(repo, ["branch", "--show-current"]).trim(), "phase-2");
+    assert.equal(git(repo, ["branch", "--show-current"]).trim(), "demo-feature-phase-2");
     assert.match(git(repo, ["stash", "list"]), /ralph failed #11/);
     git(repo, ["stash", "apply", sha as string]);
     assert.match(git(repo, ["status", "--porcelain"]), /agent-change.txt/);

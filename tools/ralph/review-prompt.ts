@@ -28,12 +28,18 @@ function fixSection(kind: "check" | "review"): string {
   return kind === "check" ? raw.slice(0, at).trimEnd() + "\n" : raw.slice(at + REVIEW_MARK.length).trimStart();
 }
 
-export function renderCheckFix(number: number, log: string): string {
-  return fixSection("check").replaceAll("{{number}}", String(number)).replaceAll("{{log}}", log);
+export function renderCheckFix(number: number, log: string, progressPath = "docs/ralph/progress.md"): string {
+  return fixSection("check")
+    .replaceAll("{{number}}", String(number))
+    .replaceAll("{{log}}", log)
+    .replaceAll("{{progress}}", progressPath);
 }
 
-export function renderReviewFix(number: number, review: string): string {
-  return fixSection("review").replaceAll("{{number}}", String(number)).replaceAll("{{review}}", review);
+export function renderReviewFix(number: number, review: string, progressPath = "docs/ralph/progress.md"): string {
+  return fixSection("review")
+    .replaceAll("{{number}}", String(number))
+    .replaceAll("{{review}}", review)
+    .replaceAll("{{progress}}", progressPath);
 }
 
 function findingLine(item: ReviewFinding): string {

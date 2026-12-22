@@ -8,7 +8,7 @@ import { addUsage, emptyUsage, type TokenUsage } from "./summary.ts";
 import { commentIssueRaw, type Issue } from "./tasks.ts";
 
 export type ReviewStep =
-  | { kind: "approve"; usage: TokenUsage }
+  | { kind: "approve"; usage: TokenUsage; verdict: ReviewVerdict }
   | { kind: "changes"; notes: string; verdict: ReviewVerdict; usage: TokenUsage }
   | { kind: "stop"; error: string; usage: TokenUsage };
 
@@ -56,7 +56,7 @@ export async function reviewChanges(opts: {
   appendRunLog(reviewLogLine(opts.round, reviewed.report, judged.outcome));
   await publishReview(opts.issue, renderReviewComment(reviewed.report, opts.round, judged, opts.previous), opts.cwd);
   if (judged.outcome === "changes") return { kind: "changes", notes: formatReviewNotes(judged), verdict: judged, usage };
-  return { kind: "approve", usage };
+  return { kind: "approve", usage, verdict: judged };
 }
 
 export function addReviewUsage(total: TokenUsage, step: ReviewStep): TokenUsage {

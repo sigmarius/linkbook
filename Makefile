@@ -1,9 +1,13 @@
-PHASE ?= 2
-
 .PHONY: ralph check test ralph-test
 
 ralph:
-	node tools/ralph/ralph.ts --phase $(PHASE)
+ifndef FEATURE
+	$(error нужен FEATURE=<slug плана>)
+endif
+ifndef PHASE
+	$(error нужен PHASE=<номер фазы>)
+endif
+	node tools/ralph/ralph.ts --feature $(FEATURE) --phase $(PHASE)
 
 ralph-test:
 	node --test tools/ralph/*.test.ts

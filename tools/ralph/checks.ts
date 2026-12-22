@@ -1,7 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendRunLog, run } from "./exec.ts";
-import { isDirty } from "./git.ts";
 
 const MAKE_FALLBACK: Record<string, string[]> = {
   "make check": [
@@ -27,11 +26,6 @@ const POSTMAN_LOGIN = "60905167-9ba01880-a3e5-4a53-8339-e4ac8cefed96";
 const POSTMAN_WORKSPACE = "8d856386-7322-4b25-865c-3df92b344025";
 
 export type CheckResult = { ok: boolean; log: string };
-
-/** Проверяет, что агент оставил изменения в рабочей копии. */
-export async function workingTreeDirty(cwd: string): Promise<boolean> {
-  return isDirty(cwd);
-}
 
 async function makeMissing(command: string, cwd: string): Promise<boolean> {
   if (!command.startsWith("make ")) return false;
