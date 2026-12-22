@@ -11,6 +11,8 @@ import (
 	"linkbook/api/internal/ratelimit"
 	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
+
+	"gorm.io/gorm"
 )
 
 // Caps auth JSON so huge email/password strings cannot be buffered into memory.
@@ -24,6 +26,11 @@ type registerRequest struct {
 type loginRequest struct {
 	Email    *string `json:"email"`
 	Password *string `json:"password"`
+}
+
+type changePasswordRequest struct {
+	CurrentPassword *string `json:"current_password"`
+	NewPassword     *string `json:"new_password"`
 }
 
 // registerUserHandler registers POST /api/users/register.
@@ -227,6 +234,87 @@ func logoutHandler(sessions *session.Store) func(http.ResponseWriter, *http.Requ
 			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 			return
 		}
+		clearSessionCookie(w)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// changePasswordHandler serves POST /api/users/password for the current user.
+//
+// @Summary		Change password
+// @Description	Проверяет текущий пароль и пишет новый хэш по правилам регистрации: 8..72 руны и не больше 72 байт UTF-8. Повтор нового пароля проверяет форма, API его не принимает. Неверный текущий пароль дает 400 invalid_current_password, не 401: сессия жива, пароль не меняется. Новый пароль вне правил дает 400 invalid_password. Успех в одной транзакции пишет новый хэш и удаляет все сессии пользователя, очищает cookie текущей сессии и не выполняет автоматический вход. Принимает cookie или Bearer. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Запросы без Origin и Sec-Fetch-Site, как из Postman, CSRF не режет. Успех возвращает 204 без тела. После успеха старый cookie и старый Bearer всех сессий этого пользователя больше не открывают закрытый API.
+// @Tags			Users
+// @ID				changePassword
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Security		CookieAuth
+// @Param			body	body		ChangePasswordRequest	true	"Current and new password"
+// @Success		204		"No Content"
+// @Failure		400		{object}	ErrorBody	"invalid_body, invalid_current_password, or invalid_password"
+// @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403		{object}	ErrorBody	"csrf_rejected"
+// @Failure		413		{object}	ErrorBody	"invalid_body (body too large)"
+// @Failure		500		{object}	ErrorBody	"internal_error"
+// @Router			/api/users/password [post]
+func changePasswordHandler(svc *user.Service, gdb *gorm.DB) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+
+		var req changePasswordRequest
+		dec := json.NewDecoder(r.Body)
+		if err := dec.Decode(&req); err != nil {
+			var maxBytesErr *http.MaxBytesError
+			switch {
+			case errors.Is(err, io.EOF):
+				writeError(w, http.StatusBadRequest, "invalid_body", "request body is required")
+			case errors.As(err, &maxBytesErr):
+				writeError(w, http.StatusRequestEntityTooLarge, "invalid_body", "request body is too large")
+			default:
+				writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+			}
+			return
+		}
+
+		if req.CurrentPassword == nil {
+			writeError(w, http.StatusBadRequest, "invalid_current_password", "current password is required")
+			return
+		}
+		if req.NewPassword == nil {
+			writeError(w, http.StatusBadRequest, "invalid_password", "password is required")
+			return
+		}
+
+		if err := svc.CheckCurrentPassword(userID, *req.CurrentPassword); err != nil {
+			if errors.Is(err, user.ErrInvalidCurrentPassword) {
+				writeError(w, http.StatusBadRequest, "invalid_current_password", "current password is incorrect")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+
+		hash, err := svc.HashNewPassword(*req.NewPassword)
+		if err != nil {
+			if errors.Is(err, user.ErrInvalidPassword) {
+				writeError(w, http.StatusBadRequest, "invalid_password", "password is invalid")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+
+		// ADR 0008: new hash and deletion of every session of this user commit together.
+		if err := gdb.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&user.User{}).Where("id = ?", userID).Update("password_hash", hash).Error; err != nil {
+				return err
+			}
+			return tx.Where("user_id = ?", userID).Delete(&session.Session{}).Error
+		}); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+
 		clearSessionCookie(w)
 		w.WriteHeader(http.StatusNoContent)
 	}

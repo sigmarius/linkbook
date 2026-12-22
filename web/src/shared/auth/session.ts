@@ -16,6 +16,11 @@ let loadPromise: Promise<SessionUser | null> | null = null;
 let logoutSyncReady = false;
 /** Last `/api/users/me` 401 code; closed screens read it after a guest snapshot. */
 let lastAuthFailureCode: string | null = null;
+/**
+ * Set before clearing the in-memory user after a successful password change.
+ * Closed `/password` must not treat that local clear as a guest `/login` redirect.
+ */
+let passwordChangeRedirectPending = false;
 const listeners = new Set<() => void>();
 
 function canUseStorage(): boolean {
@@ -89,6 +94,7 @@ export function rememberUser(user: SessionUser): void {
   dropLegacySessionKey();
   snapshot = user;
   lastAuthFailureCode = null;
+  passwordChangeRedirectPending = false;
   emit();
 }
 
@@ -122,6 +128,25 @@ export function dropBrowserSessionAfterAuthFailure(
   rememberAuthFailure(code ?? "unauthorized");
   clearSession();
   return loginPathForAuthFailure(lastAuthFailureCode);
+}
+
+/**
+ * True after this tab finished a password change and before the next login.
+ * `/password` uses it so a local session clear does not replace `reason=password_changed`.
+ */
+export function isPasswordChangeRedirectPending(): boolean {
+  return passwordChangeRedirectPending;
+}
+
+/**
+ * Drops the in-memory user after a successful password change.
+ * The API already deleted every server session and cleared the cookie.
+ * Marks the redirect first so `/password` does not send a guest `/login`.
+ */
+export function finishPasswordChange(): void {
+  passwordChangeRedirectPending = true;
+  clearSession();
+  pingOtherTabsAfterLogout();
 }
 
 /**

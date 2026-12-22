@@ -9,6 +9,17 @@ components:
           example: email is invalid
           type: string
       type: object
+    httpapi.ChangePasswordRequest:
+      properties:
+        current_password:
+          example: password1
+          type: string
+        new_password:
+          example: password2
+          maxLength: 72
+          minLength: 8
+          type: string
+      type: object
     httpapi.CreateLinkRequest:
       properties:
         url:
@@ -484,6 +495,68 @@ paths:
       summary: Current user
       tags:
       - Users
+  /api/users/password:
+    post:
+      description: 'Проверяет текущий пароль и пишет новый хэш по правилам регистрации:
+        8..72 руны и не больше 72 байт UTF-8. Повтор нового пароля проверяет форма,
+        API его не принимает. Неверный текущий пароль дает 400 invalid_current_password,
+        не 401: сессия жива, пароль не меняется. Новый пароль вне правил дает 400
+        invalid_password. Успех в одной транзакции пишет новый хэш и удаляет все сессии
+        пользователя, очищает cookie текущей сессии и не выполняет автоматический
+        вход. Принимает cookie или Bearer. Без секрета отвечает 401 unauthorized,
+        мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403
+        csrf_rejected. Запросы без Origin и Sec-Fetch-Site, как из Postman, CSRF не
+        режет. Успех возвращает 204 без тела. После успеха старый cookie и старый
+        Bearer всех сессий этого пользователя больше не открывают закрытый API.'
+      operationId: changePassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/httpapi.ChangePasswordRequest'
+              description: Current and new password
+              summary: body
+        description: Current and new password
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: invalid_body, invalid_current_password, or invalid_password
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: unauthorized or session_expired
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: csrf_rejected
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: invalid_body (body too large)
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: internal_error
+      security:
+      - BearerAuth: []
+      - CookieAuth: []
+      summary: Change password
+      tags:
+      - Users
   /api/users/register:
     post:
       description: 'Создает аккаунт по email и паролю. Сессию и токен не возвращает.
@@ -558,7 +631,8 @@ servers:
 - description: Локальная разработка
   url: http://localhost:8080
 tags:
-- description: Регистрация, вход, текущий пользователь и выход из текущей сессии
+- description: Регистрация, вход, текущий пользователь, выход из текущей сессии и
+    смена пароля
   name: Users
 - description: Сохранение, список, чтение и удаление карточек текущего пользователя.
     Все методы требуют cookie или Bearer серверной сессии.
