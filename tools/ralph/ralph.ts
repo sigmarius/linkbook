@@ -10,8 +10,9 @@ import { fuseTripped, nextConsecutive, type RunStats } from "./loop-fail.ts";
 import { runIteration } from "./loop.ts";
 import { PREFLIGHT_RED, runPreflight } from "./preflight.ts";
 import { reviewCommandLine } from "./review.ts";
+import { notifyRunFinished } from "./notify.ts";
 import { billedTokens, emptyUsage, renderSummary, type StopReason, type TokenUsage } from "./summary.ts";
-import { ensurePhasePr, listPhaseIssues, loadStates, pickNext, type Issue } from "./tasks.ts";
+import { ensurePhasePr, selectNextIssue, type Issue } from "./tasks.ts";
 
 export { parseMaxFixAttempts };
 
@@ -25,9 +26,8 @@ function parseCli(argv: string[]) {
   return { phase: values.phase, dryRun: Boolean(values["dry-run"]), skipPreflight: Boolean(values["skip-preflight"]), max };
 }
 
-async function chooseIssue(label: string, cwd: string): Promise<Issue | null> {
-  const issues = await listPhaseIssues(label, cwd);
-  return pickNext(issues, await loadStates(issues, cwd));
+async function chooseIssue(label: string, cwd: string, skip: Set<number>): Promise<Issue | null> {
+  return selectNextIssue(label, cwd, skip);
 }
 
 function isDirectRun(): boolean {
@@ -40,7 +40,7 @@ function isDirectRun(): boolean {
 
 async function dryRun(phase: string, cwd: string): Promise<void> {
   const cfg = loadConfig(phase);
-  const issue = await chooseIssue(cfg.label, cwd);
+  const issue = await chooseIssue(cfg.label, cwd, new Set());
   if (!issue) {
     console.log("нет подходящих задач");
     return;
@@ -56,7 +56,7 @@ async function dryRun(phase: string, cwd: string): Promise<void> {
   console.log(`grok: ${grokCommandLine({ promptPath: "prompt-1.md", cwd, cache: null })}`);
   console.log(`grok resume: ${grokCommandLine({ promptPath: "prompt-2.md", cwd, cache: null, sessionId: "<sessionId>" })}`);
   if (cfg.review.enabled) console.log(`grok review: ${reviewCommandLine({ promptPath: "review-prompt-1.md", cwd })}`);
-  console.log("команды: gh issue list/view, git switch/commit/merge/push, grok, gh issue close, gh pr create");
+  console.log("команды: gh api issues, gh issue view, git switch/commit/merge/push, grok, gh issue close, gh pr create");
 }
 
 async function main() {
@@ -76,6 +76,7 @@ async function main() {
   console.log(`ralph: run ${runDir}`);
   appendRunLog(`ralph start phase=${cli.phase} max=${max} maxFixAttempts=${cfg.maxFixAttempts} review=${cfg.review.enabled ? "on" : "off"}`);
   const stats: RunStats = { closed: [], blocked: [], failed: [], checkReturns: 0, reviewReturns: 0 };
+  const finished = new Set<number>();
   let usage: TokenUsage = emptyUsage();
   let stopReason: StopReason = "задачи кончились";
   let stopDetail: string | undefined;
@@ -100,9 +101,10 @@ async function main() {
         stopReason = budget;
         break;
       }
-      const issue = await chooseIssue(cfg.label, cwd);
+      const issue = await chooseIssue(cfg.label, cwd, finished);
       if (!issue) break;
       const ran = await runIteration({ cfg, cwd, runDir, issue, stats, usage });
+      finished.add(issue.number);
       usage = ran.usage;
       consecutive = nextConsecutive(consecutive, ran.outcome);
       if (fuseTripped(consecutive, cfg.maxConsecutiveFailures)) {
@@ -112,7 +114,7 @@ async function main() {
       }
     }
     if (stopReason === "задачи кончились" && stats.closed.length + stats.blocked.length + stats.failed.length >= max) {
-      if (await chooseIssue(cfg.label, cwd)) stopReason = "лимит итераций";
+      if (await chooseIssue(cfg.label, cwd, finished)) stopReason = "лимит итераций";
     }
   } catch (error) {
     if (stopReason !== "preflight") {
@@ -133,6 +135,11 @@ async function main() {
       appendRunLog(`PR фазы не обновлен: ${error instanceof Error ? error.message : String(error)}`);
     }
     console.log(summaryPath);
+    try {
+      await notifyRunFinished({ phase: String(cli.phase), stopReason, summaryPath });
+    } catch (error) {
+      appendRunLog(`уведомление не показано: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 }
 

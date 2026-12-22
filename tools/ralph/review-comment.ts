@@ -10,7 +10,18 @@ function oneLine(text: string): string {
 
 function criterionLines(report: ReviewReport): string[] {
   if (report.criteria.length === 0) return ["- нет"];
-  return report.criteria.map((item) => `- ${item.met ? "✅" : "❌"} ${item.criterion}: ${oneLine(item.evidence)}`);
+  return report.criteria.flatMap((item) => [
+    `- ${item.met ? "✅" : "❌"} ${item.criterion}`,
+    `  ${oneLine(item.evidence)}`,
+    "",
+  ]);
+}
+
+function outcomeAlert(outcome: "approve" | "changes"): string[] {
+  if (outcome === "approve") {
+    return ["> [!TIP]", "> **approve** - принято, вливается в ветку фазы"];
+  }
+  return ["> [!WARNING]", "> **changes** - возвращено исполнителю"];
 }
 
 function findingBlocks(findings: ReviewFinding[]): string[] {
@@ -57,21 +68,19 @@ export function renderReviewComment(
   previous: ReviewVerdict | null = null,
 ): string {
   const outcome = verdict.outcome === "approve" ? "approve" : "changes";
-  const tail = verdict.outcome === "approve" ? "принято, вливается в ветку фазы" : "возвращено исполнителю";
   return [
-    `## Ревью, раунд ${round}: ${outcome}`,
+    `## Ревью, раунд ${round}`,
+    "",
+    ...outcomeAlert(outcome),
     "",
     report.summary,
     "",
     "### Критерии готовности",
     "",
     ...criterionLines(report),
-    "",
     "### Находки",
     "",
     ...findingBlocks(report.findings),
-    tail,
-    "",
     ...previousLines(report, previous),
   ].join("\n");
 }

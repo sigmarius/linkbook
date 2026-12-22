@@ -12,6 +12,14 @@ export type Issue = {
   labels: IssueLabel[];
 };
 
+type RestIssue = {
+  number: number;
+  title: string;
+  body: string | null;
+  labels: Array<IssueLabel | string>;
+  pull_request?: unknown;
+};
+
 export type DepParse =
   | { ok: true; deps: number[] }
   | { ok: false; reason: string };
@@ -75,14 +83,43 @@ async function ghJson(args: string[], cwd: string): Promise<unknown> {
   return JSON.parse(result.stdout || "null");
 }
 
+function restLabels(labels: RestIssue["labels"]): IssueLabel[] {
+  return (labels || []).map((label) => (typeof label === "string" ? { name: label } : { name: label.name }));
+}
+
+function flattenIssuePages(data: unknown): RestIssue[] {
+  if (!Array.isArray(data)) return [];
+  if (data.length > 0 && Array.isArray(data[0])) return data.flat() as RestIssue[];
+  return data as RestIssue[];
+}
+
+/** Список issues фазы через REST: `gh issue list` ходит в поиск и после close может вернуть уже закрытую задачу. */
 async function listIssues(label: string, state: "open" | "closed", cwd: string): Promise<Issue[]> {
-  const limit = 1000;
-  const data = await ghJson(
-    ["issue", "list", "--label", label, "--state", state, "--json", "number,title,body,labels", "--limit", String(limit)],
-    cwd,
-  );
-  if (Array.isArray(data) && data.length === limit) throw new Error("список issues обрезан лимитом gh");
-  return Array.isArray(data) ? (data as Issue[]) : [];
+  const endpoint = `repos/{owner}/{repo}/issues?labels=${encodeURIComponent(label)}&state=${state}&per_page=100`;
+  const data = await ghJson(["api", "--method", "GET", "--paginate", "--slurp", endpoint], cwd);
+  return flattenIssuePages(data)
+    .filter((item) => !item.pull_request)
+    .map((item) => ({
+      number: item.number,
+      title: item.title,
+      body: item.body || "",
+      labels: restLabels(item.labels),
+    }));
+}
+
+async function issueState(num: number, cwd: string): Promise<string> {
+  const data = (await ghJson(["issue", "view", String(num), "--json", "state"], cwd)) as { state?: string };
+  return (data.state || "").toUpperCase();
+}
+
+/** Выбирает следующую задачу: REST-список, затем сверка state, номера текущего прогона пропускает. */
+export async function selectNextIssue(label: string, cwd: string, skip: Set<number> = new Set()): Promise<Issue | null> {
+  const listed = (await listPhaseIssues(label, cwd)).filter((issue) => !skip.has(issue.number));
+  const open: Issue[] = [];
+  for (const issue of listed) {
+    if ((await issueState(issue.number, cwd)) === "OPEN") open.push(issue);
+  }
+  return pickNext(open, await loadStates(open, cwd));
 }
 
 export async function listPhaseIssues(label: string, cwd: string): Promise<Issue[]> {
@@ -118,14 +155,25 @@ async function ghOk(args: string[], cwd: string): Promise<string> {
 }
 
 const CRITERIA_HEAD = /Закрытые критерии(?: готовности)?\s*:\s*/i;
+const REVIEW_NOTE = /^замечания ревью\b/i;
 
-function criterionItems(rest: string): string[] {
+function criterionItems(rest: string): { items: string[]; notes: string[] } {
+  const notes: string[] = [];
   const lines = rest
     .split(/\r?\n/)
     .map((line) => line.replace(/^\s*[-*]\s*/, "").trim())
-    .filter(Boolean);
-  const parts = lines.length > 1 ? lines : rest.split(/\s*;\s*/);
-  return parts.map((item) => item.replace(/^[.\s]+|[.\s]+$/g, "")).filter(Boolean);
+    .filter(Boolean)
+    .filter((line) => {
+      if (!REVIEW_NOTE.test(line)) return true;
+      notes.push(line);
+      return false;
+    });
+  const source = lines.join(" ");
+  const parts = source.includes(";") ? source.split(/\s*;\s*/) : lines;
+  return {
+    items: parts.map((item) => item.replace(/^[.\s]+|[.\s]+$/g, "")).filter(Boolean),
+    notes,
+  };
 }
 
 /** Собирает markdown-комментарий issue: абзац отчета и список критериев. */
@@ -134,12 +182,18 @@ export function formatIssueComment(body: string): string {
   const match = CRITERIA_HEAD.exec(trimmed);
   if (!match) return `## Ralph\n\n${trimmed}\n`;
   const intro = trimmed.slice(0, match.index).trim();
-  const items = criterionItems(trimmed.slice(match.index + match[0].length));
-  const blocks = ["## Ralph"];
+  const { items, notes } = criterionItems(trimmed.slice(match.index + match[0].length));
+  const blocks = [
+    "## Ralph",
+    "",
+    "> [!NOTE]",
+    "> Задача закрыта, критерии ниже.",
+  ];
   if (intro) blocks.push("", intro);
   if (items.length > 0) {
     blocks.push("", "### Закрытые критерии", "", ...items.map((item) => `- ${item}`));
   }
+  if (notes.length > 0) blocks.push("", ...notes);
   return `${blocks.join("\n")}\n`;
 }
 

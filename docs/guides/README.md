@@ -9,3 +9,4 @@
 | [ui-ux-pro-max.md](ui-ux-pro-max.md) | UI/UX Pro Max: нужен ли скилл, установка, Python, поиск, заметки Linkbook |
 | [lefthook.md](lefthook.md) | Lefthook: нужен ли, установка, минимальный конфиг, hooks в Linkbook |
 | [ralph-loop.md](ralph-loop.md) | Ralph Loop: предусловия, команды, роли скрипта и агента, логи |
+| [ralph-and-goal.md](ralph-and-goal.md) | Чем Ralph отличается от Goal Cursor, как вызвать Goal и когда что брать |
