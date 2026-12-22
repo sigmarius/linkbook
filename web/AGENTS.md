@@ -1,6 +1,6 @@
 # Agent notes (web)
 
-Шпаргалка по фронтенду Linkbook. Корневой [AGENTS.md](../AGENTS.md) - запуск стека и backend. Детали проверки UI: [docs/rules/frontend-verification.md](../docs/rules/frontend-verification.md).
+Шпаргалка по фронтенду Linkbook. Корневой [AGENTS.md](../AGENTS.md) - правила, которые действуют всегда, и запуск стека. Детали проверки UI: [docs/rules/frontend-verification.md](../docs/rules/frontend-verification.md).
 
 ## Проверка фронтенда
 
@@ -14,6 +14,20 @@
 В Ralph Loop headed-проверка, UX Pro Max и видео не обязательны и не блокируют сдачу. Агент пишет или обновляет e2e; визуальную приемку цикл не требует. См. [docs/guides/ralph-loop.md](../docs/guides/ralph-loop.md).
 
 Детали: [docs/rules/frontend-verification.md](../docs/rules/frontend-verification.md).
+
+## Playwright CLI
+
+Проверка UI из терминала/чата. Если пользователь должен видеть окно - всегда `--headed`:
+
+```bash
+playwright-cli open http://localhost:3000 --headed --browser=chrome
+```
+
+Гайд: [docs/guides/playwright-cli.md](../docs/guides/playwright-cli.md). Правило: [`.cursor/rules/playwright-cli.mdc`](../.cursor/rules/playwright-cli.mdc).
+
+## UI/UX Pro Max
+
+При дизайне, ревью или правках UI - skill `.agents/skills/ui-ux-pro-max/` (`search.py`, нужен Python 3 на хосте). Гайд: [docs/guides/ui-ux-pro-max.md](../docs/guides/ui-ux-pro-max.md). После правок UI - шаг 2 в чеклисте выше.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
