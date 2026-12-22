@@ -23,6 +23,17 @@ async function registerAndLogin(
   await expect(page).toHaveURL("/links");
 }
 
+async function loginExisting(
+  page: Page,
+  values: { email: string; password: string },
+) {
+  await page.goto("/login");
+  await page.locator("#email").fill(values.email);
+  await page.locator("#password").fill(values.password);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page).toHaveURL("/links");
+}
+
 async function expectGuestLogin(page: Page) {
   await expect(page).toHaveURL("/login");
   await expect(
@@ -125,7 +136,8 @@ test.describe("expired session", () => {
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expectExpiredLogin(page);
 
-    await registerAndLogin(page, { email, password });
+    // Account already exists after the first register; sign in again.
+    await loginExisting(page, { email, password });
     await page.route("**/api/links", async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
@@ -165,7 +177,7 @@ test.describe("expired session", () => {
     await page.getByRole("button", { name: "Удалить Expired delete" }).click();
     await expectGuestLogin(page);
 
-    await registerAndLogin(page, { email, password });
+    await loginExisting(page, { email, password });
     let listCalls = 0;
     await page.route("**/api/links", async (route) => {
       const url = new URL(route.request().url());

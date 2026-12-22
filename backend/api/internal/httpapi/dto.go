@@ -24,6 +24,12 @@ type LoginUser struct {
 	Email string `json:"email" binding:"required" example:"alice@example.com"`
 }
 
+// ChangePasswordRequest is the JSON body for POST /api/users/password.
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required" example:"password1"`
+	NewPassword     string `json:"new_password" binding:"required" example:"password2" minLength:"8" maxLength:"72"`
+}
+
 // LoginResponse is returned after a successful login.
 type LoginResponse struct {
 	AccessToken string    `json:"access_token" binding:"required" example:"dGhpc2lzYXNlY3JldHRva2VuZXhhbXBsZQ"`

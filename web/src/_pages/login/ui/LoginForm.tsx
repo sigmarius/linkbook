@@ -12,8 +12,10 @@ import {
 } from "react";
 import { ApiError } from "@/shared/api";
 import {
+  PASSWORD_CHANGED_LOGIN_NOTICE,
   SESSION_EXPIRED_LOGIN_NOTICE,
   rememberUser,
+  shouldShowPasswordChangedNotice,
   shouldShowSessionExpiredNotice,
 } from "@/shared/auth";
 import { ArrowUpRight, Button, Input, Label } from "@/shared/ui";
@@ -62,6 +64,7 @@ type LoginFormProps = {
 export function LoginForm({ reason }: LoginFormProps) {
   const router = useRouter();
   const sessionExpired = shouldShowSessionExpiredNotice(reason);
+  const passwordChanged = shouldShowPasswordChangedNotice(reason);
   const idPrefix = useId();
   const emailErrorId = `${idPrefix}-email-error`;
   const passwordErrorId = `${idPrefix}-password-error`;
@@ -187,6 +190,12 @@ export function LoginForm({ reason }: LoginFormProps) {
       {sessionExpired ? (
         <p role="status" className="text-sm leading-6 text-foreground">
           {SESSION_EXPIRED_LOGIN_NOTICE}
+        </p>
+      ) : null}
+
+      {passwordChanged ? (
+        <p role="status" className="text-sm leading-6 text-foreground">
+          {PASSWORD_CHANGED_LOGIN_NOTICE}
         </p>
       ) : null}
 

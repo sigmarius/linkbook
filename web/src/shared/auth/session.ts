@@ -1,5 +1,8 @@
 import { ApiError, apiFetch } from "@/shared/api";
-import { loginPathForAuthFailure } from "./closed-session";
+import {
+  closedScreenLostSessionPath,
+  loginPathForAuthFailure,
+} from "./closed-session";
 
 const LEGACY_SESSION_KEY = "linkbook.session";
 /** Other tabs listen for this key; HttpOnly cookie itself is not visible to JS. */
@@ -16,6 +19,16 @@ let loadPromise: Promise<SessionUser | null> | null = null;
 let logoutSyncReady = false;
 /** Last `/api/users/me` 401 code; closed screens read it after a guest snapshot. */
 let lastAuthFailureCode: string | null = null;
+/**
+ * Set before clearing the in-memory user after a successful password change.
+ * Closed `/password` must not treat that local clear as a guest `/login` redirect.
+ */
+let passwordChangeRedirectPending = false;
+/**
+ * Set before clearing the in-memory user after "Выйти".
+ * Closed screens must go to guest `/`, not `/login`.
+ */
+let logoutRedirectPending = false;
 const listeners = new Set<() => void>();
 
 function canUseStorage(): boolean {
@@ -89,6 +102,8 @@ export function rememberUser(user: SessionUser): void {
   dropLegacySessionKey();
   snapshot = user;
   lastAuthFailureCode = null;
+  passwordChangeRedirectPending = false;
+  logoutRedirectPending = false;
   emit();
 }
 
@@ -125,6 +140,50 @@ export function dropBrowserSessionAfterAuthFailure(
 }
 
 /**
+ * True after this tab finished a password change and before the next login.
+ * `/password` uses it so a local session clear does not replace `reason=password_changed`.
+ */
+export function isPasswordChangeRedirectPending(): boolean {
+  return passwordChangeRedirectPending;
+}
+
+/**
+ * Guest home is mounted after logout, so a later closed screen can send
+ * the guest to `/login` again. Call as soon as `/` is on screen, without
+ * waiting for `/api/users/me`.
+ */
+export function clearLogoutRedirectPending(): void {
+  logoutRedirectPending = false;
+}
+
+/**
+ * Where a closed screen goes after the in-memory user disappears.
+ * Password change keeps `reason=password_changed`. Explicit logout goes home.
+ * A missing or dead session still follows the 401 code rule.
+ */
+export function pathAfterClosedScreenLostSession(): string {
+  if (passwordChangeRedirectPending || logoutRedirectPending) {
+    return closedScreenLostSessionPath({
+      passwordChangeRedirectPending,
+      logoutRedirectPending,
+      lastAuthFailureCode,
+    });
+  }
+  return dropBrowserSessionAfterAuthFailure(lastAuthFailureCode);
+}
+
+/**
+ * Drops the in-memory user after a successful password change.
+ * The API already deleted every server session and cleared the cookie.
+ * Marks the redirect first so `/password` does not send a guest `/login`.
+ */
+export function finishPasswordChange(): void {
+  passwordChangeRedirectPending = true;
+  clearSession();
+  pingOtherTabsAfterLogout();
+}
+
+/**
  * Ends the current server session, clears the in-memory user and notifies other tabs.
  * A 401 means the session is already gone, so the browser still becomes a guest.
  */
@@ -136,6 +195,9 @@ export async function logoutCurrentSession(): Promise<void> {
       throw error;
     }
   }
+  // Mark logout before clearing the user: closed screens react to session=null
+  // and must not treat this as a guest /login redirect.
+  logoutRedirectPending = true;
   clearSession();
   pingOtherTabsAfterLogout();
 }

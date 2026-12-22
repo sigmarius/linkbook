@@ -51,7 +51,7 @@ test.describe("logout", () => {
     await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
 
     await page.goto("/");
-    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("banner").getByText(email)).toBeVisible();
     await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
 
     await page.route("**/api/links", async (route) => {
@@ -151,7 +151,7 @@ test.describe("logout", () => {
 
     const otherTab = await page.context().newPage();
     await otherTab.goto("/");
-    await expect(otherTab.getByText(email)).toBeVisible();
+    await expect(otherTab.getByRole("banner").getByText(email)).toBeVisible();
     await expect(otherTab.getByRole("button", { name: "Выйти" })).toBeVisible();
 
     await page.goto("/");
