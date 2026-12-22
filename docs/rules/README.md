@@ -13,4 +13,5 @@ Always-on правила Cursor (только этот репо):
 | [testing.md](testing.md) | Unit и интеграционные тесты api/worker |
 | [frontend-verification.md](frontend-verification.md) | После правок UI: верстка, UX Pro Max, e2e в `web/e2e/`, видео сценария |
 | [api-docs-and-postman.md](api-docs-and-postman.md) | swaggo/ReDoc и синхронизация со Spec Hub / Collection в Postman |
+| [pr-review.md](pr-review.md) | Когда пользователь просит PR: ревью, правки, комментарии и уборка веток |
 | [../guides/playwright-cli.md](../guides/playwright-cli.md) | Playwright CLI: установка и использование в проекте |

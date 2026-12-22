@@ -1,6 +1,6 @@
 # Agent notes (Linkbook)
 
-Краткая шпаргалка для агента. Правила, которые действуют всегда, лежат здесь. Backend: [backend/AGENTS.md](backend/AGENTS.md). Frontend: [web/AGENTS.md](web/AGENTS.md). Детали и соглашения - в [docs/rules/](docs/rules/).
+Краткая шпаргалка для агента. Правила, которые действуют всегда, лежат здесь. Перед работой в `backend/` прочитай [backend/AGENTS.md](backend/AGENTS.md). Перед работой в `web/` прочитай [web/AGENTS.md](web/AGENTS.md). Детали и соглашения - в [docs/rules/](docs/rules/).
 
 ## Запуск
 
@@ -50,11 +50,15 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 ## Backend
 
-Тесты Go, документация API и модули `api`/`worker`: [backend/AGENTS.md](backend/AGENTS.md).
+Тесты Go, документация API и модули `api`/`worker`: [backend/AGENTS.md](backend/AGENTS.md). Перед работой в `backend/` прочитай этот файл.
 
 ## Frontend
 
-Проверка UI, Playwright CLI, UX и e2e: [web/AGENTS.md](web/AGENTS.md). В Ralph Loop headed-проверка не обязательна.
+Проверка UI, Playwright CLI, UX и e2e: [web/AGENTS.md](web/AGENTS.md). Перед работой в `web/` прочитай этот файл. В Ralph Loop headed-проверка не обязательна.
+
+## PR и ревью
+
+Просьба сделать PR по умолчанию запускает цикл: открыть PR, сразу ревью, замечания в PR и в чат, спросить что исправлять. Без ответа замечания не чинить. После правок написать, что поправлено, и ждать ок; после ок запушить в тот же PR и отметить в PR, что исправлено по ревью. После мержа удалить связанные ветки фичи. Ревью пропускать только при явной просьбе "без ревью". Канон: [docs/rules/pr-review.md](docs/rules/pr-review.md).
 
 ## Правила проекта
 
