@@ -20,7 +20,7 @@ docker compose up --build
 
 ## Запуск стека
 
-Кратко дублируется в корневом README и AGENTS.md:
+Кратко дублируется в корневом README и [AGENTS.md](../../AGENTS.md):
 
 ```bash
 cp .env.example .env

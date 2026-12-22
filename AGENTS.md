@@ -1,6 +1,6 @@
 # Agent notes (Linkbook)
 
-Краткая шпаргалка для агента. Детали и соглашения - в [docs/rules/](docs/rules/).
+Краткая шпаргалка для агента. Правила, которые действуют всегда, лежат здесь. Перед работой в `backend/` прочитай [backend/AGENTS.md](backend/AGENTS.md). Перед работой в `web/` прочитай [web/AGENTS.md](web/AGENTS.md). Детали и соглашения - в [docs/rules/](docs/rules/).
 
 ## Запуск
 
@@ -22,17 +22,7 @@ Lefthook (CLI глобально): после клона нужны `.env`, `lef
 
 ## Тесты
 
-```bash
-# unit без БД
-docker compose run --rm --no-deps api go test ./internal/urlnormalize/...
-
-# httpapi / весь api - с Postgres, база linkbook_test
-docker compose run --rm api go test ./internal/httpapi/...
-docker compose run --rm api go test ./...
-```
-
-Правила и worker: [docs/rules/testing.md](docs/rules/testing.md).  
-TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red-green-refactor/`](.agents/skills/tdd-red-green-refactor/).
+TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red-green-refactor/`](.agents/skills/tdd-red-green-refactor/). Команды backend: [backend/AGENTS.md](backend/AGENTS.md). Правила и worker: [docs/rules/testing.md](docs/rules/testing.md).
 
 ## PRD
 
@@ -58,34 +48,18 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 Автономный цикл по открытым задачам фазы: `make ralph PHASE=N` или `node tools/ralph/ralph.ts --phase N`. Конфиг и Makefile перед следующей фазой не правят: метка и ветка собираются как `phase-N`. Скрипт ведет git и GitHub, агент меняет файлы. После зеленых проверок цикл гоняет отдельное read-only ревью и только потом коммитит. Запуск цикла уже разрешает правки текущей issue. Визуальная проверка UI цикл не блокирует. AFK: одна `ralph-failed` не стопает прогон, красный preflight стопает сразу, в конце `summary.md`. На Windows песочница Grok выключена, проверки и stash идут с хоста. Что это и как работать: [docs/ralph/README.md](docs/ralph/README.md), [docs/guides/ralph-loop.md](docs/guides/ralph-loop.md). Чем Ralph отличается от Goal: [docs/guides/ralph-and-goal.md](docs/guides/ralph-and-goal.md).
 
-## Документация API
+## Backend
 
-Перегенерация: `bash scripts/generate-api-docs.sh`. Процесс и Postman: [docs/rules/api-docs-and-postman.md](docs/rules/api-docs-and-postman.md). Spec Hub и Collection синхронизировать через Postman CLI, не через MCP. Правило: [`.cursor/rules/api-docs-postman-sync.mdc`](.cursor/rules/api-docs-postman-sync.mdc).
+Тесты Go, документация API и модули `api`/`worker`: [backend/AGENTS.md](backend/AGENTS.md). Перед работой в `backend/` прочитай этот файл.
 
-## Проверка фронтенда
+## Frontend
 
-После правок UI при ручной сдаче - чеклист в [`web/AGENTS.md`](web/AGENTS.md). Детали: [docs/rules/frontend-verification.md](docs/rules/frontend-verification.md). E2e: [`web/e2e/`](web/e2e/). В Ralph Loop headed-проверка не обязательна.
+Проверка UI, Playwright CLI, UX и e2e: [web/AGENTS.md](web/AGENTS.md). Перед работой в `web/` прочитай этот файл. В Ralph Loop headed-проверка не обязательна.
 
-## Playwright CLI
+## PR и ревью
 
-Проверка UI из терминала/чата. Если пользователь должен видеть окно - всегда `--headed`:
-
-```bash
-playwright-cli open http://localhost:3000 --headed --browser=chrome
-```
-
-Гайд: [docs/guides/playwright-cli.md](docs/guides/playwright-cli.md). Правило: [`.cursor/rules/playwright-cli.mdc`](.cursor/rules/playwright-cli.mdc).
-
-## UI/UX Pro Max
-
-При дизайне, ревью или правках UI - skill `.agents/skills/ui-ux-pro-max/` (`search.py`, нужен Python 3 на хосте). Гайд: [docs/guides/ui-ux-pro-max.md](docs/guides/ui-ux-pro-max.md). После правок UI - шаг 2 в [`web/AGENTS.md`](web/AGENTS.md).
+Просьба сделать PR по умолчанию запускает цикл: открыть PR, сразу ревью, замечания в PR и в чат, спросить что исправлять. Без ответа замечания не чинить. После правок написать, что поправлено, и ждать ок; после ок запушить в тот же PR и отметить в PR, что исправлено по ревью. После мержа удалить связанные ветки фичи. Ревью пропускать только при явной просьбе "без ревью". Канон: [docs/rules/pr-review.md](docs/rules/pr-review.md).
 
 ## Правила проекта
 
 Оглавление: [docs/rules/README.md](docs/rules/README.md). Структура `docs/` - по skill `project-docs`.
-
-## Модули
-
-- API: `linkbook/api` в `backend/api`
-- Worker: `linkbook/worker` в `backend/worker`
-- Workspace: корневой `go.work`
