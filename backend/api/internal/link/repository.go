@@ -84,9 +84,37 @@ func (r *Repository) DeleteByIDForUser(id, userID string) error {
 // ListByUser returns the owner's links, newest first.
 func (r *Repository) ListByUser(userID string) ([]Link, error) {
 	var items []Link
-	err := r.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&items).Error
+	err := r.db.Where("user_id = ?", userID).Order("created_at DESC, id DESC").Find(&items).Error
 	if err != nil {
 		return nil, fmt.Errorf("list links: %w", err)
+	}
+	if items == nil {
+		items = []Link{}
+	}
+	return items, nil
+}
+
+// CountByUser returns how many cards the owner has.
+func (r *Repository) CountByUser(userID string) (int, error) {
+	var total int64
+	err := r.db.Model(&Link{}).Where("user_id = ?", userID).Count(&total).Error
+	if err != nil {
+		return 0, fmt.Errorf("count links: %w", err)
+	}
+	return int(total), nil
+}
+
+// ListByUserPage returns one page of the owner's cards, newest first.
+// offset is zero-based. A page past the end yields an empty slice.
+func (r *Repository) ListByUserPage(userID string, limit, offset int) ([]Link, error) {
+	var items []Link
+	err := r.db.Where("user_id = ?", userID).
+		Order("created_at DESC, id DESC").
+		Limit(limit).
+		Offset(offset).
+		Find(&items).Error
+	if err != nil {
+		return nil, fmt.Errorf("list links page: %w", err)
 	}
 	if items == nil {
 		items = []Link{}

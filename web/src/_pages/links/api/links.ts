@@ -6,8 +6,11 @@ import type {
   ListLinksResponse,
 } from "../model";
 
-export function listLinks(): Promise<ListLinksResponse> {
-  return apiFetch<ListLinksResponse>("/api/links");
+export function listLinks(
+  page: number | string = 1,
+): Promise<ListLinksResponse> {
+  const query = new URLSearchParams({ page: String(page) });
+  return apiFetch<ListLinksResponse>(`/api/links?${query.toString()}`);
 }
 
 export function createLink(payload: CreateLinkRequest): Promise<LinkCard> {

@@ -2,6 +2,8 @@ package httpapi_test
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,7 +27,10 @@ type linkCard struct {
 }
 
 type listLinksOK struct {
-	Links []linkCard `json:"links"`
+	Links    []linkCard `json:"links"`
+	Page     int        `json:"page"`
+	PageSize int        `json:"page_size"`
+	Total    int        `json:"total"`
 }
 
 type linkRead struct {
@@ -100,6 +105,7 @@ func TestCreateAndListLinks(t *testing.T) {
 		if len(got.Links) != 0 {
 			t.Fatalf("links len = %d, want 0", len(got.Links))
 		}
+		assertListPage(t, got, 1, 10, 0)
 	})
 
 	t.Run("create_valid_url", func(t *testing.T) {
@@ -230,8 +236,10 @@ func TestCreateAndListLinks(t *testing.T) {
 		if list.Code != http.StatusOK {
 			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
 		}
+		// decodeJSON consumes the recorder body; keep a copy for the HTML check.
+		body := append([]byte(nil), list.Body.Bytes()...)
 		var got listLinksOK
-		decodeJSON(t, list.Body, &got)
+		decodeJSON(t, bytes.NewReader(body), &got)
 		if len(got.Links) != 1 {
 			t.Fatalf("links len = %d, want 1", len(got.Links))
 		}
@@ -247,6 +255,7 @@ func TestCreateAndListLinks(t *testing.T) {
 		if got.Links[0].URL != "https://example.com/article" {
 			t.Fatalf("url = %q, want original normalized URL", got.Links[0].URL)
 		}
+		assertListOmitsHTML(t, body)
 	})
 
 	t.Run("list_keeps_url_after_error", func(t *testing.T) {
@@ -387,6 +396,122 @@ func TestCreateAndListLinks(t *testing.T) {
 		decodeJSON(t, listA.Body, &gotA)
 		if len(gotA.Links) != 1 {
 			t.Fatalf("user A links len = %d, want 1", len(gotA.Links))
+		}
+	})
+}
+
+func TestListLinksPage(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("default_page_is_first_ten_newest", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "page-default@example.com")
+		created := createOwnedLinks(t, handler, token, 11)
+
+		got := decodeList(t, getLinks(t, handler, token))
+		assertListPage(t, got, 1, 10, 11)
+		if len(got.Links) != 10 {
+			t.Fatalf("links len = %d, want 10", len(got.Links))
+		}
+		if got.Links[0].ID != created[10].ID {
+			t.Fatalf("first id = %q, want newest %q", got.Links[0].ID, created[10].ID)
+		}
+		if got.Links[9].ID != created[1].ID {
+			t.Fatalf("tenth id = %q, want %q", got.Links[9].ID, created[1].ID)
+		}
+	})
+
+	t.Run("second_page_returns_remaining_card", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "page-two@example.com")
+		created := createOwnedLinks(t, handler, token, 11)
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "page=2"))
+		assertListPage(t, got, 2, 10, 11)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].ID != created[0].ID {
+			t.Fatalf("page 2 id = %q, want oldest %q", got.Links[0].ID, created[0].ID)
+		}
+	})
+
+	t.Run("order_created_at_desc_id_desc", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "page-order@example.com")
+		first := createOwnedLink(t, handler, token, "https://example.com/order-a")
+		second := createOwnedLink(t, handler, token, "https://example.com/order-b")
+
+		sameCreated := time.Now().UTC().Add(-time.Hour)
+		if err := gdb.Exec(
+			"UPDATE links SET created_at = ? WHERE id IN (?, ?)",
+			sameCreated,
+			first.ID,
+			second.ID,
+		).Error; err != nil {
+			t.Fatalf("align created_at: %v", err)
+		}
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "page=1"))
+		assertListPage(t, got, 1, 10, 2)
+		if len(got.Links) != 2 {
+			t.Fatalf("links len = %d, want 2", len(got.Links))
+		}
+		wantFirst, wantSecond := first.ID, second.ID
+		if second.ID > first.ID {
+			wantFirst, wantSecond = second.ID, first.ID
+		}
+		if got.Links[0].ID != wantFirst || got.Links[1].ID != wantSecond {
+			t.Fatalf("order = [%s %s], want [%s %s] by id DESC", got.Links[0].ID, got.Links[1].ID, wantFirst, wantSecond)
+		}
+	})
+
+	t.Run("invalid_page_is_bad_request", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "page-invalid@example.com")
+
+		for _, query := range []string{"page=0", "page=-1", "page=abc", "page=1.5", "page=", "page=01"} {
+			rec := getLinksQuery(t, handler, token, query)
+			assertError(t, rec, http.StatusBadRequest, "invalid_page")
+		}
+	})
+
+	t.Run("page_past_end_is_empty_with_same_total", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "page-past@example.com")
+		createOwnedLinks(t, handler, token, 11)
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "page=3"))
+		assertListPage(t, got, 3, 10, 11)
+		if got.Links == nil {
+			t.Fatal("expected links array, got null")
+		}
+		if len(got.Links) != 0 {
+			t.Fatalf("links len = %d, want 0 past the end", len(got.Links))
+		}
+	})
+
+	t.Run("list_expires_overdue_before_page", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "page-deadline@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/page-stuck")
+
+		past := time.Now().UTC().Add(-time.Minute)
+		if err := gdb.Exec(
+			"UPDATE links SET processing_deadline_at = ? WHERE id = ?",
+			past,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("set expired deadline: %v", err)
+		}
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "page=1"))
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].Status != "error" {
+			t.Fatalf("status = %q, want error after expired deadline", got.Links[0].Status)
 		}
 	})
 }
@@ -740,6 +865,53 @@ func createOwnedLink(t *testing.T, handler http.Handler, token, rawURL string) l
 	return created
 }
 
+func createOwnedLinks(t *testing.T, handler http.Handler, token string, n int) []linkCard {
+	t.Helper()
+	created := make([]linkCard, 0, n)
+	for i := 1; i <= n; i++ {
+		created = append(created, createOwnedLink(t, handler, token, fmt.Sprintf("https://example.com/page/%d", i)))
+	}
+	return created
+}
+
+func decodeList(t *testing.T, rec *httptest.ResponseRecorder) listLinksOK {
+	t.Helper()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var got listLinksOK
+	decodeJSON(t, rec.Body, &got)
+	return got
+}
+
+func assertListPage(t *testing.T, got listLinksOK, page, pageSize, total int) {
+	t.Helper()
+	if got.Page != page {
+		t.Fatalf("page = %d, want %d", got.Page, page)
+	}
+	if got.PageSize != pageSize {
+		t.Fatalf("page_size = %d, want %d", got.PageSize, pageSize)
+	}
+	if got.Total != total {
+		t.Fatalf("total = %d, want %d", got.Total, total)
+	}
+}
+
+func assertListOmitsHTML(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decode list json: %v", err)
+	}
+	links, _ := raw["links"].([]any)
+	for i, item := range links {
+		card, _ := item.(map[string]any)
+		if _, ok := card["content_html"]; ok {
+			t.Fatalf("list card %d includes content_html", i)
+		}
+	}
+}
+
 func markLinkStatus(t *testing.T, gdb *gorm.DB, id, status string) {
 	t.Helper()
 	if err := gdb.Exec("UPDATE links SET status = ? WHERE id = ?", status, id).Error; err != nil {
@@ -758,6 +930,7 @@ func assertListEmpty(t *testing.T, handler http.Handler, token string) {
 	if len(got.Links) != 0 {
 		t.Fatalf("links len = %d, want 0 after delete", len(got.Links))
 	}
+	assertListPage(t, got, 1, 10, 0)
 }
 
 func assertGetNotFound(t *testing.T, handler http.Handler, token, id string) {
@@ -808,8 +981,17 @@ func postLink(t *testing.T, handler http.Handler, token, body string) *httptest.
 
 func getLinks(t *testing.T, handler http.Handler, token string) *httptest.ResponseRecorder {
 	t.Helper()
+	return getLinksQuery(t, handler, token, "")
+}
 
-	req := httptest.NewRequest(http.MethodGet, linksPath, nil)
+func getLinksQuery(t *testing.T, handler http.Handler, token, query string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	path := linksPath
+	if query != "" {
+		path += "?" + query
+	}
+	req := httptest.NewRequest(http.MethodGet, path, nil)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

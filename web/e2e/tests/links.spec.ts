@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { listPageBody, listPageFromRequest } from "../list-page";
 
 async function registerAndLogin(
   page: Page,
@@ -100,17 +101,15 @@ test.describe("links", () => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: "https://example.com/article",
-                status: "ready",
-                title: "Saved article title",
-                domain: "example.com",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: "https://example.com/article",
+              status: "ready",
+              title: "Saved article title",
+              domain: "example.com",
+            },
+          ]),
         });
         return;
       }
@@ -185,15 +184,13 @@ test.describe("links", () => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: articleUrl,
-                status: "processing",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: articleUrl,
+              status: "processing",
+            },
+          ]),
         });
         return;
       }
@@ -249,15 +246,13 @@ test.describe("links", () => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: articleUrl,
-                status: "processing",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: articleUrl,
+              status: "processing",
+            },
+          ]),
         });
         return;
       }
@@ -319,15 +314,13 @@ test.describe("links", () => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: articleUrl,
-                status: "error",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: articleUrl,
+              status: "error",
+            },
+          ]),
         });
         return;
       }
@@ -453,14 +446,22 @@ test.describe("links", () => {
           await route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ links: staleSnapshot }),
+            body: listPageFromRequest(
+              route.request().url(),
+              staleSnapshot,
+              staleSnapshot.length,
+            ),
           });
           return;
         }
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ links: current }),
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
         });
         return;
       }
@@ -607,7 +608,11 @@ test.describe("links", () => {
           await route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ links: current }),
+            body: listPageFromRequest(
+              route.request().url(),
+              current,
+              current.length,
+            ),
           });
           return;
         }
@@ -685,5 +690,141 @@ test.describe("links", () => {
       await page.unroute("**/api/links");
       await page.unroute(`**/api/links/${card.id}`);
     }
+  });
+
+  test("pages the library, keeps page in the url and works on the current page", async ({
+    page,
+  }) => {
+    const email = `e2e-pages-${Date.now()}@example.com`;
+    const password = "password1";
+    const cards = Array.from({ length: 11 }, (_, index) => {
+      const n = 11 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-44665544${String(n).padStart(4, "0")}`,
+        url: `https://example.com/page-${n}`,
+        status: "ready",
+        title: `Paged article ${n}`,
+        domain: "example.com",
+      };
+    });
+    let current: Array<{
+      id: string;
+      url: string;
+      status: string;
+      title?: string;
+      domain?: string;
+    }> = [...cards];
+
+    await registerAndLogin(page, { email, password });
+
+    await page.route("**/api/links", async (route) => {
+      const url = new URL(route.request().url());
+      if (
+        route.request().method() === "POST" &&
+        url.pathname === "/api/links"
+      ) {
+        const created = {
+          id: "550e8400-e29b-41d4-a716-446655440099",
+          url: "https://example.com/page-new",
+          status: "processing",
+        };
+        current = [created, ...current];
+        await route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify(created),
+        });
+        return;
+      }
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        const pageNumber = Number(url.searchParams.get("page") ?? "1");
+        const start = (pageNumber - 1) * 10;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody(
+            current.slice(start, start + 10),
+            pageNumber,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.route("**/api/links/*", async (route) => {
+      const url = new URL(route.request().url());
+      const id = url.pathname.split("/").pop() ?? "";
+      const card = current.find((item) => item.id === id);
+      if (route.request().method() === "DELETE") {
+        current = current.filter((item) => item.id !== id);
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (!card) {
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "not_found", message: "link not found" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...card,
+          content_html: "<p>Paged article body.</p>",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Paged article 11" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Paged article 1" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Paged article 1" }),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Paged article 1" }),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: /Paged article 1/ }).click();
+    await expect(page).toHaveURL("/links/550e8400-e29b-41d4-a716-446655440001");
+    await expect(page.getByText("Paged article body.")).toBeVisible();
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    await page.goto("/links?page=2");
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await page.locator("#save-link-url").fill("https://example.com/page-new");
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.locator("#save-link-url")).toHaveValue("");
+    await expect(page).toHaveURL("/links?page=2");
+
+    await page.getByRole("button", { name: "Удалить Paged article 1" }).click();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Paged article 1" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Назад" }).click();
+    await expect(page).toHaveURL("/links");
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await expect(page.getByText("https://example.com/page-new")).toBeVisible();
   });
 });

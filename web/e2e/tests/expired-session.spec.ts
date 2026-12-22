@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expireSessionsForEmail } from "../expire-session";
+import { listPageBody } from "../list-page";
 
 const EXPIRED_NOTICE = "Сессия истекла, войди снова";
 
@@ -144,17 +145,15 @@ test.describe("expired session", () => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: articleUrl,
-                status: "ready",
-                title: "Expired delete",
-                domain: "example.com",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: articleUrl,
+              status: "ready",
+              title: "Expired delete",
+              domain: "example.com",
+            },
+          ]),
         });
         return;
       }
@@ -187,15 +186,13 @@ test.describe("expired session", () => {
           await route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({
-              links: [
-                {
-                  id: cardId,
-                  url: articleUrl,
-                  status: "processing",
-                },
-              ],
-            }),
+            body: listPageBody([
+              {
+                id: cardId,
+                url: articleUrl,
+                status: "processing",
+              },
+            ]),
           });
           return;
         }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { listPageBody } from "../list-page";
 
 async function registerAndLogin(
   page: Page,
@@ -38,17 +39,15 @@ async function mockReadyArticle(page: Page, cardId: string, title: string) {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          links: [
-            {
-              id: cardId,
-              url: "https://example.com/header-article",
-              status: "ready",
-              title,
-              domain: "example.com",
-            },
-          ],
-        }),
+        body: listPageBody([
+          {
+            id: cardId,
+            url: "https://example.com/header-article",
+            status: "ready",
+            title,
+            domain: "example.com",
+          },
+        ]),
       });
       return;
     }

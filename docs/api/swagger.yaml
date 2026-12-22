@@ -89,6 +89,15 @@ components:
             $ref: '#/components/schemas/httpapi.LinkCard'
           type: array
           uniqueItems: false
+        page:
+          example: 1
+          type: integer
+        page_size:
+          example: 10
+          type: integer
+        total:
+          example: 23
+          type: integer
       type: object
     httpapi.LoginRequest:
       properties:
@@ -177,13 +186,23 @@ openapi: 3.1.0
 paths:
   /api/links:
     get:
-      description: Возвращает карточки ссылок текущего пользователя, новые сверху.
-        Принимает cookie или Bearer серверной сессии. В поле url - нормализованный
-        адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке
-        есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый
-        секрет - 401 session_expired. Чужие карточки в список не попадают. Пустой
-        список - пустой массив links.
+      description: 'Возвращает страницу карточек текущего пользователя, новые сверху.
+        Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page
+        начинается с 1; без параметра отдается первая страница. Ответ содержит links,
+        page, page_size и total. Карточка списка без HTML статьи. Невалидный page
+        дает 400 invalid_page. Страница за концом набора - пустой links и тот же total.
+        Перед выборкой просроченная обработка переводится в error. Принимает cookie
+        или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток.
+        Статус processing, ready или error. При ready в карточке есть заголовок и
+        домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401
+        session_expired. Чужие карточки в список не попадают.'
       operationId: listLinks
+      parameters:
+      - description: Page number starting from 1
+        in: query
+        name: page
+        schema:
+          type: integer
       responses:
         "200":
           content:
@@ -191,6 +210,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/httpapi.ListLinksResponse'
           description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: invalid_page
         "401":
           content:
             application/json:

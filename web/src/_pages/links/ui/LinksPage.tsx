@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api";
 import {
   LogoutButton,
@@ -10,24 +10,56 @@ import {
   pathAfterClosedScreenLostSession,
   useCurrentUser,
 } from "@/shared/auth";
-import { BrandMark } from "@/shared/ui";
+import { BrandMark, Button } from "@/shared/ui";
 import { listLinks } from "../api/links";
-import type { LinkCard } from "../model";
+import { linksListHref, parseListPage, type LinkCard } from "../model";
 import { LinkCardItem } from "./LinkCardItem";
 import { SaveLinkForm } from "./SaveLinkForm";
 
-export function LinksPage() {
+type LinksPageProps = {
+  pageParam?: string;
+};
+
+export function LinksPage({ pageParam }: LinksPageProps) {
   const router = useRouter();
   const { user: session, ready: hydrated } = useCurrentUser();
+  const parsedPage = parseListPage(pageParam);
+  const page = parsedPage ?? 1;
+  const requestedPage =
+    parsedPage === undefined ? (pageParam ?? "") : parsedPage;
   const [links, setLinks] = useState<LinkCard[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const [reloadToken, setReloadToken] = useState(0);
   const deletedIdsRef = useRef(new Set<string>());
   const listEpochRef = useRef(0);
 
-  function applyServerLinks(items: LinkCard[]) {
-    setLinks(items.filter((item) => !deletedIdsRef.current.has(item.id)));
-  }
+  const applyServerPage = useCallback(
+    (result: {
+      links: LinkCard[];
+      total: number;
+      page_size: number;
+      page: number;
+    }) => {
+      setLinks(
+        result.links.filter((item) => !deletedIdsRef.current.has(item.id)),
+      );
+      setTotal(result.total);
+      setPageSize(result.page_size);
+      if (result.links.length === 0 && result.total > 0 && result.page > 1) {
+        const lastPage = Math.max(
+          1,
+          Math.ceil(result.total / result.page_size),
+        );
+        if (result.page > lastPage) {
+          router.replace(linksListHref(lastPage));
+        }
+      }
+    },
+    [router],
+  );
 
   useEffect(() => {
     if (!hydrated) {
@@ -46,10 +78,11 @@ export function LinksPage() {
     let cancelled = false;
     const epoch = listEpochRef.current;
 
-    listLinks()
+    listLinks(requestedPage)
       .then((result) => {
         if (!cancelled && epoch === listEpochRef.current) {
-          applyServerLinks(result.links);
+          applyServerPage(result);
+          setLoadError(undefined);
         }
       })
       .catch((error: unknown) => {
@@ -71,7 +104,7 @@ export function LinksPage() {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, session, router]);
+  }, [hydrated, session, router, requestedPage, reloadToken, applyServerPage]);
 
   const hasProcessing = links.some((card) => card.status === "processing");
 
@@ -83,10 +116,10 @@ export function LinksPage() {
     let cancelled = false;
     const timer = window.setInterval(() => {
       const epoch = listEpochRef.current;
-      listLinks()
+      listLinks(requestedPage)
         .then((result) => {
           if (!cancelled && epoch === listEpochRef.current) {
-            applyServerLinks(result.links);
+            applyServerPage(result);
           }
         })
         .catch((error: unknown) => {
@@ -103,16 +136,26 @@ export function LinksPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [hydrated, session, hasProcessing, router]);
+  }, [
+    hydrated,
+    session,
+    hasProcessing,
+    requestedPage,
+    router,
+    applyServerPage,
+  ]);
 
-  function onSaved(card: LinkCard) {
-    setLinks((prev) => [card, ...prev.filter((item) => item.id !== card.id)]);
+  function onSaved() {
+    listEpochRef.current += 1;
+    setReloadToken((token) => token + 1);
   }
 
   function onDeleted(id: string) {
     deletedIdsRef.current.add(id);
     listEpochRef.current += 1;
     setLinks((prev) => prev.filter((item) => item.id !== id));
+    setTotal((prev) => Math.max(0, prev - 1));
+    setReloadToken((token) => token + 1);
   }
 
   if (!hydrated || !session) {
@@ -129,7 +172,10 @@ export function LinksPage() {
     );
   }
 
-  const empty = !loading && !loadError && links.length === 0;
+  const empty = !loading && !loadError && total === 0;
+  const showPager = !loading && !loadError && total > pageSize;
+  const canGoBack = page > 1;
+  const canGoForward = page * pageSize < total;
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -188,6 +234,35 @@ export function LinksPage() {
               </li>
             ))}
           </ul>
+        ) : null}
+
+        {showPager ? (
+          <nav
+            className="flex items-center justify-between gap-3"
+            aria-label="Страницы библиотеки"
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!canGoBack}
+              onClick={() => {
+                router.push(linksListHref(page - 1));
+              }}
+            >
+              Назад
+            </Button>
+            <p className="text-sm text-muted">Страница {page}</p>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!canGoForward}
+              onClick={() => {
+                router.push(linksListHref(page + 1));
+              }}
+            >
+              Вперед
+            </Button>
+          </nav>
         ) : null}
       </main>
     </div>
