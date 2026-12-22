@@ -1,9 +1,11 @@
+export { LogoutButton } from "./LogoutButton";
 export {
   clearSession,
   dropLegacySessionKey,
   getSession,
   isSessionLoaded,
   loadCurrentUser,
+  logoutCurrentSession,
   rememberUser,
   subscribeSession,
   type SessionUser,

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api";
-import { useCurrentUser } from "@/shared/auth";
+import { LogoutButton, useCurrentUser } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
 import { listLinks } from "../api/links";
 import type { LinkCard } from "../model";
@@ -129,9 +129,12 @@ export function LinksPage() {
     <div className="flex min-h-full flex-1 flex-col">
       <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
         <BrandMark />
-        <p className="max-w-[50%] truncate text-sm text-muted">
-          {session.email}
-        </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
+            {session.email}
+          </p>
+          <LogoutButton />
+        </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10 sm:py-14">

@@ -67,3 +67,15 @@ func (s *Store) UserIDBySecret(rawSecret string) (string, error) {
 	}
 	return row.UserID, nil
 }
+
+// DeleteBySecret removes the session row for this cookie or Bearer secret.
+// Other sessions of the same user stay in the table. Missing rows are not an error.
+func (s *Store) DeleteBySecret(rawSecret string) error {
+	if rawSecret == "" {
+		return ErrInvalid
+	}
+	if err := s.db.Where("secret_hash = ?", HashSecret(rawSecret)).Delete(&Session{}).Error; err != nil {
+		return fmt.Errorf("delete session: %w", err)
+	}
+	return nil
+}
