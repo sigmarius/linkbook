@@ -363,7 +363,7 @@ func TestCreateAndListLinks(t *testing.T) {
 		}
 
 		dup := postLink(t, handler, token, `{"url":"https://habr.com/ru/articles/724556"}`)
-		assertError(t, dup, http.StatusConflict, "link_already_saved")
+		assertAlreadySaved(t, dup, created.ID)
 	})
 
 	t.Run("invalid_url_does_not_create_card", func(t *testing.T) {
@@ -392,9 +392,14 @@ func TestCreateAndListLinks(t *testing.T) {
 		if first.Code != http.StatusCreated {
 			t.Fatalf("first status = %d, body = %s", first.Code, first.Body.String())
 		}
+		var created linkCard
+		decodeJSON(t, first.Body, &created)
+		if created.ID == "" {
+			t.Fatal("expected non-empty id")
+		}
 
 		second := postLink(t, handler, token, `{"url":"http://example.com/Path"}`)
-		assertError(t, second, http.StatusConflict, "link_already_saved")
+		assertAlreadySaved(t, second, created.ID)
 
 		list := getLinks(t, handler, token)
 		if list.Code != http.StatusOK {
@@ -404,6 +409,9 @@ func TestCreateAndListLinks(t *testing.T) {
 		decodeJSON(t, list.Body, &got)
 		if len(got.Links) != 1 {
 			t.Fatalf("links len = %d, want 1 after duplicate", len(got.Links))
+		}
+		if got.Links[0].ID != created.ID {
+			t.Fatalf("list id = %q, want original %q", got.Links[0].ID, created.ID)
 		}
 	})
 
@@ -1234,6 +1242,29 @@ func markLinkStatus(t *testing.T, gdb *gorm.DB, id, status string) {
 	t.Helper()
 	if err := gdb.Exec("UPDATE links SET status = ? WHERE id = ?", status, id).Error; err != nil {
 		t.Fatalf("mark %s: %v", status, err)
+	}
+}
+
+func assertAlreadySaved(t *testing.T, rec *httptest.ResponseRecorder, existingID string) {
+	t.Helper()
+
+	body := append([]byte(nil), rec.Body.Bytes()...)
+	rec.Body = bytes.NewBuffer(body)
+	assertError(t, rec, http.StatusConflict, "link_already_saved")
+
+	var got struct {
+		Error struct {
+			ID string `json:"id"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode duplicate body: %v", err)
+	}
+	if existingID == "" {
+		t.Fatal("expected non-empty existing id")
+	}
+	if got.Error.ID != existingID {
+		t.Fatalf("error.id = %q, want existing card %q; body = %s", got.Error.ID, existingID, body)
 	}
 }
 

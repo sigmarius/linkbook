@@ -16,3 +16,17 @@ var (
 	// ErrInvalidPoll is returned when poll is not 1 or is used without status=processing.
 	ErrInvalidPoll = errors.New("invalid poll")
 )
+
+// AlreadySavedError is ErrAlreadySaved plus the id of the card that already holds the URL.
+// The list uses ExistingID to highlight the card when it is on the current page.
+type AlreadySavedError struct {
+	ExistingID string
+}
+
+func (e *AlreadySavedError) Error() string {
+	return ErrAlreadySaved.Error()
+}
+
+func (e *AlreadySavedError) Unwrap() error {
+	return ErrAlreadySaved
+}

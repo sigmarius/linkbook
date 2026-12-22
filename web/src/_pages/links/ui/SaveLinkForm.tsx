@@ -6,18 +6,22 @@ import { ApiError } from "@/shared/api";
 import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
 import { ArrowUpRight, Button, Input, Label } from "@/shared/ui";
 import { createLink } from "../api/links";
-import { validateSaveLinkUrl, type LinkCard } from "../model";
+import {
+  duplicateSaveNotice,
+  validateSaveLinkUrl,
+  type LinkCard,
+} from "../model";
 
 type SaveLinkFormProps = {
   onSaved: (card: LinkCard) => void;
+  visibleIds: readonly string[];
+  onDuplicate: (highlightId: string | undefined) => void;
 };
 
 function mapApiError(error: ApiError): string {
   switch (error.code) {
     case "invalid_url":
       return "Некорректный URL";
-    case "link_already_saved":
-      return "Эта ссылка уже сохранена";
     case "invalid_body":
       return "Некорректное тело запроса";
     default:
@@ -25,7 +29,11 @@ function mapApiError(error: ApiError): string {
   }
 }
 
-export function SaveLinkForm({ onSaved }: SaveLinkFormProps) {
+export function SaveLinkForm({
+  onSaved,
+  visibleIds,
+  onDuplicate,
+}: SaveLinkFormProps) {
   const router = useRouter();
   const idPrefix = useId();
   const errorId = `${idPrefix}-url-error`;
@@ -48,10 +56,18 @@ export function SaveLinkForm({ onSaved }: SaveLinkFormProps) {
     try {
       const card = await createLink({ url: url.trim() });
       setUrl("");
+      onDuplicate(undefined);
       onSaved(card);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         router.replace(dropBrowserSessionAfterAuthFailure(caught.code));
+        return;
+      }
+      if (caught instanceof ApiError && caught.code === "link_already_saved") {
+        const notice = duplicateSaveNotice(caught.id, visibleIds);
+        setUrl("");
+        setError(notice.message);
+        onDuplicate(notice.highlightId);
         return;
       }
       if (caught instanceof ApiError) {

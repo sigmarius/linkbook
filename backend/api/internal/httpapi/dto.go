@@ -48,6 +48,19 @@ type APIError struct {
 	Message string `json:"message" example:"email is invalid"`
 }
 
+// LinkAlreadySavedError is the 409 payload when the owner already saved this URL.
+// ID is the existing card so the list can highlight it without loading the whole library.
+type LinkAlreadySavedError struct {
+	Code    string `json:"code" example:"link_already_saved"`
+	Message string `json:"message" example:"link is already saved"`
+	ID      string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+}
+
+// LinkAlreadySavedBody is returned by POST /api/links on a duplicate normalized URL.
+type LinkAlreadySavedBody struct {
+	Error LinkAlreadySavedError `json:"error"`
+}
+
 // HealthResponse is returned by GET /health.
 type HealthResponse struct {
 	Status   string `json:"status" example:"ok"`
