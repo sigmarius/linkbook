@@ -52,7 +52,7 @@ export function parseMaxConsecutiveFailures(value: unknown): number {
 /**
  * Номер фазы из `--phase` / `PHASE`.
  * Только целое положительное без ведущих нулей: иначе метка и имя ветки разъедутся
- * (`02` дало бы `phase-02`, а issues помечены `phase-2`).
+ * (`02` дало бы `<slug>-phase-02`, а issues помечены `<slug>-phase-2`).
  */
 export function parsePhase(value: string): string {
   if (!/^[1-9]\d*$/.test(value)) {

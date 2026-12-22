@@ -54,16 +54,17 @@ function isDirectRun(): boolean {
 async function dryRun(feature: string, phase: string, cwd: string): Promise<void> {
   const cfg = loadConfig(feature, phase);
   await ensureMilestone(cfg.milestone, cwd);
+  console.log(`фича: ${cfg.feature}`);
+  console.log(`метка: ${cfg.label}`);
+  console.log(`ветка фазы: ${cfg.branch}`);
+  console.log(`журнал: ${cfg.progressPath}`);
   const issue = await chooseIssue(cfg.label, cwd, new Set());
   if (!issue) {
     console.log("нет подходящих задач");
     return;
   }
-  console.log(`фича: ${cfg.feature}`);
   console.log(`задача #${issue.number}: ${issue.title}`);
-  console.log(`ветка фазы: ${cfg.branch}`);
   console.log(`ветка задачи: ${issueBranchName(issue.number, cfg.branch)}`);
-  console.log(`журнал: ${cfg.progressPath}`);
   console.log(`preflight: ${cfg.checks.join(", ")}`);
   console.log(`проверки: ${cfg.checks.join(", ")}`);
   console.log(`maxFixAttempts: ${cfg.maxFixAttempts}`);

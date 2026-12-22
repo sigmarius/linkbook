@@ -286,6 +286,7 @@ describe("ralph cli", () => {
     const result = runRalph(ralphArgs("3", ["--dry-run"]), { cwd: setup.repo, env: envFor(setup) });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /фича: demo-feature/);
+    assert.match(result.stdout, /метка: demo-feature-phase-3/);
     assert.match(result.stdout, /ветка фазы: demo-feature-phase-3/);
     assert.match(result.stdout, /журнал: docs\/ralph\/progress\/demo-feature-phase-3.md/);
   });
@@ -305,6 +306,17 @@ describe("ralph cli", () => {
 });
 
 describe("ralph loop stubs", () => {
+  it("dry-run без задач все равно печатает фичу и журнал", () => {
+    const setup = setupRepo();
+    writeFileSync(setup.statePath, JSON.stringify({ issues: [], comments: [], prs: [], milestones: [{ title: FEATURE }] }, null, 2));
+    const result = runRalph(ralphArgs("2", ["--dry-run"]), { cwd: setup.repo, env: envFor(setup) });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /фича: demo-feature/);
+    assert.match(result.stdout, /метка: demo-feature-phase-2/);
+    assert.match(result.stdout, /журнал: docs\/ralph\/progress\/demo-feature-phase-2.md/);
+    assert.match(result.stdout, /нет подходящих задач/);
+  });
+
   it("dry-run не создает ветку и не зовет grok", () => {
     const setup = setupRepo();
     const before = git(setup.repo, ["branch", "--list"]);
@@ -649,6 +661,7 @@ describe("ralph loop stubs", () => {
     assert.match(grokLog, /--resume sess-1/);
     const reviewPrompt = readFileSync(join(issueDir(setup.repo), "review-prompt-2.md"), "utf8");
     assert.match(reviewPrompt, /блокер/);
+    assert.match(readFileSync(join(runDir(setup.repo), "summary.md"), "utf8"), /найдено и закрыто P1: 1/);
   });
 
   it("невалидный JSON ревьюера повторяется один раз и помечает ralph-failed", () => {

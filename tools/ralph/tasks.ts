@@ -147,10 +147,6 @@ export function ensureProgressFile(cwd: string, cfg: Pick<LoopCfg, "feature" | "
   writeFileSync(path, `# Ralph progress\n\nЖурнал фазы ${cfg.phase} фичи \`${cfg.feature}\`.\n\nАгент дописывает сюда после каждой задачи: что сделал, что узнал, что важно следующей итерации.\n`);
 }
 
-export async function closedPhaseLines(label: string, cwd: string): Promise<string[]> {
-  return (await listIssues(label, "closed", cwd)).map((issue) => `#${issue.number} ${issue.title}`);
-}
-
 export async function dependencyStates(nums: number[], cwd: string): Promise<Record<number, string>> {
   const states: Record<number, string> = {};
   for (const num of nums) {
@@ -231,7 +227,7 @@ export function formatIssueComment(body: string, issueBody = ""): string {
   return `${blocks.join("\n")}\n`;
 }
 
-export { ensurePhasePr, formatPhasePrBody } from "./tasks-pr.ts";
+export { ensurePhasePr } from "./tasks-pr.ts";
 
 function writeMarkdown(name: string, body: string): string {
   const path = join(tmpdir(), name);

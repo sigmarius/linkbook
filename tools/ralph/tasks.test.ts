@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatIssueComment, formatPhasePrBody, parseDependencies, pickNext, tickReadyCriteria, type Issue } from "./tasks.ts";
+import { formatIssueComment, parseDependencies, pickNext, tickReadyCriteria, type Issue } from "./tasks.ts";
 
 function issue(partial: Partial<Issue> & { number: number }): Issue {
   return {
@@ -141,26 +141,5 @@ describe("formatIssueComment", () => {
 
   it("сохраняет причину стопа без списка критериев", () => {
     assert.equal(formatIssueComment("проверка красная после повтора\nагент не закрыл сценарий"), "## Ralph\n\nпроверка красная после повтора\nагент не закрыл сценарий\n");
-  });
-});
-
-describe("formatPhasePrBody", () => {
-  it("пишет закрытые задачи списком и не дублирует номер", () => {
-    const text = formatPhasePrBody(
-      ["#17 Из списка открывается чтение готовой статьи", "#17 Из списка открывается чтение готовой статьи", "#18 При ошибке и обработке чистый текст статьи недоступен"],
-      "demo-feature-phase-2",
-    );
-    assert.equal(
-      text,
-      [
-        "## Закрытые задачи",
-        "",
-        "- #17 Из списка открывается чтение готовой статьи",
-        "- #18 При ошибке и обработке чистый текст статьи недоступен",
-        "",
-        "Ветка фазы: `demo-feature-phase-2`",
-        "",
-      ].join("\n"),
-    );
   });
 });

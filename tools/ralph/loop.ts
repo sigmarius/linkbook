@@ -74,7 +74,7 @@ export async function runIteration(opts: {
   let reviewRound = 0;
   let previousReview: ReviewVerdict | null = null;
   let lastVerdict: ReviewVerdict | null = null;
-  let closedP1 = 0;
+  const closedP1Keys = new Set<string>();
   let lastFail = "проверка красная";
   let lastHash: string | null = null;
   let lastLog = artifact(dir, attempt, "check");
@@ -97,7 +97,9 @@ export async function runIteration(opts: {
       if (step.kind === "changes") {
         previousReview = step.verdict;
         lastVerdict = step.verdict;
-        closedP1 += step.verdict.blocking.filter((item) => item.priority === 1).length;
+        for (const item of step.verdict.blocking) {
+          if (item.priority === 1) closedP1Keys.add(`${item.file}\0${item.line}\0${item.title}`);
+        }
         reviewNotes = step.notes;
         lastFail = "ревью вернуло замечания";
       } else if (step.kind === "approve") {
@@ -108,7 +110,7 @@ export async function runIteration(opts: {
       if (await commitReady(cwd, asked.report, logPath)) {
         await ship(issue, asked.report, cfg, cwd, branch, cfg.review.enabled);
         stats.closed.push({ line: `#${issue.number} ${issue.title}`, result: firstResultLine(asked.report.summary) });
-        stats.closedP1 += closedP1;
+        stats.closedP1 += closedP1Keys.size;
         if (lastVerdict) {
           for (const item of lastVerdict.nonBlocking) {
             stats.leftover.push(reviewNote(issue.number, item));

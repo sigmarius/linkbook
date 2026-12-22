@@ -28,7 +28,7 @@
 Closes #<номер issue>
 ```
 
-На PR ставь milestone той же issue: `gh pr create --milestone <slug>`. Если у issue нет milestone - остановись и не создавай PR без него.
+Если у issue есть milestone, поставь его же на PR: `gh pr create --milestone <slug>`. Если milestone нет - это старая задача без общей картины фичи, PR создавай без `--milestone`.
 
 ## Как заполнять разделы
 
