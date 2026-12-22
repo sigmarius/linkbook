@@ -1,5 +1,8 @@
 import { ApiError, apiFetch } from "@/shared/api";
-import { loginPathForAuthFailure } from "./closed-session";
+import {
+  closedScreenLostSessionPath,
+  loginPathForAuthFailure,
+} from "./closed-session";
 
 const LEGACY_SESSION_KEY = "linkbook.session";
 /** Other tabs listen for this key; HttpOnly cookie itself is not visible to JS. */
@@ -21,6 +24,11 @@ let lastAuthFailureCode: string | null = null;
  * Closed `/password` must not treat that local clear as a guest `/login` redirect.
  */
 let passwordChangeRedirectPending = false;
+/**
+ * Set before clearing the in-memory user after "Выйти".
+ * Closed screens must go to guest `/`, not `/login`.
+ */
+let logoutRedirectPending = false;
 const listeners = new Set<() => void>();
 
 function canUseStorage(): boolean {
@@ -95,6 +103,7 @@ export function rememberUser(user: SessionUser): void {
   snapshot = user;
   lastAuthFailureCode = null;
   passwordChangeRedirectPending = false;
+  logoutRedirectPending = false;
   emit();
 }
 
@@ -139,6 +148,30 @@ export function isPasswordChangeRedirectPending(): boolean {
 }
 
 /**
+ * Guest home is on screen after logout, so a later closed screen can send
+ * the guest to `/login` again.
+ */
+export function clearLogoutRedirectPending(): void {
+  logoutRedirectPending = false;
+}
+
+/**
+ * Where a closed screen goes after the in-memory user disappears.
+ * Password change keeps `reason=password_changed`. Explicit logout goes home.
+ * A missing or dead session still follows the 401 code rule.
+ */
+export function pathAfterClosedScreenLostSession(): string {
+  if (passwordChangeRedirectPending || logoutRedirectPending) {
+    return closedScreenLostSessionPath({
+      passwordChangeRedirectPending,
+      logoutRedirectPending,
+      lastAuthFailureCode,
+    });
+  }
+  return dropBrowserSessionAfterAuthFailure(lastAuthFailureCode);
+}
+
+/**
  * Drops the in-memory user after a successful password change.
  * The API already deleted every server session and cleared the cookie.
  * Marks the redirect first so `/password` does not send a guest `/login`.
@@ -161,6 +194,9 @@ export async function logoutCurrentSession(): Promise<void> {
       throw error;
     }
   }
+  // Mark logout before clearing the user: closed screens react to session=null
+  // and must not treat this as a guest /login redirect.
+  logoutRedirectPending = true;
   clearSession();
   pingOtherTabsAfterLogout();
 }

@@ -10,6 +10,7 @@ export {
   shouldShowSessionExpiredNotice,
 } from "./closed-session";
 export {
+  clearLogoutRedirectPending,
   clearSession,
   dropBrowserSessionAfterAuthFailure,
   dropLegacySessionKey,
@@ -20,6 +21,7 @@ export {
   isSessionLoaded,
   loadCurrentUser,
   logoutCurrentSession,
+  pathAfterClosedScreenLostSession,
   rememberUser,
   subscribeSession,
   type SessionUser,

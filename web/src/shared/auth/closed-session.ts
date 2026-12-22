@@ -42,3 +42,28 @@ export function shouldShowPasswordChangedNotice(
 ): boolean {
   return reason === PASSWORD_CHANGED_LOGIN_REASON;
 }
+
+type ClosedScreenLostSessionInput = {
+  passwordChangeRedirectPending: boolean;
+  logoutRedirectPending: boolean;
+  lastAuthFailureCode: string | null;
+};
+
+/**
+ * Path after a closed screen lost the in-memory user.
+ * Password change and explicit logout keep their own redirects.
+ * A missing or dead session still follows the 401 code rule.
+ */
+export function closedScreenLostSessionPath({
+  passwordChangeRedirectPending,
+  logoutRedirectPending,
+  lastAuthFailureCode,
+}: ClosedScreenLostSessionInput): string {
+  if (passwordChangeRedirectPending) {
+    return loginPathAfterPasswordChange();
+  }
+  if (logoutRedirectPending) {
+    return "/";
+  }
+  return loginPathForAuthFailure(lastAuthFailureCode ?? "unauthorized");
+}
