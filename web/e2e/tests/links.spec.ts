@@ -942,6 +942,13 @@ test.describe("links", () => {
         .filter((query) => query.includes("status=processing"))
         .every((query) => query.includes("page=")),
     ).toBe(true);
+    expect(
+      seenQueries.some(
+        (query) =>
+          query.includes("status=processing") && !query.includes("poll=1"),
+      ),
+    ).toBe(true);
+    expect(seenQueries.some((query) => query.includes("poll=1"))).toBe(true);
 
     await page.unroute("**/api/links");
     await page.route("**/api/links", async (route) => {
@@ -973,5 +980,192 @@ test.describe("links", () => {
     await expect(
       page.getByRole("heading", { level: 2, name: "Ready article 1" }),
     ).toBeVisible();
+  });
+
+  test("keeps polling processing cards that are not on the current page", async ({
+    page,
+  }) => {
+    const email = `e2e-poll-page-${Date.now()}@example.com`;
+    const password = "password1";
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655443001",
+      url: "https://example.com/poll-processing",
+      status: "processing",
+    };
+    const olderReady = Array.from({ length: 10 }, (_, index) => {
+      const n = 10 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-4466554431${String(n).padStart(2, "0")}`,
+        url: `https://example.com/poll-ready-${n}`,
+        status: "ready",
+        title: `Older article ${n}`,
+        domain: "example.com",
+      };
+    });
+    let current: Array<{
+      id: string;
+      url: string;
+      status: string;
+      title?: string;
+      domain?: string;
+    }> = [processingCard, ...olderReady];
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route("**/api/links", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Older article 1" }),
+    ).toBeVisible();
+    await expect(page.getByText("Обрабатываем ссылку...")).toHaveCount(0);
+
+    const pollQueriesOnPageTwo = seenQueries.filter((query) =>
+      query.includes("poll=1"),
+    ).length;
+    current = [
+      {
+        ...processingCard,
+        status: "ready",
+        title: "Ready after page two",
+        domain: "example.com",
+      },
+      ...olderReady,
+    ];
+    await expect
+      .poll(
+        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(pollQueriesOnPageTwo);
+
+    await page.getByRole("button", { name: "Назад" }).click();
+    await expect(page).toHaveURL("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready after page two" }),
+    ).toBeVisible({ timeout: 10000 });
+    expect(seenQueries.every((query) => query.includes("page="))).toBe(true);
+  });
+
+  test("keeps polling while an error or ready filter hides processing cards", async ({
+    page,
+  }) => {
+    const email = `e2e-poll-filter-${Date.now()}@example.com`;
+    const password = "password1";
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655443201",
+      url: "https://example.com/filter-processing",
+      status: "processing",
+    };
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655443202",
+      url: "https://example.com/filter-error",
+      status: "error",
+    };
+    const readyCard = {
+      id: "550e8400-e29b-41d4-a716-446655443203",
+      url: "https://example.com/filter-ready",
+      status: "ready",
+      title: "Ready filter card",
+      domain: "example.com",
+    };
+    let current = [processingCard, errorCard, readyCard];
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route("**/api/links", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links?status=error");
+    await expect(
+      page.getByText("https://example.com/filter-error"),
+    ).toBeVisible();
+    await expect(page.getByText("Обрабатываем ссылку...")).toHaveCount(0);
+
+    const pollBeforeReady = seenQueries.filter((query) =>
+      query.includes("poll=1"),
+    ).length;
+    await expect
+      .poll(
+        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(pollBeforeReady);
+
+    current = [
+      {
+        ...processingCard,
+        status: "ready",
+        title: "Ready after error filter",
+        domain: "example.com",
+      },
+      errorCard,
+      readyCard,
+    ];
+    await page.getByRole("button", { name: "все" }).click();
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Ready after error filter",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+
+    current = [processingCard, errorCard, readyCard];
+    await page.goto("/links?status=ready");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready filter card" }),
+    ).toBeVisible();
+    const pollOnReadyFilter = seenQueries.filter((query) =>
+      query.includes("poll=1"),
+    ).length;
+    await expect
+      .poll(
+        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(pollOnReadyFilter);
+    expect(seenQueries.every((query) => query.includes("page="))).toBe(true);
+    expect(
+      seenQueries
+        .filter((query) => query.includes("poll=1"))
+        .every(
+          (query) =>
+            query.includes("status=processing") && query.includes("poll=1"),
+        ),
+    ).toBe(true);
   });
 });

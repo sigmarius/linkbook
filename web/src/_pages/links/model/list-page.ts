@@ -36,6 +36,20 @@ export function parseListStatus(raw: string | undefined): ParsedListStatus {
   return { ok: false };
 }
 
+/** Query string for the UI list. Page is always present so the client never asks for the full library. */
+export function listLinksQuery(page: number | string, status?: string): string {
+  const query = new URLSearchParams({ page: String(page) });
+  if (status !== undefined) {
+    query.set("status", status);
+  }
+  return query.toString();
+}
+
+/** Light poll of the owner's processing cards, independent of the current UI filter. */
+export function processingPollQuery(): string {
+  return "page=1&status=processing&poll=1";
+}
+
 /** First page without a filter stays `/links`; page and status otherwise live in the query. */
 export function linksListHref(page: number, status?: ListStatusFilter): string {
   const query = new URLSearchParams();

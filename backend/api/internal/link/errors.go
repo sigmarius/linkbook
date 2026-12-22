@@ -13,4 +13,6 @@ var (
 	ErrInvalidPage = errors.New("invalid page")
 	// ErrInvalidStatus is returned when the list status filter is not a known card status.
 	ErrInvalidStatus = errors.New("invalid status")
+	// ErrInvalidPoll is returned when poll is not 1 or is used without status=processing.
+	ErrInvalidPoll = errors.New("invalid poll")
 )

@@ -658,6 +658,117 @@ func TestListLinksStatus(t *testing.T) {
 	})
 }
 
+func TestListLinksProcessingPoll(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("poll_returns_owner_processing_above_page_of_ten", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "poll-many@example.com")
+		created := createOwnedLinks(t, handler, token, 11)
+		ready := createOwnedLink(t, handler, token, "https://example.com/poll-ready")
+		markLinkStatus(t, gdb, ready.ID, "ready")
+		failed := createOwnedLink(t, handler, token, "https://example.com/poll-error")
+		markLinkStatus(t, gdb, failed.ID, "error")
+
+		rec := getLinksQuery(t, handler, token, "page=1&status=processing&poll=1")
+		body := append([]byte(nil), rec.Body.Bytes()...)
+		got := decodeList(t, rec)
+		assertListPage(t, got, 1, 100, 11)
+		if len(got.Links) != 11 {
+			t.Fatalf("poll links len = %d, want 11 processing cards", len(got.Links))
+		}
+		if got.Links[0].ID != created[10].ID {
+			t.Fatalf("first poll id = %q, want newest processing %q", got.Links[0].ID, created[10].ID)
+		}
+		for _, card := range got.Links {
+			if card.Status != "processing" {
+				t.Fatalf("poll status = %q, want processing", card.Status)
+			}
+			if card.ID == ready.ID || card.ID == failed.ID {
+				t.Fatalf("poll included non-processing card %q", card.ID)
+			}
+		}
+		assertListOmitsHTML(t, body)
+
+		paged := decodeList(t, getLinksQuery(t, handler, token, "status=processing"))
+		assertListPage(t, paged, 1, 10, 11)
+		if len(paged.Links) != 10 {
+			t.Fatalf("status=processing without poll links len = %d, want 10", len(paged.Links))
+		}
+	})
+
+	t.Run("poll_omits_html_and_foreign_cards", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "poll-owner-a@example.com")
+		tokenB := registerAndLogin(t, handler, "poll-owner-b@example.com")
+		owned := createOwnedLink(t, handler, tokenA, "https://example.com/poll-owned")
+		foreign := createOwnedLink(t, handler, tokenB, "https://example.com/poll-foreign")
+		if err := gdb.Exec(
+			"UPDATE links SET title = ?, content_html = ? WHERE id = ?",
+			"Owner A processing title",
+			"<p>Owner A secret html</p>",
+			owned.ID,
+		).Error; err != nil {
+			t.Fatalf("set processing html: %v", err)
+		}
+
+		rec := getLinksQuery(t, handler, tokenA, "status=processing&poll=1")
+		body := append([]byte(nil), rec.Body.Bytes()...)
+		got := decodeList(t, rec)
+		assertListPage(t, got, 1, 100, 1)
+		if len(got.Links) != 1 || got.Links[0].ID != owned.ID {
+			t.Fatalf("poll links = %+v, want owner card %q", got.Links, owned.ID)
+		}
+		if got.Links[0].Title != "Owner A processing title" {
+			t.Fatalf("poll title = %q, want processing title", got.Links[0].Title)
+		}
+		assertListOmitsHTML(t, body)
+		if strings.Contains(string(body), "Owner A secret html") || strings.Contains(string(body), foreign.ID) {
+			t.Fatalf("poll leaked html or foreign card: %s", body)
+		}
+	})
+
+	t.Run("poll_without_processing_status_is_bad_request", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "poll-invalid@example.com")
+
+		for _, query := range []string{
+			"poll=1",
+			"page=1&poll=1",
+			"status=ready&poll=1",
+			"status=error&poll=1",
+			"status=processing&poll=0",
+			"status=processing&poll=true",
+			"status=processing&poll=",
+		} {
+			rec := getLinksQuery(t, handler, token, query)
+			assertError(t, rec, http.StatusBadRequest, "invalid_poll")
+		}
+	})
+
+	t.Run("poll_expires_overdue_processing", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "poll-deadline@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/poll-stuck")
+
+		past := time.Now().UTC().Add(-time.Minute)
+		if err := gdb.Exec(
+			"UPDATE links SET processing_deadline_at = ? WHERE id = ?",
+			past,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("set expired deadline: %v", err)
+		}
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "status=processing&poll=1"))
+		assertListPage(t, got, 1, 100, 0)
+		if len(got.Links) != 0 {
+			t.Fatalf("poll links len = %d, want 0 after expired deadline", len(got.Links))
+		}
+	})
+}
+
 func TestGetLink(t *testing.T) {
 	gdb := testutil.OpenDB(t)
 	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)

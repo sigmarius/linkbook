@@ -182,7 +182,8 @@ test.describe("expired session", () => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         listCalls += 1;
-        if (listCalls === 1) {
+        // Initial page load also asks for the light processing poll.
+        if (listCalls <= 2) {
           await route.fulfill({
             status: 200,
             contentType: "application/json",
