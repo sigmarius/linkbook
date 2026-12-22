@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { listLinksRoute, listPageBody } from "../list-page";
 
 async function registerAndLogin(
   page: Page,
@@ -32,23 +33,21 @@ async function loginExisting(
 }
 
 async function mockReadyArticle(page: Page, cardId: string, title: string) {
-  await page.route("**/api/links", async (route) => {
+  await page.route(listLinksRoute, async (route) => {
     const url = new URL(route.request().url());
     if (route.request().method() === "GET" && url.pathname === "/api/links") {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          links: [
-            {
-              id: cardId,
-              url: "https://example.com/header-article",
-              status: "ready",
-              title,
-              domain: "example.com",
-            },
-          ],
-        }),
+        body: listPageBody([
+          {
+            id: cardId,
+            url: "https://example.com/header-article",
+            status: "ready",
+            title,
+            domain: "example.com",
+          },
+        ]),
       });
       return;
     }

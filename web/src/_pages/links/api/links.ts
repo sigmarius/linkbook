@@ -1,13 +1,25 @@
 import { apiFetch } from "@/shared/api";
-import type {
-  CreateLinkRequest,
-  LinkCard,
-  LinkRead,
-  ListLinksResponse,
+import {
+  listLinksQuery,
+  processingPollQuery,
+  type CreateLinkRequest,
+  type LinkCard,
+  type LinkRead,
+  type ListLinksResponse,
 } from "../model";
 
-export function listLinks(): Promise<ListLinksResponse> {
-  return apiFetch<ListLinksResponse>("/api/links");
+export function listLinks(
+  page: number | string = 1,
+  status?: string,
+): Promise<ListLinksResponse> {
+  return apiFetch<ListLinksResponse>(
+    `/api/links?${listLinksQuery(page, status)}`,
+  );
+}
+
+/** Loads the owner's processing cards for polling, above the UI page of 10. */
+export function pollProcessingLinks(): Promise<ListLinksResponse> {
+  return apiFetch<ListLinksResponse>(`/api/links?${processingPollQuery()}`);
 }
 
 export function createLink(payload: CreateLinkRequest): Promise<LinkCard> {

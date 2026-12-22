@@ -125,6 +125,18 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "page": {
+                        "example": 1,
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "example": 10,
+                        "type": "integer"
+                    },
+                    "total": {
+                        "example": 23,
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -244,8 +256,39 @@
     "paths": {
         "/api/links": {
             "get": {
-                "description": "Возвращает карточки ссылок текущего пользователя, новые сверху. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают. Пустой список - пустой массив links.",
+                "description": "Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.",
                 "operationId": "listLinks",
+                "parameters": [
+                    {
+                        "description": "Page number starting from 1",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Filter by card status",
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "enum": [
+                                "ready",
+                                "error",
+                                "processing"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Set to 1 with status=processing for a light processing poll",
+                        "in": "query",
+                        "name": "poll",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "content": {
@@ -256,6 +299,16 @@
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "invalid_page, invalid_status or invalid_poll"
                     },
                     "401": {
                         "content": {

@@ -56,14 +56,80 @@ func (s *Service) Create(userID, rawURL string) (*Link, error) {
 	return item, nil
 }
 
-// List returns the owner's cards. Other users' links are never included.
-// Overdue processing cards are persisted as error before the list is read, so a
+// ListPage is one page of the owner's cards plus the total after the current filter.
+type ListPage struct {
+	Items    []Link
+	Page     int
+	PageSize int
+	Total    int
+}
+
+// List returns one page of the owner's cards. Other users' links are never included.
+// Overdue processing cards are persisted as error before the page is read, so a
 // stopped worker still lets polling and reload leave "processing".
-func (s *Service) List(userID string) ([]Link, error) {
-	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
-		return nil, err
+// page is 1-based. Empty status lists every card. A page past the end returns
+// no items and the same filtered total.
+func (s *Service) List(userID string, page int, status string) (ListPage, error) {
+	if page < 1 {
+		return ListPage{}, ErrInvalidPage
 	}
-	return s.repo.ListByUser(userID)
+	if status != "" && status != StatusReady && status != StatusError && status != StatusProcessing {
+		return ListPage{}, ErrInvalidStatus
+	}
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return ListPage{}, err
+	}
+	total, err := s.repo.CountByUser(userID, status)
+	if err != nil {
+		return ListPage{}, err
+	}
+	offset := 0
+	if page > 1 {
+		maxOffset := int(^uint(0) >> 1)
+		if page-1 > maxOffset/ListPageSize {
+			return ListPage{
+				Items:    []Link{},
+				Page:     page,
+				PageSize: ListPageSize,
+				Total:    total,
+			}, nil
+		}
+		offset = (page - 1) * ListPageSize
+	}
+	items, err := s.repo.ListByUserPage(userID, status, ListPageSize, offset)
+	if err != nil {
+		return ListPage{}, err
+	}
+	return ListPage{
+		Items:    items,
+		Page:     page,
+		PageSize: ListPageSize,
+		Total:    total,
+	}, nil
+}
+
+// ListProcessingPoll returns the owner's processing cards for status polling.
+// The result is not cut to the UI page of 10: it uses ListPollLimit and still
+// omits HTML because the handler maps cards the same way as the list.
+// Overdue processing is expired first, same as List.
+func (s *Service) ListProcessingPoll(userID string) (ListPage, error) {
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return ListPage{}, err
+	}
+	total, err := s.repo.CountByUser(userID, StatusProcessing)
+	if err != nil {
+		return ListPage{}, err
+	}
+	items, err := s.repo.ListByUserPage(userID, StatusProcessing, ListPollLimit, 0)
+	if err != nil {
+		return ListPage{}, err
+	}
+	return ListPage{
+		Items:    items,
+		Page:     1,
+		PageSize: ListPollLimit,
+		Total:    total,
+	}, nil
 }
 
 // Get returns one card owned by userID.

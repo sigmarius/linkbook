@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expireSessionsForEmail } from "../expire-session";
+import { listLinksRoute, listPageBody } from "../list-page";
 
 const EXPIRED_NOTICE = "Сессия истекла, войди снова";
 
@@ -115,7 +116,7 @@ test.describe("expired session", () => {
 
     await registerAndLogin(page, { email, password });
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (
         route.request().method() === "POST" &&
@@ -138,23 +139,21 @@ test.describe("expired session", () => {
 
     // Account already exists after the first register; sign in again.
     await loginExisting(page, { email, password });
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: articleUrl,
-                status: "ready",
-                title: "Expired delete",
-                domain: "example.com",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: articleUrl,
+              status: "ready",
+              title: "Expired delete",
+              domain: "example.com",
+            },
+          ]),
         });
         return;
       }
@@ -179,23 +178,22 @@ test.describe("expired session", () => {
 
     await loginExisting(page, { email, password });
     let listCalls = 0;
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         listCalls += 1;
-        if (listCalls === 1) {
+        // Initial page load also asks for the light processing poll.
+        if (listCalls <= 2) {
           await route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({
-              links: [
-                {
-                  id: cardId,
-                  url: articleUrl,
-                  status: "processing",
-                },
-              ],
-            }),
+            body: listPageBody([
+              {
+                id: cardId,
+                url: articleUrl,
+                status: "processing",
+              },
+            ]),
           });
           return;
         }

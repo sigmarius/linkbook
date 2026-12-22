@@ -9,4 +9,10 @@ var (
 	ErrAlreadySaved = errors.New("link already saved")
 	// ErrNotFound is returned when the card is missing or belongs to another user.
 	ErrNotFound = errors.New("link not found")
+	// ErrInvalidPage is returned when the list page is not a positive integer.
+	ErrInvalidPage = errors.New("invalid page")
+	// ErrInvalidStatus is returned when the list status filter is not a known card status.
+	ErrInvalidStatus = errors.New("invalid status")
+	// ErrInvalidPoll is returned when poll is not 1 or is used without status=processing.
+	ErrInvalidPoll = errors.New("invalid poll")
 )

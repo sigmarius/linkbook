@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api";
 import {
   LogoutButton,
@@ -10,24 +10,117 @@ import {
   pathAfterClosedScreenLostSession,
   useCurrentUser,
 } from "@/shared/auth";
-import { BrandMark } from "@/shared/ui";
-import { listLinks } from "../api/links";
-import type { LinkCard } from "../model";
+import { BrandMark, Button } from "@/shared/ui";
+import { listLinks, pollProcessingLinks } from "../api/links";
+import {
+  linksListHref,
+  parseListPage,
+  parseListStatus,
+  rememberLinksListHref,
+  type LinkCard,
+  type ListStatusFilter,
+} from "../model";
 import { LinkCardItem } from "./LinkCardItem";
 import { SaveLinkForm } from "./SaveLinkForm";
 
-export function LinksPage() {
+type LinksPageProps = {
+  pageParam?: string;
+  statusParam?: string;
+};
+
+const statusFilters: Array<{
+  label: string;
+  status?: ListStatusFilter;
+}> = [
+  { label: "все" },
+  { label: "готово", status: "ready" },
+  { label: "ошибка", status: "error" },
+  { label: "обрабатывается", status: "processing" },
+];
+
+export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
   const router = useRouter();
   const { user: session, ready: hydrated } = useCurrentUser();
+  const parsedPage = parseListPage(pageParam);
+  const parsedStatus = parseListStatus(statusParam);
+  const listAddressValid = parsedPage !== undefined && parsedStatus.ok;
+  const page = parsedPage ?? 1;
+  const statusFilter = parsedStatus.ok ? parsedStatus.status : undefined;
+  const requestedPage = parsedPage ?? 1;
+  const requestedStatus = parsedStatus.ok ? parsedStatus.status : undefined;
   const [links, setLinks] = useState<LinkCard[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [ownerHasProcessing, setOwnerHasProcessing] = useState(false);
   const [loadError, setLoadError] = useState<string | undefined>();
-  const [loading, setLoading] = useState(true);
+  const [reloadToken, setReloadToken] = useState(0);
+  const listRequestKey = `${page}:${statusFilter ?? ""}:${reloadToken}`;
+  const [settledKey, setSettledKey] = useState<string | undefined>();
+  const loading = settledKey !== listRequestKey;
   const deletedIdsRef = useRef(new Set<string>());
   const listEpochRef = useRef(0);
+  const processingByIdRef = useRef(new Map<string, LinkCard>());
 
-  function applyServerLinks(items: LinkCard[]) {
-    setLinks(items.filter((item) => !deletedIdsRef.current.has(item.id)));
-  }
+  const mergeProcessingFields = useCallback((cards: LinkCard[]): LinkCard[] => {
+    return cards.map((card) => {
+      const fresh = processingByIdRef.current.get(card.id);
+      // Page data wins once the card left processing: a slower poll must not revive it.
+      if (!fresh || card.status !== "processing") {
+        return card;
+      }
+      return {
+        ...card,
+        status: fresh.status,
+        title: fresh.title ?? card.title,
+        domain: fresh.domain ?? card.domain,
+      };
+    });
+  }, []);
+
+  const applyProcessingPoll = useCallback(
+    (result: { links: LinkCard[] }) => {
+      const next = new Map<string, LinkCard>();
+      for (const card of result.links) {
+        if (
+          card.status === "processing" &&
+          !deletedIdsRef.current.has(card.id)
+        ) {
+          next.set(card.id, card);
+        }
+      }
+      processingByIdRef.current = next;
+      setOwnerHasProcessing(next.size > 0);
+      setLinks((prev) => mergeProcessingFields(prev));
+    },
+    [mergeProcessingFields],
+  );
+
+  const applyServerPage = useCallback(
+    (result: {
+      links: LinkCard[];
+      total: number;
+      page_size: number;
+      page: number;
+    }) => {
+      setLinks(
+        mergeProcessingFields(
+          result.links.filter((item) => !deletedIdsRef.current.has(item.id)),
+        ),
+      );
+      setTotal(result.total);
+      setPageSize(result.page_size);
+      if (result.links.length === 0 && result.total > 0 && result.page > 1) {
+        const lastPage = Math.max(
+          1,
+          Math.ceil(result.total / result.page_size),
+        );
+        if (result.page > lastPage) {
+          router.replace(linksListHref(lastPage, statusFilter));
+        }
+      }
+    },
+    [mergeProcessingFields, router, statusFilter],
+  );
 
   useEffect(() => {
     if (!hydrated) {
@@ -42,14 +135,31 @@ export function LinksPage() {
     if (!hydrated || !session) {
       return;
     }
+    if (!listAddressValid) {
+      router.replace("/links");
+      return;
+    }
+    rememberLinksListHref(linksListHref(page, statusFilter));
+  }, [hydrated, session, listAddressValid, page, statusFilter, router]);
+
+  useEffect(() => {
+    if (!hydrated || !session || !listAddressValid) {
+      return;
+    }
 
     let cancelled = false;
     const epoch = listEpochRef.current;
 
-    listLinks()
-      .then((result) => {
+    Promise.all([
+      listLinks(requestedPage, requestedStatus),
+      pollProcessingLinks(),
+    ])
+      .then(([result, processing]) => {
         if (!cancelled && epoch === listEpochRef.current) {
-          applyServerLinks(result.links);
+          applyProcessingPoll(processing);
+          applyServerPage(result);
+          setLoadError(undefined);
+          setSettledKey(listRequestKey);
         }
       })
       .catch((error: unknown) => {
@@ -61,32 +171,44 @@ export function LinksPage() {
           return;
         }
         setLoadError("Не удалось загрузить список. Попробуй позже.");
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        setSettledKey(listRequestKey);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [hydrated, session, router]);
+  }, [
+    hydrated,
+    session,
+    router,
+    listAddressValid,
+    listRequestKey,
+    requestedPage,
+    requestedStatus,
+    reloadToken,
+    applyProcessingPoll,
+    applyServerPage,
+  ]);
 
-  const hasProcessing = links.some((card) => card.status === "processing");
+  const hasProcessing =
+    ownerHasProcessing || links.some((card) => card.status === "processing");
 
   useEffect(() => {
-    if (!hydrated || !session || !hasProcessing) {
+    if (!hydrated || !session || !hasProcessing || !listAddressValid) {
       return;
     }
 
     let cancelled = false;
     const timer = window.setInterval(() => {
       const epoch = listEpochRef.current;
-      listLinks()
-        .then((result) => {
+      Promise.all([
+        listLinks(requestedPage, requestedStatus),
+        pollProcessingLinks(),
+      ])
+        .then(([result, processing]) => {
           if (!cancelled && epoch === listEpochRef.current) {
-            applyServerLinks(result.links);
+            applyProcessingPoll(processing);
+            applyServerPage(result);
           }
         })
         .catch((error: unknown) => {
@@ -103,16 +225,29 @@ export function LinksPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [hydrated, session, hasProcessing, router]);
+  }, [
+    hydrated,
+    session,
+    hasProcessing,
+    listAddressValid,
+    requestedPage,
+    requestedStatus,
+    router,
+    applyProcessingPoll,
+    applyServerPage,
+  ]);
 
-  function onSaved(card: LinkCard) {
-    setLinks((prev) => [card, ...prev.filter((item) => item.id !== card.id)]);
+  function onSaved() {
+    listEpochRef.current += 1;
+    setReloadToken((token) => token + 1);
   }
 
   function onDeleted(id: string) {
     deletedIdsRef.current.add(id);
     listEpochRef.current += 1;
     setLinks((prev) => prev.filter((item) => item.id !== id));
+    setTotal((prev) => Math.max(0, prev - 1));
+    setReloadToken((token) => token + 1);
   }
 
   if (!hydrated || !session) {
@@ -129,7 +264,13 @@ export function LinksPage() {
     );
   }
 
-  const empty = !loading && !loadError && links.length === 0;
+  const libraryEmpty =
+    !loading && !loadError && statusFilter === undefined && total === 0;
+  const filterEmpty =
+    !loading && !loadError && statusFilter !== undefined && total === 0;
+  const showPager = !loading && !loadError && total > pageSize;
+  const canGoBack = page > 1;
+  const canGoForward = page * pageSize < total;
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -157,7 +298,7 @@ export function LinksPage() {
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
             Мои ссылки
           </h1>
-          {empty ? (
+          {libraryEmpty ? (
             <p className="max-w-xl text-base leading-7 text-muted">
               Пока пусто. Сохрани первую ссылку - карточка появится здесь.
             </p>
@@ -170,7 +311,30 @@ export function LinksPage() {
 
         <SaveLinkForm onSaved={onSaved} />
 
-        {loadError ? (
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Фильтр по статусу"
+        >
+          {statusFilters.map((item) => {
+            const selected = item.status === statusFilter;
+            return (
+              <Button
+                key={item.label}
+                type="button"
+                variant={selected ? "primary" : "ghost"}
+                aria-pressed={selected}
+                onClick={() => {
+                  router.push(linksListHref(1, item.status));
+                }}
+              >
+                {item.label}
+              </Button>
+            );
+          })}
+        </div>
+
+        {!loading && loadError ? (
           <p role="alert" className="text-sm text-danger">
             {loadError}
           </p>
@@ -180,7 +344,13 @@ export function LinksPage() {
           <p className="text-sm text-muted">Загружаю список...</p>
         ) : null}
 
-        {!loading && links.length > 0 ? (
+        {filterEmpty ? (
+          <p className="max-w-xl text-base leading-7 text-muted">
+            По этому фильтру ссылок нет.
+          </p>
+        ) : null}
+
+        {!loading && !loadError && links.length > 0 ? (
           <ul className="flex flex-col gap-3">
             {links.map((card) => (
               <li key={card.id}>
@@ -188,6 +358,35 @@ export function LinksPage() {
               </li>
             ))}
           </ul>
+        ) : null}
+
+        {showPager ? (
+          <nav
+            className="flex items-center justify-between gap-3"
+            aria-label="Страницы библиотеки"
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!canGoBack}
+              onClick={() => {
+                router.push(linksListHref(page - 1, statusFilter));
+              }}
+            >
+              Назад
+            </Button>
+            <p className="text-sm text-muted">Страница {page}</p>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!canGoForward}
+              onClick={() => {
+                router.push(linksListHref(page + 1, statusFilter));
+              }}
+            >
+              Вперед
+            </Button>
+          </nav>
         ) : null}
       </main>
     </div>

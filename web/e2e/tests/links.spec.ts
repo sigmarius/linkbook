@@ -1,4 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+  listLinksRoute,
+  listPageBody,
+  listPageFromRequest,
+} from "../list-page";
 
 async function registerAndLogin(
   page: Page,
@@ -94,23 +99,21 @@ test.describe("links", () => {
 
     await registerAndLogin(page, { email, password });
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: "https://example.com/article",
-                status: "ready",
-                title: "Saved article title",
-                domain: "example.com",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: "https://example.com/article",
+              status: "ready",
+              title: "Saved article title",
+              domain: "example.com",
+            },
+          ]),
         });
         return;
       }
@@ -179,21 +182,19 @@ test.describe("links", () => {
 
     await registerAndLogin(page, { email, password });
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: articleUrl,
-                status: "processing",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: articleUrl,
+              status: "processing",
+            },
+          ]),
         });
         return;
       }
@@ -243,21 +244,19 @@ test.describe("links", () => {
 
     await registerAndLogin(page, { email, password });
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: articleUrl,
-                status: "processing",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: articleUrl,
+              status: "processing",
+            },
+          ]),
         });
         return;
       }
@@ -313,21 +312,19 @@ test.describe("links", () => {
 
     await registerAndLogin(page, { email, password });
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({
-            links: [
-              {
-                id: cardId,
-                url: articleUrl,
-                status: "error",
-              },
-            ],
-          }),
+          body: listPageBody([
+            {
+              id: cardId,
+              url: articleUrl,
+              status: "error",
+            },
+          ]),
         });
         return;
       }
@@ -443,7 +440,7 @@ test.describe("links", () => {
       ),
     ).toBeVisible();
 
-    await page.route("**/api/links", async (route) => {
+    await page.route(listLinksRoute, async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "GET" && url.pathname === "/api/links") {
         if (pendingStaleList) {
@@ -453,14 +450,22 @@ test.describe("links", () => {
           await route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ links: staleSnapshot }),
+            body: listPageFromRequest(
+              route.request().url(),
+              staleSnapshot,
+              staleSnapshot.length,
+            ),
           });
           return;
         }
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ links: current }),
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
         });
         return;
       }
@@ -598,7 +603,7 @@ test.describe("links", () => {
         },
       ];
 
-      await page.route("**/api/links", async (route) => {
+      await page.route(listLinksRoute, async (route) => {
         const url = new URL(route.request().url());
         if (
           route.request().method() === "GET" &&
@@ -607,7 +612,11 @@ test.describe("links", () => {
           await route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ links: current }),
+            body: listPageFromRequest(
+              route.request().url(),
+              current,
+              current.length,
+            ),
           });
           return;
         }
@@ -682,8 +691,630 @@ test.describe("links", () => {
         ),
       ).toBeVisible();
 
-      await page.unroute("**/api/links");
+      await page.unroute(listLinksRoute);
       await page.unroute(`**/api/links/${card.id}`);
     }
+  });
+
+  test("pages the library, keeps page in the url and works on the current page", async ({
+    page,
+  }) => {
+    const email = `e2e-pages-${Date.now()}@example.com`;
+    const password = "password1";
+    const cards = Array.from({ length: 11 }, (_, index) => {
+      const n = 11 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-44665544${String(n).padStart(4, "0")}`,
+        url: `https://example.com/page-${n}`,
+        status: "ready",
+        title: `Paged article ${n}`,
+        domain: "example.com",
+      };
+    });
+    let current: Array<{
+      id: string;
+      url: string;
+      status: string;
+      title?: string;
+      domain?: string;
+    }> = [...cards];
+
+    await registerAndLogin(page, { email, password });
+
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (
+        route.request().method() === "POST" &&
+        url.pathname === "/api/links"
+      ) {
+        const created = {
+          id: "550e8400-e29b-41d4-a716-446655440099",
+          url: "https://example.com/page-new",
+          status: "processing",
+        };
+        current = [created, ...current];
+        await route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify(created),
+        });
+        return;
+      }
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        const pageNumber = Number(url.searchParams.get("page") ?? "1");
+        const start = (pageNumber - 1) * 10;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody(
+            current.slice(start, start + 10),
+            pageNumber,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.route("**/api/links/*", async (route) => {
+      const url = new URL(route.request().url());
+      const id = url.pathname.split("/").pop() ?? "";
+      const card = current.find((item) => item.id === id);
+      if (route.request().method() === "DELETE") {
+        current = current.filter((item) => item.id !== id);
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (!card) {
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "not_found", message: "link not found" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...card,
+          content_html: "<p>Paged article body.</p>",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Paged article 11" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Paged article 1",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Paged article 1",
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Paged article 1",
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await page
+      .getByRole("heading", {
+        level: 2,
+        name: "Paged article 1",
+        exact: true,
+      })
+      .click();
+    await expect(page).toHaveURL("/links/550e8400-e29b-41d4-a716-446655440001");
+    await expect(page.getByText("Paged article body.")).toBeVisible();
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Paged article 1",
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await page.goto("/links?page=2");
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await page.locator("#save-link-url").fill("https://example.com/page-new");
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.locator("#save-link-url")).toHaveValue("");
+    await expect(page).toHaveURL("/links?page=2");
+
+    await page
+      .getByRole("button", { name: "Удалить Paged article 1", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Paged article 1",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Назад" }).click();
+    await expect(page).toHaveURL("/links");
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await expect(page.getByText("https://example.com/page-new")).toBeVisible();
+  });
+
+  test("hides the previous page while the next list page loads", async ({
+    page,
+  }) => {
+    const email = `e2e-page-load-${Date.now()}@example.com`;
+    const password = "password1";
+    const cards = Array.from({ length: 11 }, (_, index) => {
+      const n = 11 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-44665555${String(n).padStart(4, "0")}`,
+        url: `https://example.com/load-${n}`,
+        status: "ready",
+        title: `Load article ${n}`,
+        domain: "example.com",
+      };
+    });
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        const pageNumber = Number(url.searchParams.get("page") ?? "1");
+        if (pageNumber === 2 && url.searchParams.get("poll") !== "1") {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 800);
+          });
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), cards, 11),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Load article 11" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page.getByText("Загружаю список...")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Load article 11" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Load article 1",
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
+
+  test("filters the library by status, keeps it in the url and resets the page", async ({
+    page,
+  }) => {
+    const email = `e2e-filter-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCards = Array.from({ length: 11 }, (_, index) => {
+      const n = 11 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-446655440${String(n).padStart(3, "0")}`,
+        url: `https://example.com/error-${n}`,
+        status: "error",
+      };
+    });
+    const readyCards = Array.from({ length: 2 }, (_, index) => {
+      const n = index + 1;
+      return {
+        id: `550e8400-e29b-41d4-a716-446655441${String(n).padStart(3, "0")}`,
+        url: `https://example.com/ready-${n}`,
+        status: "ready",
+        title: `Ready article ${n}`,
+        domain: "example.com",
+      };
+    });
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655442001",
+      url: "https://example.com/processing-1",
+      status: "processing",
+    };
+    const library = [...readyCards, processingCard, ...errorCards];
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await expect(
+      page.getByText(
+        "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
+      ),
+    ).toBeVisible();
+
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        const status = url.searchParams.get("status");
+        const pageNumber = Number(url.searchParams.get("page") ?? "1");
+        const filtered = status
+          ? library.filter((card) => card.status === status)
+          : library;
+        const start = (pageNumber - 1) * 10;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody(
+            filtered.slice(start, start + 10),
+            pageNumber,
+            filtered.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("group", { name: "Фильтр по статусу" }),
+    ).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+
+    await page.getByRole("button", { name: "ошибка" }).click();
+    await expect(page).toHaveURL("/links?status=error");
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await expect(page.getByText("https://example.com/error-11")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready article 1" }),
+    ).toHaveCount(0);
+
+    await page.reload();
+    await expect(page).toHaveURL("/links?status=error");
+    await expect(page.getByText("https://example.com/error-11")).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page).toHaveURL("/links?status=error&page=2");
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByText("https://example.com/error-1")).toBeVisible();
+
+    await page.getByRole("button", { name: "готово" }).click();
+    await expect(page).toHaveURL("/links?status=ready");
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready article 2" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "обрабатывается" }).click();
+    await expect(page).toHaveURL("/links?status=processing");
+    await expect(
+      page.getByText("https://example.com/processing-1"),
+    ).toBeVisible();
+    const processingQueriesBeforePoll = seenQueries.filter((query) =>
+      query.includes("status=processing"),
+    ).length;
+    await expect
+      .poll(
+        () =>
+          seenQueries.filter((query) => query.includes("status=processing"))
+            .length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(processingQueriesBeforePoll);
+    expect(
+      seenQueries
+        .filter((query) => query.includes("status=processing"))
+        .every((query) => query.includes("page=")),
+    ).toBe(true);
+    expect(
+      seenQueries.some(
+        (query) =>
+          query.includes("status=processing") && !query.includes("poll=1"),
+      ),
+    ).toBe(true);
+    expect(seenQueries.some((query) => query.includes("poll=1"))).toBe(true);
+
+    await page.unroute(listLinksRoute);
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        const status = url.searchParams.get("status");
+        const filtered = status
+          ? readyCards.filter((card) => card.status === status)
+          : readyCards;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody(filtered, 1, filtered.length),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links?status=error");
+    await expect(page.getByText("По этому фильтру ссылок нет.")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
+      ),
+    ).toHaveCount(0);
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready article 1" }),
+    ).toBeVisible();
+  });
+
+  test("keeps polling processing cards that are not on the current page", async ({
+    page,
+  }) => {
+    const email = `e2e-poll-page-${Date.now()}@example.com`;
+    const password = "password1";
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655443001",
+      url: "https://example.com/poll-processing",
+      status: "processing",
+    };
+    const olderReady = Array.from({ length: 10 }, (_, index) => {
+      const n = 10 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-4466554431${String(n).padStart(2, "0")}`,
+        url: `https://example.com/poll-ready-${n}`,
+        status: "ready",
+        title: `Older article ${n}`,
+        domain: "example.com",
+      };
+    });
+    let current: Array<{
+      id: string;
+      url: string;
+      status: string;
+      title?: string;
+      domain?: string;
+    }> = [processingCard, ...olderReady];
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Older article 1" }),
+    ).toBeVisible();
+    await expect(page.getByText("Обрабатываем ссылку...")).toHaveCount(0);
+
+    const pollQueriesOnPageTwo = seenQueries.filter((query) =>
+      query.includes("poll=1"),
+    ).length;
+    current = [
+      {
+        ...processingCard,
+        status: "ready",
+        title: "Ready after page two",
+        domain: "example.com",
+      },
+      ...olderReady,
+    ];
+    await expect
+      .poll(
+        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(pollQueriesOnPageTwo);
+
+    await page.getByRole("button", { name: "Назад" }).click();
+    await expect(page).toHaveURL("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready after page two" }),
+    ).toBeVisible({ timeout: 10000 });
+    expect(seenQueries.every((query) => query.includes("page="))).toBe(true);
+  });
+
+  test("keeps polling while an error or ready filter hides processing cards", async ({
+    page,
+  }) => {
+    const email = `e2e-poll-filter-${Date.now()}@example.com`;
+    const password = "password1";
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655443201",
+      url: "https://example.com/filter-processing",
+      status: "processing",
+    };
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655443202",
+      url: "https://example.com/filter-error",
+      status: "error",
+    };
+    const readyCard = {
+      id: "550e8400-e29b-41d4-a716-446655443203",
+      url: "https://example.com/filter-ready",
+      status: "ready",
+      title: "Ready filter card",
+      domain: "example.com",
+    };
+    let current = [processingCard, errorCard, readyCard];
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links?status=error");
+    await expect(
+      page.getByText("https://example.com/filter-error"),
+    ).toBeVisible();
+    await expect(page.getByText("Обрабатываем ссылку...")).toHaveCount(0);
+
+    const pollBeforeReady = seenQueries.filter((query) =>
+      query.includes("poll=1"),
+    ).length;
+    await expect
+      .poll(
+        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(pollBeforeReady);
+
+    current = [
+      {
+        ...processingCard,
+        status: "ready",
+        title: "Ready after error filter",
+        domain: "example.com",
+      },
+      errorCard,
+      readyCard,
+    ];
+    await page.getByRole("button", { name: "все" }).click();
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Ready after error filter",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+
+    current = [processingCard, errorCard, readyCard];
+    await page.goto("/links?status=ready");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Ready filter card" }),
+    ).toBeVisible();
+    const pollOnReadyFilter = seenQueries.filter((query) =>
+      query.includes("poll=1"),
+    ).length;
+    await expect
+      .poll(
+        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(pollOnReadyFilter);
+    expect(seenQueries.every((query) => query.includes("page="))).toBe(true);
+    expect(
+      seenQueries
+        .filter((query) => query.includes("poll=1"))
+        .every(
+          (query) =>
+            query.includes("status=processing") && query.includes("poll=1"),
+        ),
+    ).toBe(true);
+  });
+
+  test("returns from a filtered card to the same list address", async ({
+    page,
+  }) => {
+    const email = `e2e-back-filter-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655444001",
+      url: "https://example.com/back-error",
+      status: "error",
+    };
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), [card], 1),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(card),
+      });
+    });
+
+    await page.goto("/links?status=error");
+    await expect(page.getByRole("link", { name: card.url })).toBeVisible();
+    await page.getByRole("link", { name: card.url }).click();
+    await expect(page).toHaveURL(`/links/${card.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links?status=error");
+    await expect(page.getByRole("link", { name: card.url })).toBeVisible();
+  });
+
+  test("replaces an invalid list address with the first page", async ({
+    page,
+  }) => {
+    const email = `e2e-bad-page-${Date.now()}@example.com`;
+    const password = "password1";
+
+    await registerAndLogin(page, { email, password });
+    await page.goto("/links?page=abc");
+    await expect(page).toHaveURL("/links");
+    await expect(
+      page.getByText(
+        "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
+      ),
+    ).toBeVisible();
+
+    await page.goto("/links?status=foo");
+    await expect(page).toHaveURL("/links");
   });
 });
