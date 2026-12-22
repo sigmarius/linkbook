@@ -516,6 +516,148 @@ func TestListLinksPage(t *testing.T) {
 	})
 }
 
+func TestListLinksStatus(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("missing_status_returns_all_cards", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "status-all@example.com")
+		ready := createOwnedLink(t, handler, token, "https://example.com/status-ready")
+		failed := createOwnedLink(t, handler, token, "https://example.com/status-error")
+		processing := createOwnedLink(t, handler, token, "https://example.com/status-processing")
+		markLinkStatus(t, gdb, ready.ID, "ready")
+		markLinkStatus(t, gdb, failed.ID, "error")
+
+		got := decodeList(t, getLinks(t, handler, token))
+		assertListPage(t, got, 1, 10, 3)
+		if len(got.Links) != 3 {
+			t.Fatalf("links len = %d, want 3", len(got.Links))
+		}
+		ids := map[string]bool{ready.ID: true, failed.ID: true, processing.ID: true}
+		for _, card := range got.Links {
+			if !ids[card.ID] {
+				t.Fatalf("unexpected card %q in unfiltered list", card.ID)
+			}
+		}
+	})
+
+	t.Run("status_ready_filters_whole_library_and_total", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "status-ready@example.com")
+		oldestReady := createOwnedLink(t, handler, token, "https://example.com/ready-old")
+		markLinkStatus(t, gdb, oldestReady.ID, "ready")
+		for i := 1; i <= 10; i++ {
+			created := createOwnedLink(t, handler, token, fmt.Sprintf("https://example.com/ready-new/%d", i))
+			markLinkStatus(t, gdb, created.ID, "ready")
+		}
+		failed := createOwnedLink(t, handler, token, "https://example.com/ready-error")
+		markLinkStatus(t, gdb, failed.ID, "error")
+		createOwnedLink(t, handler, token, "https://example.com/ready-processing")
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "status=ready"))
+		assertListPage(t, got, 1, 10, 11)
+		if len(got.Links) != 10 {
+			t.Fatalf("links len = %d, want 10", len(got.Links))
+		}
+		for _, card := range got.Links {
+			if card.Status != "ready" {
+				t.Fatalf("status = %q, want ready", card.Status)
+			}
+			if card.ID == oldestReady.ID {
+				t.Fatal("oldest ready card should be on page 2 of the filtered set")
+			}
+		}
+
+		page2 := decodeList(t, getLinksQuery(t, handler, token, "page=2&status=ready"))
+		assertListPage(t, page2, 2, 10, 11)
+		if len(page2.Links) != 1 {
+			t.Fatalf("page 2 links len = %d, want 1", len(page2.Links))
+		}
+		if page2.Links[0].ID != oldestReady.ID {
+			t.Fatalf("page 2 id = %q, want oldest ready %q", page2.Links[0].ID, oldestReady.ID)
+		}
+	})
+
+	t.Run("status_error_returns_only_error_cards", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "status-error@example.com")
+		failed := createOwnedLink(t, handler, token, "https://example.com/error-only")
+		markLinkStatus(t, gdb, failed.ID, "error")
+		ready := createOwnedLink(t, handler, token, "https://example.com/error-ready")
+		markLinkStatus(t, gdb, ready.ID, "ready")
+		createOwnedLink(t, handler, token, "https://example.com/error-processing")
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "status=error"))
+		assertListPage(t, got, 1, 10, 1)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].ID != failed.ID {
+			t.Fatalf("id = %q, want error card %q", got.Links[0].ID, failed.ID)
+		}
+	})
+
+	t.Run("status_processing_stays_page_of_ten", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "status-processing@example.com")
+		created := createOwnedLinks(t, handler, token, 11)
+		ready := createOwnedLink(t, handler, token, "https://example.com/processing-ready")
+		markLinkStatus(t, gdb, ready.ID, "ready")
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "status=processing"))
+		assertListPage(t, got, 1, 10, 11)
+		if len(got.Links) != 10 {
+			t.Fatalf("links len = %d, want 10", len(got.Links))
+		}
+		if got.Links[0].ID != created[10].ID {
+			t.Fatalf("first id = %q, want newest processing %q", got.Links[0].ID, created[10].ID)
+		}
+		for _, card := range got.Links {
+			if card.Status != "processing" {
+				t.Fatalf("status = %q, want processing", card.Status)
+			}
+		}
+	})
+
+	t.Run("unknown_status_is_bad_request", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "status-invalid@example.com")
+
+		for _, query := range []string{"status=all", "status=Ready", "status=foo", "status=", "status=unread"} {
+			rec := getLinksQuery(t, handler, token, query)
+			assertError(t, rec, http.StatusBadRequest, "invalid_status")
+		}
+	})
+
+	t.Run("expired_processing_matches_error_filter", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "status-deadline@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/status-stuck")
+
+		past := time.Now().UTC().Add(-time.Minute)
+		if err := gdb.Exec(
+			"UPDATE links SET processing_deadline_at = ? WHERE id = ?",
+			past,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("set expired deadline: %v", err)
+		}
+
+		processing := decodeList(t, getLinksQuery(t, handler, token, "status=processing"))
+		assertListPage(t, processing, 1, 10, 0)
+		if len(processing.Links) != 0 {
+			t.Fatalf("processing links len = %d, want 0 after expired deadline", len(processing.Links))
+		}
+
+		failed := decodeList(t, getLinksQuery(t, handler, token, "status=error"))
+		assertListPage(t, failed, 1, 10, 1)
+		if len(failed.Links) != 1 || failed.Links[0].ID != created.ID {
+			t.Fatalf("error filter = %+v, want expired card %q", failed.Links, created.ID)
+		}
+	})
+}
+
 func TestGetLink(t *testing.T) {
 	gdb := testutil.OpenDB(t)
 	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)

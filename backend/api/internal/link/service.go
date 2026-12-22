@@ -56,7 +56,7 @@ func (s *Service) Create(userID, rawURL string) (*Link, error) {
 	return item, nil
 }
 
-// ListPage is one page of the owner's cards plus the unpaged total.
+// ListPage is one page of the owner's cards plus the total after the current filter.
 type ListPage struct {
 	Items    []Link
 	Page     int
@@ -67,15 +67,19 @@ type ListPage struct {
 // List returns one page of the owner's cards. Other users' links are never included.
 // Overdue processing cards are persisted as error before the page is read, so a
 // stopped worker still lets polling and reload leave "processing".
-// page is 1-based. A page past the end returns no items and the same total.
-func (s *Service) List(userID string, page int) (ListPage, error) {
+// page is 1-based. Empty status lists every card. A page past the end returns
+// no items and the same filtered total.
+func (s *Service) List(userID string, page int, status string) (ListPage, error) {
 	if page < 1 {
 		return ListPage{}, ErrInvalidPage
+	}
+	if status != "" && status != StatusReady && status != StatusError && status != StatusProcessing {
+		return ListPage{}, ErrInvalidStatus
 	}
 	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
 		return ListPage{}, err
 	}
-	total, err := s.repo.CountByUser(userID)
+	total, err := s.repo.CountByUser(userID, status)
 	if err != nil {
 		return ListPage{}, err
 	}
@@ -92,7 +96,7 @@ func (s *Service) List(userID string, page int) (ListPage, error) {
 		}
 		offset = (page - 1) * ListPageSize
 	}
-	items, err := s.repo.ListByUserPage(userID, ListPageSize, offset)
+	items, err := s.repo.ListByUserPage(userID, status, ListPageSize, offset)
 	if err != nil {
 		return ListPage{}, err
 	}
