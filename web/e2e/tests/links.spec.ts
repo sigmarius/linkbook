@@ -55,7 +55,9 @@ test.describe("links", () => {
     const cards = page.getByRole("list").getByRole("listitem");
     await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
     await expect(page.getByText(articleUrl)).toBeVisible();
-    await expect(page.getByText("сегодня")).toBeVisible();
+    await expect(
+      page.locator("time").filter({ hasText: "сегодня" }),
+    ).toBeVisible();
     await expect(cards).toHaveCount(1);
 
     await expect(
@@ -68,9 +70,13 @@ test.describe("links", () => {
     await page.locator("#save-link-url").fill(articleUrl);
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Эта ссылка уже сохранена" }),
+      page.getByRole("status").filter({ hasText: "Эта ссылка уже сохранена" }),
     ).toBeVisible();
     await expect(page.locator("#save-link-url")).toHaveValue("");
+    await expect(page.locator("#save-link-url")).not.toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
     await expect(cards).toHaveCount(1);
     await expect(page.locator("[data-highlighted='true']")).toHaveCount(1);
     await expect(
@@ -935,9 +941,13 @@ test.describe("links", () => {
     await page.locator("#save-link-url").fill(newest.url);
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Эта ссылка уже сохранена" }),
+      page.getByRole("status").filter({ hasText: "Эта ссылка уже сохранена" }),
     ).toBeVisible();
     await expect(page.locator("#save-link-url")).toHaveValue("");
+    await expect(page.locator("#save-link-url")).not.toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
     await expect(page).toHaveURL("/links");
     await expect(page.getByRole("listitem")).toHaveCount(10);
     await expect(
@@ -960,7 +970,7 @@ test.describe("links", () => {
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(
       page
-        .getByRole("alert")
+        .getByRole("status")
         .filter({ hasText: "Эта ссылка уже в библиотеке" }),
     ).toBeVisible();
     await expect(page.locator("#save-link-url")).toHaveValue("");
@@ -988,7 +998,7 @@ test.describe("links", () => {
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(
       page
-        .getByRole("alert")
+        .getByRole("status")
         .filter({ hasText: "Эта ссылка уже в библиотеке" }),
     ).toBeVisible();
     await expect(page.locator("#save-link-url")).toHaveValue("");
@@ -1045,6 +1055,9 @@ test.describe("links", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Вперед" }).click();
     await expect(page.getByText("Загружаю список...")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Сохранить" }),
+    ).toBeDisabled();
     await expect(
       page.getByRole("heading", { level: 2, name: "Load article 11" }),
     ).toHaveCount(0);
@@ -1631,7 +1644,21 @@ test.describe("links", () => {
     await page.getByRole("link", { name: "К списку" }).click();
     await expect(page).toHaveURL("/links");
 
+    await readyItem
+      .getByRole("link", { name: "Читать статью", exact: true })
+      .click();
+    await expect(page).toHaveURL(`/links/${readyCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
     await processingItem.getByText(processingCard.url).click();
+    await expect(page).toHaveURL(`/links/${processingCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    await processingItem
+      .getByRole("link", { name: "Открыть", exact: true })
+      .click();
     await expect(page).toHaveURL(`/links/${processingCard.id}`);
     await page.getByRole("link", { name: "К списку" }).click();
     await expect(page).toHaveURL("/links");

@@ -16,6 +16,7 @@ type SaveLinkFormProps = {
   onSaved: (card: LinkCard) => void;
   visibleIds: readonly string[];
   onDuplicate: (highlightId: string | undefined) => void;
+  canSubmit: boolean;
 };
 
 function mapApiError(error: ApiError): string {
@@ -33,25 +34,34 @@ export function SaveLinkForm({
   onSaved,
   visibleIds,
   onDuplicate,
+  canSubmit,
 }: SaveLinkFormProps) {
   const router = useRouter();
   const idPrefix = useId();
   const errorId = `${idPrefix}-url-error`;
+  const noticeId = `${idPrefix}-url-notice`;
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | undefined>();
+  const [notice, setNotice] = useState<string | undefined>();
   const [pending, setPending] = useState(false);
+  const describedBy = error ? errorId : notice ? noticeId : undefined;
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canSubmit) {
+      return;
+    }
 
     const nextError = validateSaveLinkUrl(url);
     if (nextError) {
+      setNotice(undefined);
       setError(nextError);
       return;
     }
 
     setPending(true);
     setError(undefined);
+    setNotice(undefined);
 
     try {
       const card = await createLink({ url: url.trim() });
@@ -64,10 +74,10 @@ export function SaveLinkForm({
         return;
       }
       if (caught instanceof ApiError && caught.code === "link_already_saved") {
-        const notice = duplicateSaveNotice(caught.id, visibleIds);
+        const duplicate = duplicateSaveNotice(caught.id, visibleIds);
         setUrl("");
-        setError(notice.message);
-        onDuplicate(notice.highlightId);
+        setNotice(duplicate.message);
+        onDuplicate(duplicate.highlightId);
         return;
       }
       if (caught instanceof ApiError) {
@@ -93,17 +103,20 @@ export function SaveLinkForm({
           placeholder="https://example.com/article"
           value={url}
           invalid={Boolean(error)}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={describedBy}
           onChange={(event) => {
             setUrl(event.target.value);
             if (error) {
               setError(undefined);
             }
+            if (notice) {
+              setNotice(undefined);
+            }
           }}
         />
         <Button
           type="submit"
-          disabled={pending}
+          disabled={pending || !canSubmit}
           className="shrink-0 justify-between sm:min-w-40"
         >
           <span>{pending ? "Сохраняю..." : "Сохранить"}</span>
@@ -113,6 +126,10 @@ export function SaveLinkForm({
       {error ? (
         <p id={errorId} role="alert" className="text-sm text-danger">
           {error}
+        </p>
+      ) : notice ? (
+        <p id={noticeId} role="status" className="text-sm text-muted">
+          {notice}
         </p>
       ) : (
         <p className="text-sm text-muted">

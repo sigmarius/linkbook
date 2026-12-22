@@ -278,13 +278,13 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     );
   }
 
-  const libraryEmpty =
-    !loading && !loadError && statusFilter === undefined && total === 0;
-  const filterEmpty =
-    !loading && !loadError && statusFilter !== undefined && total === 0;
-  const showPager = !loading && !loadError && total > pageSize;
+  const listReady = !loading && !loadError;
+  const libraryEmpty = listReady && statusFilter === undefined && total === 0;
+  const filterEmpty = listReady && statusFilter !== undefined && total === 0;
+  const showPager = listReady && total > pageSize;
   const canGoBack = page > 1;
   const canGoForward = page * pageSize < total;
+  const visibleIds = listReady ? links.map((card) => card.id) : [];
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -325,8 +325,9 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
 
         <SaveLinkForm
           onSaved={onSaved}
-          visibleIds={links.map((card) => card.id)}
+          visibleIds={visibleIds}
           onDuplicate={onDuplicate}
+          canSubmit={!loading}
         />
 
         <div
