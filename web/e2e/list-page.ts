@@ -1,3 +1,7 @@
+type ListedCard = {
+  status?: string;
+};
+
 /** JSON body for a mocked GET /api/links page. */
 export function listPageBody(
   links: unknown[],
@@ -17,7 +21,13 @@ export function listPageFromRequest(
   links: unknown[],
   total = links.length,
 ): string {
-  const page = Number(new URL(requestUrl).searchParams.get("page") ?? "1");
+  const url = new URL(requestUrl);
+  const page = Number(url.searchParams.get("page") ?? "1");
   const safePage = Number.isInteger(page) && page > 0 ? page : 1;
-  return listPageBody(links, safePage, total);
+  const status = url.searchParams.get("status");
+  const filtered = status
+    ? (links as ListedCard[]).filter((card) => card.status === status)
+    : links;
+  const filteredTotal = status ? filtered.length : total;
+  return listPageBody(filtered, safePage, filteredTotal);
 }

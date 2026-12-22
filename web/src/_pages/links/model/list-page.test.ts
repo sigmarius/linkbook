@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { linksListHref, parseListPage } from "./list-page.ts";
+import { linksListHref, parseListPage, parseListStatus } from "./list-page.ts";
 
 describe("parseListPage", () => {
   it("treats a missing page as the first page", () => {
@@ -22,9 +22,49 @@ describe("parseListPage", () => {
   });
 });
 
+describe("parseListStatus", () => {
+  it("treats a missing status as all cards", () => {
+    assert.deepEqual(parseListStatus(undefined), {
+      ok: true,
+      status: undefined,
+    });
+  });
+
+  it("reads ready, error and processing", () => {
+    assert.deepEqual(parseListStatus("ready"), { ok: true, status: "ready" });
+    assert.deepEqual(parseListStatus("error"), { ok: true, status: "error" });
+    assert.deepEqual(parseListStatus("processing"), {
+      ok: true,
+      status: "processing",
+    });
+  });
+
+  it("rejects an unknown status", () => {
+    assert.deepEqual(parseListStatus(""), { ok: false });
+    assert.deepEqual(parseListStatus("all"), { ok: false });
+    assert.deepEqual(parseListStatus("Ready"), { ok: false });
+    assert.deepEqual(parseListStatus("foo"), { ok: false });
+  });
+});
+
 describe("linksListHref", () => {
   it("keeps the first page on /links and later pages in the query", () => {
     assert.equal(linksListHref(1), "/links");
     assert.equal(linksListHref(2), "/links?page=2");
+  });
+
+  it("keeps the status filter in the address with the page number", () => {
+    assert.equal(linksListHref(1, "error"), "/links?status=error");
+    assert.equal(linksListHref(2, "error"), "/links?status=error&page=2");
+    assert.equal(linksListHref(1, "ready"), "/links?status=ready");
+    assert.equal(
+      linksListHref(2, "processing"),
+      "/links?status=processing&page=2",
+    );
+  });
+
+  it("resets to the first page when the filter changes", () => {
+    assert.equal(linksListHref(1, "ready"), "/links?status=ready");
+    assert.equal(linksListHref(1), "/links");
   });
 });

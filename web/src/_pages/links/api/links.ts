@@ -8,8 +8,12 @@ import type {
 
 export function listLinks(
   page: number | string = 1,
+  status?: string,
 ): Promise<ListLinksResponse> {
   const query = new URLSearchParams({ page: String(page) });
+  if (status !== undefined) {
+    query.set("status", status);
+  }
   return apiFetch<ListLinksResponse>(`/api/links?${query.toString()}`);
 }
 

@@ -11,4 +11,6 @@ var (
 	ErrNotFound = errors.New("link not found")
 	// ErrInvalidPage is returned when the list page is not a positive integer.
 	ErrInvalidPage = errors.New("invalid page")
+	// ErrInvalidStatus is returned when the list status filter is not a known card status.
+	ErrInvalidStatus = errors.New("invalid status")
 )

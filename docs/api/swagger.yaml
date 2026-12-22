@@ -188,14 +188,16 @@ paths:
     get:
       description: 'Возвращает страницу карточек текущего пользователя, новые сверху.
         Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page
-        начинается с 1; без параметра отдается первая страница. Ответ содержит links,
-        page, page_size и total. Карточка списка без HTML статьи. Невалидный page
-        дает 400 invalid_page. Страница за концом набора - пустой links и тот же total.
-        Перед выборкой просроченная обработка переводится в error. Принимает cookie
-        или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток.
-        Статус processing, ready или error. При ready в карточке есть заголовок и
-        домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401
-        session_expired. Чужие карточки в список не попадают.'
+        начинается с 1; без параметра отдается первая страница. Query status принимает
+        ready, error или processing; без параметра отдаются все статусы. Страница
+        режет уже отфильтрованный набор, total считается после текущего фильтра. Карточка
+        списка без HTML статьи. Невалидный page дает 400 invalid_page. Неизвестный
+        status дает 400 invalid_status. Страница за концом набора - пустой links и
+        тот же total. Перед выборкой просроченная обработка переводится в error. Принимает
+        cookie или Bearer серверной сессии. В поле url - нормализованный адрес без
+        трекинг-меток. Статус processing, ready или error. При ready в карточке есть
+        заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. Чужие карточки в список не попадают.'
       operationId: listLinks
       parameters:
       - description: Page number starting from 1
@@ -203,6 +205,15 @@ paths:
         name: page
         schema:
           type: integer
+      - description: Filter by card status
+        in: query
+        name: status
+        schema:
+          enum:
+          - ready
+          - error
+          - processing
+          type: string
       responses:
         "200":
           content:
@@ -215,7 +226,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/httpapi.ErrorBody'
-          description: invalid_page
+          description: invalid_page or invalid_status
         "401":
           content:
             application/json:

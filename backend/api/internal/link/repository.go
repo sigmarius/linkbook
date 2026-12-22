@@ -94,10 +94,15 @@ func (r *Repository) ListByUser(userID string) ([]Link, error) {
 	return items, nil
 }
 
-// CountByUser returns how many cards the owner has.
-func (r *Repository) CountByUser(userID string) (int, error) {
+// CountByUser returns how many cards the owner has after the optional status filter.
+// Empty status counts the whole library.
+func (r *Repository) CountByUser(userID, status string) (int, error) {
 	var total int64
-	err := r.db.Model(&Link{}).Where("user_id = ?", userID).Count(&total).Error
+	query := r.db.Model(&Link{}).Where("user_id = ?", userID)
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+	err := query.Count(&total).Error
 	if err != nil {
 		return 0, fmt.Errorf("count links: %w", err)
 	}
@@ -105,10 +110,15 @@ func (r *Repository) CountByUser(userID string) (int, error) {
 }
 
 // ListByUserPage returns one page of the owner's cards, newest first.
-// offset is zero-based. A page past the end yields an empty slice.
-func (r *Repository) ListByUserPage(userID string, limit, offset int) ([]Link, error) {
+// Empty status lists the whole library. offset is zero-based.
+// A page past the end yields an empty slice.
+func (r *Repository) ListByUserPage(userID, status string, limit, offset int) ([]Link, error) {
 	var items []Link
-	err := r.db.Where("user_id = ?", userID).
+	query := r.db.Where("user_id = ?", userID)
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+	err := query.
 		Order("created_at DESC, id DESC").
 		Limit(limit).
 		Offset(offset).

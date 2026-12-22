@@ -12,21 +12,43 @@ import {
 } from "@/shared/auth";
 import { BrandMark, Button } from "@/shared/ui";
 import { listLinks } from "../api/links";
-import { linksListHref, parseListPage, type LinkCard } from "../model";
+import {
+  linksListHref,
+  parseListPage,
+  parseListStatus,
+  type LinkCard,
+  type ListStatusFilter,
+} from "../model";
 import { LinkCardItem } from "./LinkCardItem";
 import { SaveLinkForm } from "./SaveLinkForm";
 
 type LinksPageProps = {
   pageParam?: string;
+  statusParam?: string;
 };
 
-export function LinksPage({ pageParam }: LinksPageProps) {
+const statusFilters: Array<{
+  label: string;
+  status?: ListStatusFilter;
+}> = [
+  { label: "все" },
+  { label: "готово", status: "ready" },
+  { label: "ошибка", status: "error" },
+  { label: "обрабатывается", status: "processing" },
+];
+
+export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
   const router = useRouter();
   const { user: session, ready: hydrated } = useCurrentUser();
   const parsedPage = parseListPage(pageParam);
+  const parsedStatus = parseListStatus(statusParam);
   const page = parsedPage ?? 1;
+  const statusFilter = parsedStatus.ok ? parsedStatus.status : undefined;
   const requestedPage =
     parsedPage === undefined ? (pageParam ?? "") : parsedPage;
+  const requestedStatus = parsedStatus.ok
+    ? parsedStatus.status
+    : (statusParam ?? "");
   const [links, setLinks] = useState<LinkCard[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(10);
@@ -54,11 +76,11 @@ export function LinksPage({ pageParam }: LinksPageProps) {
           Math.ceil(result.total / result.page_size),
         );
         if (result.page > lastPage) {
-          router.replace(linksListHref(lastPage));
+          router.replace(linksListHref(lastPage, statusFilter));
         }
       }
     },
-    [router],
+    [router, statusFilter],
   );
 
   useEffect(() => {
@@ -78,7 +100,7 @@ export function LinksPage({ pageParam }: LinksPageProps) {
     let cancelled = false;
     const epoch = listEpochRef.current;
 
-    listLinks(requestedPage)
+    listLinks(requestedPage, requestedStatus)
       .then((result) => {
         if (!cancelled && epoch === listEpochRef.current) {
           applyServerPage(result);
@@ -104,7 +126,15 @@ export function LinksPage({ pageParam }: LinksPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, session, router, requestedPage, reloadToken, applyServerPage]);
+  }, [
+    hydrated,
+    session,
+    router,
+    requestedPage,
+    requestedStatus,
+    reloadToken,
+    applyServerPage,
+  ]);
 
   const hasProcessing = links.some((card) => card.status === "processing");
 
@@ -116,7 +146,7 @@ export function LinksPage({ pageParam }: LinksPageProps) {
     let cancelled = false;
     const timer = window.setInterval(() => {
       const epoch = listEpochRef.current;
-      listLinks(requestedPage)
+      listLinks(requestedPage, requestedStatus)
         .then((result) => {
           if (!cancelled && epoch === listEpochRef.current) {
             applyServerPage(result);
@@ -141,6 +171,7 @@ export function LinksPage({ pageParam }: LinksPageProps) {
     session,
     hasProcessing,
     requestedPage,
+    requestedStatus,
     router,
     applyServerPage,
   ]);
@@ -172,7 +203,10 @@ export function LinksPage({ pageParam }: LinksPageProps) {
     );
   }
 
-  const empty = !loading && !loadError && total === 0;
+  const libraryEmpty =
+    !loading && !loadError && statusFilter === undefined && total === 0;
+  const filterEmpty =
+    !loading && !loadError && statusFilter !== undefined && total === 0;
   const showPager = !loading && !loadError && total > pageSize;
   const canGoBack = page > 1;
   const canGoForward = page * pageSize < total;
@@ -203,7 +237,7 @@ export function LinksPage({ pageParam }: LinksPageProps) {
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
             Мои ссылки
           </h1>
-          {empty ? (
+          {libraryEmpty ? (
             <p className="max-w-xl text-base leading-7 text-muted">
               Пока пусто. Сохрани первую ссылку - карточка появится здесь.
             </p>
@@ -216,6 +250,29 @@ export function LinksPage({ pageParam }: LinksPageProps) {
 
         <SaveLinkForm onSaved={onSaved} />
 
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Фильтр по статусу"
+        >
+          {statusFilters.map((item) => {
+            const selected = item.status === statusFilter;
+            return (
+              <Button
+                key={item.label}
+                type="button"
+                variant={selected ? "primary" : "ghost"}
+                aria-pressed={selected}
+                onClick={() => {
+                  router.push(linksListHref(1, item.status));
+                }}
+              >
+                {item.label}
+              </Button>
+            );
+          })}
+        </div>
+
         {loadError ? (
           <p role="alert" className="text-sm text-danger">
             {loadError}
@@ -224,6 +281,12 @@ export function LinksPage({ pageParam }: LinksPageProps) {
 
         {loading ? (
           <p className="text-sm text-muted">Загружаю список...</p>
+        ) : null}
+
+        {filterEmpty ? (
+          <p className="max-w-xl text-base leading-7 text-muted">
+            По этому фильтру ссылок нет.
+          </p>
         ) : null}
 
         {!loading && links.length > 0 ? (
@@ -246,7 +309,7 @@ export function LinksPage({ pageParam }: LinksPageProps) {
               variant="ghost"
               disabled={!canGoBack}
               onClick={() => {
-                router.push(linksListHref(page - 1));
+                router.push(linksListHref(page - 1, statusFilter));
               }}
             >
               Назад
@@ -257,7 +320,7 @@ export function LinksPage({ pageParam }: LinksPageProps) {
               variant="ghost"
               disabled={!canGoForward}
               onClick={() => {
-                router.push(linksListHref(page + 1));
+                router.push(linksListHref(page + 1, statusFilter));
               }}
             >
               Вперед
