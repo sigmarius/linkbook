@@ -602,6 +602,59 @@
                 ]
             }
         },
+        "/api/users/logout": {
+            "post": {
+                "description": "Удаляет только текущую серверную сессию и очищает cookie. Другие сессии того же пользователя остаются живыми. Принимает cookie или Bearer. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Запросы без Origin и Sec-Fetch-Site, как из Postman, CSRF не режет. Успех возвращает 204 без тела и без новой сессии. После выхода старый cookie и старый Bearer этой сессии больше не открывают закрытый API.",
+                "operationId": "logoutUser",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "unauthorized or session_expired"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "csrf_rejected"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "internal_error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "summary": "Logout user",
+                "tags": [
+                    "Users"
+                ]
+            }
+        },
         "/api/users/me": {
             "get": {
                 "description": "Возвращает id и email текущей серверной сессии без секрета. Нужен шапке после перезагрузки, потому что браузер не читает HttpOnly cookie. Без секрета отвечает 401 unauthorized. Предъявленный мертвый секрет дает 401 session_expired; если секрет пришел в cookie, API ее сбрасывает.",
@@ -763,7 +816,7 @@
     "openapi": "3.1.0",
     "tags": [
         {
-            "description": "Регистрация, вход и управление аккаунтами пользователей",
+            "description": "Регистрация, вход, текущий пользователь и выход из текущей сессии",
             "name": "Users"
         },
         {

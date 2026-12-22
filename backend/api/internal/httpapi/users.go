@@ -206,6 +206,32 @@ func meHandler(svc *user.Service) func(http.ResponseWriter, *http.Request, strin
 	}
 }
 
+// logoutHandler serves POST /api/users/logout for the current server session.
+//
+// @Summary		Logout user
+// @Description	Удаляет только текущую серверную сессию и очищает cookie. Другие сессии того же пользователя остаются живыми. Принимает cookie или Bearer. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Запросы без Origin и Sec-Fetch-Site, как из Postman, CSRF не режет. Успех возвращает 204 без тела и без новой сессии. После выхода старый cookie и старый Bearer этой сессии больше не открывают закрытый API.
+// @Tags			Users
+// @ID				logoutUser
+// @Produce		json
+// @Security		BearerAuth
+// @Security		CookieAuth
+// @Success		204	"No Content"
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403	{object}	ErrorBody	"csrf_rejected"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/users/logout [post]
+func logoutHandler(sessions *session.Store) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, _ string) {
+		secret, _ := presentedSessionSecret(r)
+		if err := sessions.DeleteBySecret(secret); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+		clearSessionCookie(w)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // clientIP returns the caller IP for rate limiting.
 // Behind Next rewrite the peer is the web process, so prefer X-Forwarded-For
 // (leftmost) or X-Real-IP when present.

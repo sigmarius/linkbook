@@ -1,6 +1,8 @@
 import { ApiError, apiFetch } from "@/shared/api";
 
 const LEGACY_SESSION_KEY = "linkbook.session";
+/** Other tabs listen for this key; HttpOnly cookie itself is not visible to JS. */
+const LOGOUT_SYNC_KEY = "linkbook.logout";
 
 export type SessionUser = {
   id: string;
@@ -10,6 +12,7 @@ export type SessionUser = {
 /** undefined = not loaded yet; Object.is-stable for useSyncExternalStore. */
 let snapshot: SessionUser | null | undefined;
 let loadPromise: Promise<SessionUser | null> | null = null;
+let logoutSyncReady = false;
 const listeners = new Set<() => void>();
 
 function canUseStorage(): boolean {
@@ -32,6 +35,27 @@ function emit(): void {
   }
 }
 
+function ensureLogoutSync(): void {
+  if (!canUseStorage() || logoutSyncReady) {
+    return;
+  }
+  logoutSyncReady = true;
+  window.addEventListener("storage", (event) => {
+    if (event.key !== LOGOUT_SYNC_KEY) {
+      return;
+    }
+    snapshot = null;
+    emit();
+  });
+}
+
+function pingOtherTabsAfterLogout(): void {
+  if (!canUseStorage()) {
+    return;
+  }
+  window.localStorage.setItem(LOGOUT_SYNC_KEY, String(Date.now()));
+}
+
 /** Reads the in-memory current user, or null if missing or not loaded yet. */
 export function getSession(): SessionUser | null {
   dropLegacySessionKey();
@@ -50,6 +74,7 @@ export function isSessionLoaded(): boolean {
  * Snapshot from getSession stays referentially stable until the user changes.
  */
 export function subscribeSession(onStoreChange: () => void): () => void {
+  ensureLogoutSync();
   listeners.add(onStoreChange);
   return () => {
     listeners.delete(onStoreChange);
@@ -68,6 +93,22 @@ export function clearSession(): void {
   dropLegacySessionKey();
   snapshot = null;
   emit();
+}
+
+/**
+ * Ends the current server session, clears the in-memory user and notifies other tabs.
+ * A 401 means the session is already gone, so the browser still becomes a guest.
+ */
+export async function logoutCurrentSession(): Promise<void> {
+  try {
+    await apiFetch<void>("/api/users/logout", { method: "POST" });
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) {
+      throw error;
+    }
+  }
+  clearSession();
+  pingOtherTabsAfterLogout();
 }
 
 async function fetchCurrentUser(): Promise<SessionUser | null> {
@@ -92,6 +133,7 @@ async function fetchCurrentUser(): Promise<SessionUser | null> {
  */
 export function loadCurrentUser(): Promise<SessionUser | null> {
   dropLegacySessionKey();
+  ensureLogoutSync();
   if (snapshot !== undefined) {
     return Promise.resolve(snapshot);
   }
