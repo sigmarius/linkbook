@@ -53,8 +53,15 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
   const [pageSize, setPageSize] = useState(10);
   const [ownerHasProcessing, setOwnerHasProcessing] = useState(false);
   const [loadError, setLoadError] = useState<string | undefined>();
+  const [highlight, setHighlight] = useState<
+    { id: string; page: number; status?: ListStatusFilter } | undefined
+  >();
   const [reloadToken, setReloadToken] = useState(0);
   const listRequestKey = `${page}:${statusFilter ?? ""}:${reloadToken}`;
+  const highlightedId =
+    highlight && highlight.page === page && highlight.status === statusFilter
+      ? highlight.id
+      : undefined;
   const [settledKey, setSettledKey] = useState<string | undefined>();
   const loading = settledKey !== listRequestKey;
   const deletedIdsRef = useRef(new Set<string>());
@@ -238,8 +245,15 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
   ]);
 
   function onSaved() {
+    setHighlight(undefined);
     listEpochRef.current += 1;
     setReloadToken((token) => token + 1);
+  }
+
+  function onDuplicate(highlightId: string | undefined) {
+    setHighlight(
+      highlightId ? { id: highlightId, page, status: statusFilter } : undefined,
+    );
   }
 
   function onDeleted(id: string) {
@@ -264,13 +278,13 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     );
   }
 
-  const libraryEmpty =
-    !loading && !loadError && statusFilter === undefined && total === 0;
-  const filterEmpty =
-    !loading && !loadError && statusFilter !== undefined && total === 0;
-  const showPager = !loading && !loadError && total > pageSize;
+  const listReady = !loading && !loadError;
+  const libraryEmpty = listReady && statusFilter === undefined && total === 0;
+  const filterEmpty = listReady && statusFilter !== undefined && total === 0;
+  const showPager = listReady && total > pageSize;
   const canGoBack = page > 1;
   const canGoForward = page * pageSize < total;
+  const visibleIds = listReady ? links.map((card) => card.id) : [];
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -309,7 +323,12 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
           )}
         </div>
 
-        <SaveLinkForm onSaved={onSaved} />
+        <SaveLinkForm
+          onSaved={onSaved}
+          visibleIds={visibleIds}
+          onDuplicate={onDuplicate}
+          canSubmit={!loading}
+        />
 
         <div
           className="flex flex-wrap items-center gap-2"
@@ -354,7 +373,11 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
           <ul className="flex flex-col gap-3">
             {links.map((card) => (
               <li key={card.id}>
-                <LinkCardItem card={card} onDeleted={onDeleted} />
+                <LinkCardItem
+                  card={card}
+                  highlighted={card.id === highlightedId}
+                  onDeleted={onDeleted}
+                />
               </li>
             ))}
           </ul>

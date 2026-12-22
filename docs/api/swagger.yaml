@@ -43,8 +43,28 @@ components:
           example: ok
           type: string
       type: object
+    httpapi.LinkAlreadySavedBody:
+      properties:
+        error:
+          $ref: '#/components/schemas/httpapi.LinkAlreadySavedError'
+      type: object
+    httpapi.LinkAlreadySavedError:
+      properties:
+        code:
+          example: link_already_saved
+          type: string
+        id:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+        message:
+          example: link is already saved
+          type: string
+      type: object
     httpapi.LinkCard:
       properties:
+        created_at:
+          example: "2026-12-22T14:16:00Z"
+          type: string
         domain:
           example: example.com
           type: string
@@ -194,14 +214,15 @@ paths:
         опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных
         и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает
         400 invalid_poll. Обычный фильтр processing без poll остается страницей из
-        10. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page.
-        Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll.
-        Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная
-        обработка переводится в error. Принимает cookie или Bearer серверной сессии.
-        В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready
-        или error. При ready в карточке есть заголовок и домен источника. Без секрета
-        отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки
-        в список не попадают.'
+        10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at
+        в RFC3339; относительную и точную дату клиент считает сам. Невалидный page
+        дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный
+        poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот
+        же total. Перед выборкой просроченная обработка переводится в error. Принимает
+        cookie или Bearer серверной сессии. В поле url - нормализованный адрес без
+        трекинг-меток. Статус processing, ready или error. При ready в карточке есть
+        заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. Чужие карточки в список не попадают.'
       operationId: listLinks
       parameters:
       - description: Page number starting from 1
@@ -260,10 +281,11 @@ paths:
         секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected.
         URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает.
         Повтор того же нормализованного URL дает 409 link_already_saved, дубликата
-        нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_*
-        и ysclid. Успех сразу возвращает карточку в статусе processing, список не
-        ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready.
-        Тело запроса не больше 4096 байт.'
+        нет. В ответе 409 есть id существующей карточки, чтобы список мог подсветить
+        ее, если она на текущей странице. В карточке возвращается нормализованный
+        URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку
+        в статусе processing, список не ждет фоновой обработки. Заголовок появляется
+        позже, когда worker запишет ready. Тело запроса не больше 4096 байт.'
       operationId: createLink
       requestBody:
         content:
@@ -303,7 +325,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/httpapi.ErrorBody'
+                $ref: '#/components/schemas/httpapi.LinkAlreadySavedBody'
           description: link_already_saved
         "413":
           content:

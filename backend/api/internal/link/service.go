@@ -22,21 +22,20 @@ func NewService(repo *Repository) *Service {
 }
 
 // Create normalizes the URL and stores a processing card for the owner.
-// Duplicate normalized URLs return ErrAlreadySaved without inserting a second row.
+// Duplicate normalized URLs return AlreadySavedError with the existing card id
+// and do not insert a second row.
 func (s *Service) Create(userID, rawURL string) (*Link, error) {
 	normalized, err := urlnormalize.NormalizeURL(rawURL)
 	if err != nil {
 		return nil, ErrInvalidURL
 	}
 
-	existing, err := s.repo.ListByUser(userID)
+	existingID, err := s.existingDuplicateID(userID, normalized)
 	if err != nil {
 		return nil, err
 	}
-	for i := range existing {
-		if sameNormalizedURL(&existing[i], normalized) {
-			return nil, ErrAlreadySaved
-		}
+	if existingID != "" {
+		return nil, &AlreadySavedError{ExistingID: existingID}
 	}
 
 	deadline := time.Now().UTC().Add(ProcessingLimit)
@@ -49,11 +48,33 @@ func (s *Service) Create(userID, rawURL string) (*Link, error) {
 	}
 	if err := s.repo.Create(item); err != nil {
 		if errors.Is(err, ErrAlreadySaved) {
-			return nil, ErrAlreadySaved
+			existingID, lookupErr := s.existingDuplicateID(userID, normalized)
+			if lookupErr != nil {
+				return nil, lookupErr
+			}
+			if existingID == "" {
+				return nil, ErrAlreadySaved
+			}
+			return nil, &AlreadySavedError{ExistingID: existingID}
 		}
 		return nil, err
 	}
 	return item, nil
+}
+
+// existingDuplicateID returns the owner's card id for this normalized URL.
+// Empty id means the owner does not have the URL yet.
+func (s *Service) existingDuplicateID(userID, normalized string) (string, error) {
+	existing, err := s.repo.ListByUser(userID)
+	if err != nil {
+		return "", err
+	}
+	for i := range existing {
+		if sameNormalizedURL(&existing[i], normalized) {
+			return existing[i].ID, nil
+		}
+	}
+	return "", nil
 }
 
 // ListPage is one page of the owner's cards plus the total after the current filter.

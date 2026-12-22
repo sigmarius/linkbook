@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"linkbook/api/internal/link"
 	"linkbook/api/internal/urlnormalize"
@@ -21,7 +22,7 @@ type createLinkRequest struct {
 // createLinkHandler saves POST /api/links for the authenticated owner.
 //
 // @Summary		Create link
-// @Description	Сохраняет URL в списке текущего пользователя. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready. Тело запроса не больше 4096 байт.
+// @Description	Сохраняет URL в списке текущего пользователя. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. URL нормализуется: невалидный адрес дает 400 invalid_url и карточку не создает. Повтор того же нормализованного URL дает 409 link_already_saved, дубликата нет. В ответе 409 есть id существующей карточки, чтобы список мог подсветить ее, если она на текущей странице. В карточке возвращается нормализованный URL без трекинг-меток вроде utm_* и ysclid. Успех сразу возвращает карточку в статусе processing, список не ждет фоновой обработки. Заголовок появляется позже, когда worker запишет ready. Тело запроса не больше 4096 байт.
 // @Tags			Links
 // @ID				createLink
 // @Accept			json
@@ -33,7 +34,7 @@ type createLinkRequest struct {
 // @Failure		400		{object}	ErrorBody	"invalid_body or invalid_url"
 // @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
 // @Failure		403		{object}	ErrorBody	"csrf_rejected"
-// @Failure		409		{object}	ErrorBody	"link_already_saved"
+// @Failure		409		{object}	LinkAlreadySavedBody	"link_already_saved"
 // @Failure		413		{object}	ErrorBody	"invalid_body (body too large)"
 // @Failure		500		{object}	ErrorBody	"internal_error"
 // @Router			/api/links [post]
@@ -67,7 +68,12 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 			case errors.Is(err, link.ErrInvalidURL):
 				writeError(w, http.StatusBadRequest, "invalid_url", "url is invalid")
 			case errors.Is(err, link.ErrAlreadySaved):
-				writeError(w, http.StatusConflict, "link_already_saved", "link is already saved")
+				existingID := ""
+				var already *link.AlreadySavedError
+				if errors.As(err, &already) {
+					existingID = already.ExistingID
+				}
+				writeLinkAlreadySaved(w, existingID)
 			default:
 				writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 			}
@@ -81,7 +87,7 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
+// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
@@ -289,11 +295,12 @@ func linkCardFromModel(item *link.Link) LinkCard {
 		normalized = next
 	}
 	return LinkCard{
-		ID:     item.ID,
-		URL:    normalized,
-		Status: item.Status,
-		Title:  item.Title,
-		Domain: item.Domain,
+		ID:        item.ID,
+		URL:       normalized,
+		Status:    item.Status,
+		Title:     item.Title,
+		Domain:    item.Domain,
+		CreatedAt: item.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }
 

@@ -19,11 +19,12 @@ import (
 const linksPath = "/api/links"
 
 type linkCard struct {
-	ID     string `json:"id"`
-	URL    string `json:"url"`
-	Status string `json:"status"`
-	Title  string `json:"title"`
-	Domain string `json:"domain"`
+	ID        string    `json:"id"`
+	URL       string    `json:"url"`
+	Status    string    `json:"status"`
+	Title     string    `json:"title"`
+	Domain    string    `json:"domain"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type listLinksOK struct {
@@ -258,6 +259,44 @@ func TestCreateAndListLinks(t *testing.T) {
 		assertListOmitsHTML(t, body)
 	})
 
+	t.Run("list_returns_created_at", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "saved-at@example.com")
+
+		created := createOwnedLink(t, handler, token, "https://example.com/saved-at")
+		savedAt := time.Date(2026, 12, 19, 10, 30, 0, 0, time.UTC)
+		if err := gdb.Exec(
+			"UPDATE links SET created_at = ? WHERE id = ?",
+			savedAt,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("set created_at: %v", err)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		body := append([]byte(nil), list.Body.Bytes()...)
+		var got listLinksOK
+		decodeJSON(t, bytes.NewReader(body), &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].CreatedAt.IsZero() {
+			t.Fatal("list card missing created_at")
+		}
+		if !got.Links[0].CreatedAt.UTC().Equal(savedAt) {
+			t.Fatalf(
+				"created_at = %s, want %s",
+				got.Links[0].CreatedAt.UTC().Format(time.RFC3339Nano),
+				savedAt.Format(time.RFC3339Nano),
+			)
+		}
+		assertListOmitsHTML(t, body)
+		assertListHasCreatedAt(t, body)
+	})
+
 	t.Run("list_keeps_url_after_error", func(t *testing.T) {
 		resetLinkFixtures(t, gdb)
 		token := registerAndLogin(t, handler, "error@example.com")
@@ -324,7 +363,7 @@ func TestCreateAndListLinks(t *testing.T) {
 		}
 
 		dup := postLink(t, handler, token, `{"url":"https://habr.com/ru/articles/724556"}`)
-		assertError(t, dup, http.StatusConflict, "link_already_saved")
+		assertAlreadySaved(t, dup, created.ID)
 	})
 
 	t.Run("invalid_url_does_not_create_card", func(t *testing.T) {
@@ -353,9 +392,14 @@ func TestCreateAndListLinks(t *testing.T) {
 		if first.Code != http.StatusCreated {
 			t.Fatalf("first status = %d, body = %s", first.Code, first.Body.String())
 		}
+		var created linkCard
+		decodeJSON(t, first.Body, &created)
+		if created.ID == "" {
+			t.Fatal("expected non-empty id")
+		}
 
 		second := postLink(t, handler, token, `{"url":"http://example.com/Path"}`)
-		assertError(t, second, http.StatusConflict, "link_already_saved")
+		assertAlreadySaved(t, second, created.ID)
 
 		list := getLinks(t, handler, token)
 		if list.Code != http.StatusOK {
@@ -365,6 +409,9 @@ func TestCreateAndListLinks(t *testing.T) {
 		decodeJSON(t, list.Body, &got)
 		if len(got.Links) != 1 {
 			t.Fatalf("links len = %d, want 1 after duplicate", len(got.Links))
+		}
+		if got.Links[0].ID != created.ID {
+			t.Fatalf("list id = %q, want original %q", got.Links[0].ID, created.ID)
 		}
 	})
 
@@ -724,6 +771,7 @@ func TestListLinksProcessingPoll(t *testing.T) {
 			t.Fatalf("poll title = %q, want processing title", got.Links[0].Title)
 		}
 		assertListOmitsHTML(t, body)
+		assertListHasCreatedAt(t, body)
 		if strings.Contains(string(body), "Owner A secret html") || strings.Contains(string(body), foreign.ID) {
 			t.Fatalf("poll leaked html or foreign card: %s", body)
 		}
@@ -1165,10 +1213,58 @@ func assertListOmitsHTML(t *testing.T, body []byte) {
 	}
 }
 
+func assertListHasCreatedAt(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decode list json: %v", err)
+	}
+	links, _ := raw["links"].([]any)
+	for i, item := range links {
+		card, _ := item.(map[string]any)
+		value, ok := card["created_at"]
+		if !ok {
+			t.Fatalf("list card %d missing created_at", i)
+		}
+		text, _ := value.(string)
+		if text == "" {
+			t.Fatalf("list card %d created_at is empty", i)
+		}
+		if _, err := time.Parse(time.RFC3339Nano, text); err != nil {
+			if _, err = time.Parse(time.RFC3339, text); err != nil {
+				t.Fatalf("list card %d created_at = %q, want RFC3339", i, text)
+			}
+		}
+	}
+}
+
 func markLinkStatus(t *testing.T, gdb *gorm.DB, id, status string) {
 	t.Helper()
 	if err := gdb.Exec("UPDATE links SET status = ? WHERE id = ?", status, id).Error; err != nil {
 		t.Fatalf("mark %s: %v", status, err)
+	}
+}
+
+func assertAlreadySaved(t *testing.T, rec *httptest.ResponseRecorder, existingID string) {
+	t.Helper()
+
+	body := append([]byte(nil), rec.Body.Bytes()...)
+	rec.Body = bytes.NewBuffer(body)
+	assertError(t, rec, http.StatusConflict, "link_already_saved")
+
+	var got struct {
+		Error struct {
+			ID string `json:"id"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode duplicate body: %v", err)
+	}
+	if existingID == "" {
+		t.Fatal("expected non-empty existing id")
+	}
+	if got.Error.ID != existingID {
+		t.Fatalf("error.id = %q, want existing card %q; body = %s", got.Error.ID, existingID, body)
 	}
 }
 

@@ -1,9 +1,22 @@
 type ListedCard = {
   status?: string;
+  created_at?: string;
 };
 
 const uiPageSize = 10;
 const pollPageSize = 100;
+const defaultCreatedAt = "2026-12-22T12:00:00.000Z";
+
+function withSavedAt(card: unknown): unknown {
+  if (!card || typeof card !== "object") {
+    return card;
+  }
+  const listed = card as ListedCard;
+  if (listed.created_at) {
+    return card;
+  }
+  return { ...listed, created_at: defaultCreatedAt };
+}
 
 /** Playwright glob for GET/POST /api/links, including `?page=` and other query strings. */
 export const listLinksRoute = "**/api/links*";
@@ -16,7 +29,7 @@ export function listPageBody(
   pageSize = uiPageSize,
 ): string {
   return JSON.stringify({
-    links,
+    links: links.map(withSavedAt),
     page,
     page_size: pageSize,
     total,

@@ -22,8 +22,8 @@ ReDoc в браузере (когда поднят `docker compose up`): [http:/
 | `GET` | `/api/users/me` | Текущий пользователь (`id`, `email`) по cookie или Bearer |
 | `POST` | `/api/users/logout` | Выход: удаляет текущую сессию и очищает cookie; другие сессии пользователя живут |
 | `POST` | `/api/users/password` | Смена пароля: проверяет текущий, пишет новый хэш и закрывает все сессии пользователя |
-| `POST` | `/api/links` | Сохранить ссылку (cookie или Bearer) |
-| `GET` | `/api/links` | Страница карточек текущего пользователя: `page`, фильтр `status` (`ready` / `error` / `processing`), `total` после фильтра. Легкий опрос обработки: `status=processing&poll=1`, без HTML, потолок 100. Обычный фильтр `processing` без `poll` остается страницей из 10 (cookie или Bearer) |
+| `POST` | `/api/links` | Сохранить ссылку (cookie или Bearer). Повтор того же нормализованного URL - 409 `link_already_saved` с id существующей карточки, дубликата нет |
+| `GET` | `/api/links` | Страница карточек текущего пользователя: `page`, фильтр `status` (`ready` / `error` / `processing`), `total` после фильтра. Карточка списка без HTML, с датой сохранения `created_at`. Легкий опрос обработки: `status=processing&poll=1`, без HTML, потолок 100. Обычный фильтр `processing` без `poll` остается страницей из 10 (cookie или Bearer) |
 | `GET` | `/api/links/{id}` | Карточка для чтения: при `ready` заголовок и очищенный HTML (cookie или Bearer) |
 
 Ошибки API:

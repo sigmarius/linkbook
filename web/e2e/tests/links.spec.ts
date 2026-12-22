@@ -55,6 +55,9 @@ test.describe("links", () => {
     const cards = page.getByRole("list").getByRole("listitem");
     await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
     await expect(page.getByText(articleUrl)).toBeVisible();
+    await expect(
+      page.locator("time").filter({ hasText: "сегодня" }),
+    ).toBeVisible();
     await expect(cards).toHaveCount(1);
 
     await expect(
@@ -67,9 +70,18 @@ test.describe("links", () => {
     await page.locator("#save-link-url").fill(articleUrl);
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Эта ссылка уже сохранена" }),
+      page.getByRole("status").filter({ hasText: "Эта ссылка уже сохранена" }),
     ).toBeVisible();
+    await expect(page.locator("#save-link-url")).toHaveValue("");
+    await expect(page.locator("#save-link-url")).not.toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
     await expect(cards).toHaveCount(1);
+    await expect(page.locator("[data-highlighted='true']")).toHaveCount(1);
+    await expect(
+      page.locator("[data-highlighted='true']").getByText(articleUrl),
+    ).toBeVisible();
 
     await page.locator("#save-link-url").fill("not a url");
     await page.getByRole("button", { name: "Сохранить" }).click();
@@ -863,6 +875,144 @@ test.describe("links", () => {
     await expect(page.getByText("https://example.com/page-new")).toBeVisible();
   });
 
+  test("highlights a duplicate on the current page and does not jump when it is off screen", async ({
+    page,
+  }) => {
+    const email = `e2e-dup-${Date.now()}@example.com`;
+    const password = "password1";
+    const cards = Array.from({ length: 11 }, (_, index) => {
+      const n = 11 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-44665546${String(n).padStart(4, "0")}`,
+        url: `https://example.com/dup-${n}`,
+        status: "ready",
+        title: `Dup article ${n}`,
+        domain: "example.com",
+      };
+    });
+    const oldest = cards[10];
+    const newest = cards[0];
+    const seenListQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (
+        route.request().method() === "POST" &&
+        url.pathname === "/api/links"
+      ) {
+        const payload = route.request().postDataJSON() as { url?: string };
+        const existing = cards.find((card) => card.url === payload.url);
+        if (existing) {
+          await route.fulfill({
+            status: 409,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "link_already_saved",
+                message: "link is already saved",
+                id: existing.id,
+              },
+            }),
+          });
+          return;
+        }
+        await route.continue();
+        return;
+      }
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenListQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), cards, cards.length),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: newest.title }),
+    ).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+
+    await page.locator("#save-link-url").fill(newest.url);
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Эта ссылка уже сохранена" }),
+    ).toBeVisible();
+    await expect(page.locator("#save-link-url")).toHaveValue("");
+    await expect(page.locator("#save-link-url")).not.toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    await expect(page).toHaveURL("/links");
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await expect(
+      page.locator("[data-highlighted='true']").getByText(newest.url),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: oldest.title,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.locator("[data-highlighted='true']")).toHaveCount(0);
+
+    const listQueriesBeforeOffscreen = seenListQueries.length;
+    await page.locator("#save-link-url").fill(newest.url);
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Эта ссылка уже в библиотеке" }),
+    ).toBeVisible();
+    await expect(page.locator("#save-link-url")).toHaveValue("");
+    await expect(page).toHaveURL("/links?page=2");
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: oldest.title,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: newest.title }),
+    ).toHaveCount(0);
+    await expect(page.locator("[data-highlighted='true']")).toHaveCount(0);
+    expect(
+      seenListQueries
+        .slice(listQueriesBeforeOffscreen)
+        .every((query) => query.includes("page=")),
+    ).toBe(true);
+
+    await page.goto("/links?status=error");
+    await expect(page.getByText("По этому фильтру ссылок нет.")).toBeVisible();
+    await page.locator("#save-link-url").fill(oldest.url);
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Эта ссылка уже в библиотеке" }),
+    ).toBeVisible();
+    await expect(page.locator("#save-link-url")).toHaveValue("");
+    await expect(page).toHaveURL("/links?status=error");
+    await expect(page.getByText("По этому фильтру ссылок нет.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: oldest.title,
+        exact: true,
+      }),
+    ).toHaveCount(0);
+  });
+
   test("hides the previous page while the next list page loads", async ({
     page,
   }) => {
@@ -905,6 +1055,9 @@ test.describe("links", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Вперед" }).click();
     await expect(page.getByText("Загружаю список...")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Сохранить" }),
+    ).toBeDisabled();
     await expect(
       page.getByRole("heading", { level: 2, name: "Load article 11" }),
     ).toHaveCount(0);
@@ -1316,5 +1469,224 @@ test.describe("links", () => {
 
     await page.goto("/links?status=foo");
     await expect(page).toHaveURL("/links");
+  });
+
+  test("shows the relative save date and the exact date on hover", async ({
+    page,
+  }) => {
+    const email = `e2e-saved-at-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440051";
+    const now = new Date();
+    const saved = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - 3,
+      10,
+      30,
+      0,
+    );
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const exact = `${pad(saved.getDate())}.${pad(saved.getMonth() + 1)}.${saved.getFullYear()}, ${pad(saved.getHours())}:${pad(saved.getMinutes())}`;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              id: cardId,
+              url: "https://example.com/saved-three-days-ago",
+              status: "ready",
+              title: "Saved three days ago",
+              domain: "example.com",
+              created_at: saved.toISOString(),
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    const relative = page.getByText("3 дня назад");
+    await expect(relative).toBeVisible();
+    await relative.hover();
+    await expect(relative).toHaveAttribute("title", exact);
+  });
+
+  test("shows card actions by status, opens reading and the original in a new tab", async ({
+    page,
+  }) => {
+    const email = `e2e-card-actions-${Date.now()}@example.com`;
+    const password = "password1";
+    const readyCard = {
+      id: "550e8400-e29b-41d4-a716-446655440061",
+      url: "https://example.com/ready-actions",
+      status: "ready",
+      title: "Ready actions article",
+      domain: "example.com",
+    };
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655440062",
+      url: "https://example.com/processing-actions",
+      status: "processing",
+    };
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440063",
+      url: "https://example.com/error-actions",
+      status: "error",
+    };
+    let current = [readyCard, processingCard, errorCard];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route("**/api/links/*", async (route) => {
+      const url = new URL(route.request().url());
+      const id = url.pathname.split("/").pop() ?? "";
+      const card = current.find((item) => item.id === id);
+      if (route.request().method() === "DELETE") {
+        current = current.filter((item) => item.id !== id);
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (!card) {
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "not_found", message: "link not found" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...card,
+          content_html:
+            card.status === "ready" ? "<p>Ready actions body.</p>" : undefined,
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    const readyItem = page.getByRole("listitem").filter({
+      hasText: readyCard.url,
+    });
+    const processingItem = page.getByRole("listitem").filter({
+      hasText: processingCard.url,
+    });
+    const errorItem = page.getByRole("listitem").filter({
+      hasText: errorCard.url,
+    });
+
+    await expect(readyItem.getByText(readyCard.url)).toBeVisible();
+    await expect(
+      readyItem.getByRole("link", { name: "Читать статью", exact: true }),
+    ).toBeVisible();
+    await expect(
+      readyItem.getByRole("link", { name: "Открыть оригинал", exact: true }),
+    ).toBeVisible();
+    await expect(
+      readyItem.getByRole("link", { name: "Открыть", exact: true }),
+    ).toHaveCount(0);
+
+    await expect(processingItem.getByText(processingCard.url)).toBeVisible();
+    await expect(
+      processingItem.getByRole("link", { name: "Открыть", exact: true }),
+    ).toBeVisible();
+    await expect(
+      processingItem.getByRole("link", {
+        name: "Открыть оригинал",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      processingItem.getByRole("link", { name: "Читать статью", exact: true }),
+    ).toHaveCount(0);
+
+    await expect(errorItem.getByText(errorCard.url)).toBeVisible();
+    await expect(
+      errorItem.getByRole("link", { name: "Открыть оригинал", exact: true }),
+    ).toBeVisible();
+    await expect(
+      errorItem.getByRole("link", { name: "Читать статью", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      errorItem.getByRole("link", { name: "Открыть", exact: true }),
+    ).toHaveCount(0);
+
+    await readyItem
+      .getByRole("heading", { level: 2, name: "Ready actions article" })
+      .click();
+    await expect(page).toHaveURL(`/links/${readyCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    await readyItem
+      .getByRole("link", { name: "Читать статью", exact: true })
+      .click();
+    await expect(page).toHaveURL(`/links/${readyCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    await processingItem.getByText(processingCard.url).click();
+    await expect(page).toHaveURL(`/links/${processingCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    await processingItem
+      .getByRole("link", { name: "Открыть", exact: true })
+      .click();
+    await expect(page).toHaveURL(`/links/${processingCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    await errorItem.getByText(errorCard.url).click();
+    await expect(page).toHaveURL(`/links/${errorCard.id}`);
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+
+    const original = readyItem.getByRole("link", {
+      name: "Открыть оригинал",
+      exact: true,
+    });
+    await expect(original).toHaveAttribute("href", readyCard.url);
+    await expect(original).toHaveAttribute("target", "_blank");
+    const popupPromise = page.context().waitForEvent("page");
+    await original.click();
+    const popup = await popupPromise;
+    await expect(popup).toHaveURL(readyCard.url);
+    await popup.close();
+    await expect(page).toHaveURL("/links");
+    await expect(readyItem.getByText(readyCard.url)).toBeVisible();
+
+    await readyItem
+      .getByRole("button", { name: "Удалить Ready actions article" })
+      .click();
+    await expect(readyItem).toHaveCount(0);
+    await expect(processingItem.getByText(processingCard.url)).toBeVisible();
+    await expect(errorItem.getByText(errorCard.url)).toBeVisible();
   });
 });

@@ -48,6 +48,19 @@ type APIError struct {
 	Message string `json:"message" example:"email is invalid"`
 }
 
+// LinkAlreadySavedError is the 409 payload when the owner already saved this URL.
+// ID is the existing card so the list can highlight it without loading the whole library.
+type LinkAlreadySavedError struct {
+	Code    string `json:"code" example:"link_already_saved"`
+	Message string `json:"message" example:"link is already saved"`
+	ID      string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+}
+
+// LinkAlreadySavedBody is returned by POST /api/links on a duplicate normalized URL.
+type LinkAlreadySavedBody struct {
+	Error LinkAlreadySavedError `json:"error"`
+}
+
 // HealthResponse is returned by GET /health.
 type HealthResponse struct {
 	Status   string `json:"status" example:"ok"`
@@ -62,12 +75,14 @@ type CreateLinkRequest struct {
 // LinkCard is a saved link in list and create responses.
 // URL is the normalized address without tracking query params.
 // Title and domain are empty until the worker finishes with ready.
+// CreatedAt is when the owner saved the link; the list UI formats it on the client.
 type LinkCard struct {
-	ID     string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
-	URL    string `json:"url" example:"https://example.com/article"`
-	Status string `json:"status" example:"processing"`
-	Title  string `json:"title,omitempty" example:"How read-later lists keep articles"`
-	Domain string `json:"domain,omitempty" example:"example.com"`
+	ID        string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	URL       string `json:"url" example:"https://example.com/article"`
+	Status    string `json:"status" example:"processing"`
+	Title     string `json:"title,omitempty" example:"How read-later lists keep articles"`
+	Domain    string `json:"domain,omitempty" example:"example.com"`
+	CreatedAt string `json:"created_at" example:"2026-12-22T14:16:00Z"`
 }
 
 // ListLinksResponse is returned by GET /api/links.
