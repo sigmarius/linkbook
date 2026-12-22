@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  PASSWORD_CHANGED_LOGIN_NOTICE,
   SESSION_EXPIRED_LOGIN_NOTICE,
+  loginPathAfterPasswordChange,
   loginPathForAuthFailure,
+  shouldShowPasswordChangedNotice,
   shouldShowSessionExpiredNotice,
 } from "./closed-session.ts";
 
@@ -27,5 +30,21 @@ describe("shouldShowSessionExpiredNotice", () => {
     assert.equal(shouldShowSessionExpiredNotice("unauthorized"), false);
     assert.equal(shouldShowSessionExpiredNotice(undefined), false);
     assert.equal(SESSION_EXPIRED_LOGIN_NOTICE, "Сессия истекла, войди снова");
+  });
+});
+
+describe("shouldShowPasswordChangedNotice", () => {
+  it("shows the password-changed notice only for that reason", () => {
+    assert.equal(shouldShowPasswordChangedNotice("password_changed"), true);
+    assert.equal(shouldShowPasswordChangedNotice("session_expired"), false);
+    assert.equal(shouldShowPasswordChangedNotice(undefined), false);
+    assert.equal(
+      PASSWORD_CHANGED_LOGIN_NOTICE,
+      "Пароль изменен, войди с новым паролем",
+    );
+    assert.equal(
+      loginPathAfterPasswordChange(),
+      "/login?reason=password_changed",
+    );
   });
 });

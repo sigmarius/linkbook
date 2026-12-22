@@ -100,6 +100,32 @@ func (s *Service) ByID(id string) (*User, error) {
 	return u, nil
 }
 
+// CheckCurrentPassword verifies the live user's current password.
+// A mismatch yields ErrInvalidCurrentPassword. Length rules of a new password are not applied here:
+// a short wrong secret is still a wrong current password.
+func (s *Service) CheckCurrentPassword(userID, rawPassword string) error {
+	u, err := s.repo.FindByID(userID)
+	if err != nil {
+		return fmt.Errorf("find user: %w", err)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(rawPassword)); err != nil {
+		return ErrInvalidCurrentPassword
+	}
+	return nil
+}
+
+// HashNewPassword applies registration length rules and returns a bcrypt hash.
+func (s *Service) HashNewPassword(rawPassword string) (string, error) {
+	if err := validatePassword(rawPassword); err != nil {
+		return "", err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(rawPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("hash password: %w", err)
+	}
+	return string(hash), nil
+}
+
 func normalizeEmail(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

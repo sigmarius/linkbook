@@ -11,4 +11,6 @@ var (
 	ErrEmailTaken = errors.New("email taken")
 	// ErrInvalidCredentials means the email/password pair does not match an account.
 	ErrInvalidCredentials = errors.New("invalid credentials")
+	// ErrInvalidCurrentPassword means the presented current password does not match the account.
+	ErrInvalidCurrentPassword = errors.New("invalid current password")
 )
