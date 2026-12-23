@@ -49,6 +49,8 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     listHrefServerSnapshot,
   );
   const deletingRef = useRef(false);
+  // After retry the first GET must keep polling: error reading had already stopped the timer.
+  const retryPollIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!hydrated) {
@@ -107,7 +109,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
         });
     };
 
-    load(false);
+    load(retryPollIdRef.current === id);
 
     return () => {
       cancelled = true;
@@ -151,6 +153,8 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     setCard((current) =>
       current ? readingCardAfterRetry(current, updated) : current,
     );
+    setLoadError(undefined);
+    retryPollIdRef.current = id;
     setPollEpoch((epoch) => epoch + 1);
   }
 

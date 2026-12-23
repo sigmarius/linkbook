@@ -1932,4 +1932,127 @@ test.describe("links", () => {
       page.getByRole("button", { name: "Попробовать снова" }),
     ).toHaveCount(0);
   });
+
+  test("keeps polling the reading card if the first get after retry fails", async ({
+    page,
+  }) => {
+    const email = `e2e-retry-read-poll-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440073",
+      url: "https://example.com/retry-from-reading-poll-fail",
+      status: "error",
+    };
+    let currentStatus = "error";
+    let getCalls = 0;
+    let failNextGet = false;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              ...errorCard,
+              status: currentStatus,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${errorCard.id}`, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      getCalls += 1;
+      if (failNextGet) {
+        failNextGet = false;
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "internal_error",
+              message: "temporary read failure",
+            },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: currentStatus,
+          title:
+            currentStatus === "ready"
+              ? "Ready after failed retry poll"
+              : undefined,
+          domain: currentStatus === "ready" ? "example.com" : undefined,
+          content_html:
+            currentStatus === "ready"
+              ? "<p>Article became readable after a failed poll.</p>"
+              : undefined,
+        }),
+      });
+    });
+    await page.route(`**/api/links/${errorCard.id}/retry`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      currentStatus = "processing";
+      failNextGet = true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: "processing",
+          created_at: "2026-12-22T12:00:00.000Z",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: errorCard.url }).click();
+    await expect(page).toHaveURL(`/links/${errorCard.id}`);
+    const readingMain = page.getByRole("main");
+    await expect(
+      readingMain.getByText("Не удалось обработать ссылку"),
+    ).toBeVisible();
+
+    const getsBeforeRetry = getCalls;
+    await readingMain
+      .getByRole("button", { name: "Попробовать снова" })
+      .click();
+    await expect(readingMain.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(
+      page.getByText("Не удалось открыть статью. Попробуй позже."),
+    ).toHaveCount(0);
+
+    await expect
+      .poll(() => getCalls, { timeout: 8000 })
+      .toBeGreaterThan(getsBeforeRetry + 1);
+
+    currentStatus = "ready";
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Ready after failed retry poll",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByText("Article became readable after a failed poll."),
+    ).toBeVisible();
+  });
 });
