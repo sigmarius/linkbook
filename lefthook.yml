@@ -40,11 +40,32 @@ pre-push:
   parallel: true
   jobs:
     - name: web-test
-      run: npm test
       root: web/
+      glob:
+        - "web/**/*.{js,jsx,ts,tsx,mjs,cjs,json,css}"
+        - "web/*.{js,jsx,ts,tsx,mjs,cjs,json,css}"
+        - "web/package.json"
+        - "web/package-lock.json"
+        - "web/tsconfig.json"
+      run: npm test
 
-    - name: api-test
-      run: docker compose run --rm -T api go test ./...
-
-    - name: worker-test
-      run: docker compose run --rm --no-deps -T worker go test ./...
+    # api и worker делят linkbook_test: параллельный TRUNCATE дает ложные падения.
+    - name: backend-test
+      glob:
+        - "backend/api/**/*.{go,mod,sum}"
+        - "backend/api/*.{go,mod,sum}"
+        - "backend/api/Dockerfile"
+        - "backend/worker/**/*.{go,mod,sum}"
+        - "backend/worker/*.{go,mod,sum}"
+        - "backend/worker/Dockerfile"
+        - "docker-compose.yml"
+        - "docker/postgres/*"
+        - "docker/postgres/**"
+        - "go.work"
+      group:
+        piped: true
+        jobs:
+          - name: api-test
+            run: docker compose run --rm -T api go test ./...
+          - name: worker-test
+            run: docker compose run --rm -T worker go test ./...

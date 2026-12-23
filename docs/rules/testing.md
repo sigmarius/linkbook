@@ -28,6 +28,8 @@ docker compose run --rm api go test ./...
 
 Интеграционные тесты ходят в отдельную базу `linkbook_test` (`TEST_DATABASE_URL`), не в рабочую `linkbook`. `OpenDB` сам создает `linkbook_test`, если ее еще нет, и отказывается запускаться против прикладной базы. `TRUNCATE` в тестах чистит только тестовую базу, локальные пользователи и ссылки приложения сохраняются.
 
+API и worker делят одну `linkbook_test`. Не запускай `docker compose run --rm api go test ./...` и тесты worker с Postgres одновременно: оба набора в начале делают `TRUNCATE`, и параллельный прогон дает ложные падения. Сначала дождись одного модуля, потом запускай второй. Pre-push в [`lefthook.yml`](../../lefthook.yml) гоняет эти два набора по очереди.
+
 ## backend/worker
 
 Extract, fetch и claim на фикстурах не требуют Postgres:
@@ -36,8 +38,9 @@ Extract, fetch и claim на фикстурах не требуют Postgres:
 docker compose run --rm --no-deps worker go test ./...
 ```
 
-Интеграционный claim `SKIP LOCKED` ходит в `linkbook_test` и пропускается, если `TEST_DATABASE_URL` нет или база недоступна. Чтобы прогнать его вместе с Postgres:
+Полный `go test ./...` включает store-тесты в `linkbook_test`. С `--no-deps` они пропускаются, если база недоступна. `make test` и pre-push гоняют worker без `--no-deps`. Чтобы прогнать весь модуль вместе с Postgres:
 
 ```bash
+docker compose run --rm worker go test ./...
 docker compose run --rm worker go test ./internal/store/...
 ```
