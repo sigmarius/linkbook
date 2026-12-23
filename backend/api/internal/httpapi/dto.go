@@ -98,6 +98,7 @@ type ListLinksResponse struct {
 // LinkRead is a saved link for the reading screen.
 // ContentHTML is the cleaned article markup and is present only when status is ready.
 // Processing and error cards keep URL and status, without HTML for reading.
+// CreatedAt is when the owner saved the link; the reading UI formats it on the client.
 type LinkRead struct {
 	ID          string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
 	URL         string `json:"url" example:"https://example.com/article"`
@@ -105,4 +106,5 @@ type LinkRead struct {
 	Title       string `json:"title,omitempty" example:"How read-later lists keep articles"`
 	Domain      string `json:"domain,omitempty" example:"example.com"`
 	ContentHTML string `json:"content_html,omitempty" example:"<p>Cleaned article text.</p>"`
+	CreatedAt   string `json:"created_at" example:"2026-12-22T14:16:00Z"`
 }

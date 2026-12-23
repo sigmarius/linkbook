@@ -16,6 +16,31 @@ describe("readingCardAfterRetry", () => {
         title: "Old title",
         domain: "example.com",
         content_html: "<p>Stale html</p>",
+        created_at: "2026-12-19T10:30:00.000Z",
+      },
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "processing",
+        created_at: "2026-12-19T10:30:00.000Z",
+      },
+    );
+
+    assert.equal(got.status, "processing");
+    assert.equal(got.content_html, undefined);
+    assert.equal(got.title, undefined);
+    assert.equal(got.domain, undefined);
+    assert.equal(got.created_at, "2026-12-19T10:30:00.000Z");
+    assert.equal(cardCanRetry(got.status), false);
+  });
+
+  it("keeps the save date when retry omits created_at", () => {
+    const got = readingCardAfterRetry(
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "error",
+        created_at: "2026-12-19T10:30:00.000Z",
       },
       {
         id: cardId,
@@ -24,11 +49,7 @@ describe("readingCardAfterRetry", () => {
       },
     );
 
-    assert.equal(got.status, "processing");
-    assert.equal(got.content_html, undefined);
-    assert.equal(got.title, undefined);
-    assert.equal(got.domain, undefined);
-    assert.equal(cardCanRetry(got.status), false);
+    assert.equal(got.created_at, "2026-12-19T10:30:00.000Z");
   });
 
   it("keeps retry hidden after the card becomes ready", () => {

@@ -35,12 +35,13 @@ type listLinksOK struct {
 }
 
 type linkRead struct {
-	ID          string `json:"id"`
-	URL         string `json:"url"`
-	Status      string `json:"status"`
-	Title       string `json:"title"`
-	Domain      string `json:"domain"`
-	ContentHTML string `json:"content_html"`
+	ID          string    `json:"id"`
+	URL         string    `json:"url"`
+	Status      string    `json:"status"`
+	Title       string    `json:"title"`
+	Domain      string    `json:"domain"`
+	ContentHTML string    `json:"content_html"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 func TestLinksRequireBearer(t *testing.T) {
@@ -868,6 +869,45 @@ func TestGetLink(t *testing.T) {
 		}
 	})
 
+	t.Run("read_returns_created_at", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "read-saved-at@example.com")
+
+		created := createOwnedLink(
+			t,
+			handler,
+			token,
+			"https://example.com/read-saved-at",
+		)
+		savedAt := time.Date(2026, 12, 19, 10, 30, 0, 0, time.UTC)
+		if err := gdb.Exec(
+			"UPDATE links SET created_at = ? WHERE id = ?",
+			savedAt,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("set created_at: %v", err)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+		body := append([]byte(nil), gotRec.Body.Bytes()...)
+		var got linkRead
+		decodeJSON(t, bytes.NewReader(body), &got)
+		if got.CreatedAt.IsZero() {
+			t.Fatal("reading card missing created_at")
+		}
+		if !got.CreatedAt.UTC().Equal(savedAt) {
+			t.Fatalf(
+				"created_at = %s, want %s",
+				got.CreatedAt.UTC().Format(time.RFC3339Nano),
+				savedAt.Format(time.RFC3339Nano),
+			)
+		}
+		assertReadHasCreatedAt(t, body)
+	})
+
 	t.Run("foreign_card_is_not_found_without_leak", func(t *testing.T) {
 		resetLinkFixtures(t, gdb)
 		tokenA := registerAndLogin(t, handler, "owner-read-a@example.com")
@@ -926,8 +966,9 @@ func TestGetLink(t *testing.T) {
 			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
 		}
 
+		body := append([]byte(nil), gotRec.Body.Bytes()...)
 		var got linkRead
-		decodeJSON(t, gotRec.Body, &got)
+		decodeJSON(t, bytes.NewReader(body), &got)
 		if got.ID != created.ID {
 			t.Fatalf("id = %q, want %q", got.ID, created.ID)
 		}
@@ -940,9 +981,10 @@ func TestGetLink(t *testing.T) {
 		if got.ContentHTML != "" {
 			t.Fatalf("content_html = %q, want empty while processing", got.ContentHTML)
 		}
-		if strings.Contains(gotRec.Body.String(), plantedHTML) {
-			t.Fatalf("processing response leaked reading html: %s", gotRec.Body.String())
+		if strings.Contains(string(body), plantedHTML) {
+			t.Fatalf("processing response leaked reading html: %s", body)
 		}
+		assertReadHasCreatedAt(t, body)
 	})
 
 	t.Run("owner_gets_error_card_without_reading_html", func(t *testing.T) {
@@ -971,8 +1013,9 @@ func TestGetLink(t *testing.T) {
 			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
 		}
 
+		body := append([]byte(nil), gotRec.Body.Bytes()...)
 		var got linkRead
-		decodeJSON(t, gotRec.Body, &got)
+		decodeJSON(t, bytes.NewReader(body), &got)
 		if got.ID != created.ID {
 			t.Fatalf("id = %q, want %q", got.ID, created.ID)
 		}
@@ -985,9 +1028,10 @@ func TestGetLink(t *testing.T) {
 		if got.ContentHTML != "" {
 			t.Fatalf("content_html = %q, want empty after error", got.ContentHTML)
 		}
-		if strings.Contains(gotRec.Body.String(), plantedHTML) {
-			t.Fatalf("error response leaked reading html: %s", gotRec.Body.String())
+		if strings.Contains(string(body), plantedHTML) {
+			t.Fatalf("error response leaked reading html: %s", body)
 		}
+		assertReadHasCreatedAt(t, body)
 	})
 
 	t.Run("foreign_processing_card_is_not_found_without_leak", func(t *testing.T) {
@@ -1209,6 +1253,27 @@ func assertListOmitsHTML(t *testing.T, body []byte) {
 		card, _ := item.(map[string]any)
 		if _, ok := card["content_html"]; ok {
 			t.Fatalf("list card %d includes content_html", i)
+		}
+	}
+}
+
+func assertReadHasCreatedAt(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decode reading json: %v", err)
+	}
+	value, ok := raw["created_at"]
+	if !ok {
+		t.Fatal("reading card missing created_at")
+	}
+	text, _ := value.(string)
+	if text == "" {
+		t.Fatal("reading card created_at is empty")
+	}
+	if _, err := time.Parse(time.RFC3339Nano, text); err != nil {
+		if _, err = time.Parse(time.RFC3339, text); err != nil {
+			t.Fatalf("reading card created_at = %q, want RFC3339", text)
 		}
 	}
 }

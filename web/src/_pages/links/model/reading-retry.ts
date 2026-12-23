@@ -6,7 +6,9 @@ import type { LinkCard, LinkRead } from "./types";
  */
 export function readingCardAfterRetry(
   current: LinkRead,
-  retried: Pick<LinkCard, "id" | "url" | "status" | "title" | "domain">,
+  retried: Pick<LinkCard, "id" | "url" | "status" | "title" | "domain"> & {
+    created_at?: string;
+  },
 ): LinkRead {
   return {
     id: retried.id || current.id,
@@ -14,5 +16,6 @@ export function readingCardAfterRetry(
     status: retried.status,
     title: retried.title,
     domain: retried.domain,
+    created_at: retried.created_at || current.created_at,
   };
 }

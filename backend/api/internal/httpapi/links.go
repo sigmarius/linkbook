@@ -232,7 +232,7 @@ func parseListPage(raw string) (int, error) {
 // getLinkHandler serves GET /api/links/{id} for the authenticated owner.
 //
 // @Summary		Get link
-// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
 // @Tags			Links
 // @ID				getLink
 // @Produce		json
@@ -342,11 +342,12 @@ func linkCardFromModel(item *link.Link) LinkCard {
 func linkReadFromModel(item *link.Link) LinkRead {
 	card := linkCardFromModel(item)
 	out := LinkRead{
-		ID:     card.ID,
-		URL:    card.URL,
-		Status: card.Status,
-		Title:  card.Title,
-		Domain: card.Domain,
+		ID:        card.ID,
+		URL:       card.URL,
+		Status:    card.Status,
+		Title:     card.Title,
+		Domain:    card.Domain,
+		CreatedAt: card.CreatedAt,
 	}
 	if item.Status == link.StatusReady {
 		out.ContentHTML = item.ContentHTML
