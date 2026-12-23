@@ -149,6 +149,7 @@ func TestPostgresClaimAfterRetry(t *testing.T) {
 		"domain":                 "",
 		"claimed_at":             nil,
 		"processing_deadline_at": deadline,
+		"retry_count":            1,
 		"updated_at":             now,
 	}).Error; err != nil {
 		t.Fatalf("simulate retry: %v", err)
@@ -171,6 +172,260 @@ func TestPostgresClaimAfterRetry(t *testing.T) {
 	}
 	if got.Status != process.StatusProcessing {
 		t.Fatalf("status = %q, want processing", got.Status)
+	}
+}
+
+func TestPostgresStaleFinalizeDoesNotCloseRetriedProcessing(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	if !strings.Contains(dsn, "dbname=linkbook_test") {
+		t.Fatalf("refusing to run store tests against DSN %q", dsn)
+	}
+
+	gdb := openTestDB(t, dsn)
+	pg, err := store.Open(dsn)
+	if err != nil {
+		t.Skipf("test database unavailable: %v", err)
+	}
+
+	if err := gdb.Exec("TRUNCATE TABLE links").Error; err != nil {
+		t.Fatalf("truncate links: %v", err)
+	}
+
+	id := uuid.NewString()
+	now := time.Now().UTC()
+	oldDeadline := now.Add(2 * time.Minute)
+	row := store.Link{
+		ID:                   id,
+		UserID:               uuid.NewString(),
+		URL:                  "https://example.com/articles/stale-finalize",
+		NormalizedURL:        "https://example.com/articles/stale-finalize",
+		Status:               process.StatusProcessing,
+		ProcessingDeadlineAt: &oldDeadline,
+		CreatedAt:            now,
+		UpdatedAt:            now,
+	}
+	if err := gdb.Create(&row).Error; err != nil {
+		t.Fatalf("insert link: %v", err)
+	}
+
+	claimed, err := pg.Claim(context.Background())
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	if claimed == nil || claimed.ID != id {
+		t.Fatalf("claimed = %+v, want id %s", claimed, id)
+	}
+
+	newDeadline := now.Add(3 * time.Minute)
+	if err := gdb.Model(&store.Link{}).Where("id = ?", id).Updates(map[string]any{
+		"status":                 process.StatusProcessing,
+		"title":                  "",
+		"content_html":           "",
+		"domain":                 "",
+		"claimed_at":             nil,
+		"processing_deadline_at": newDeadline,
+		"retry_count":            1,
+		"updated_at":             now,
+	}).Error; err != nil {
+		t.Fatalf("simulate retry: %v", err)
+	}
+
+	staleReady := *claimed
+	staleReady.Status = process.StatusReady
+	staleReady.Title = "Stale title"
+	staleReady.HTML = "<article>stale</article>"
+	staleReady.Domain = "example.com"
+	if err := pg.Finalize(context.Background(), staleReady); err != nil {
+		t.Fatalf("stale ready Finalize: %v", err)
+	}
+
+	staleError := *claimed
+	staleError.Status = process.StatusError
+	if err := pg.Finalize(context.Background(), staleError); err != nil {
+		t.Fatalf("stale error Finalize: %v", err)
+	}
+
+	var got store.Link
+	if err := gdb.First(&got, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if got.Status != process.StatusProcessing {
+		t.Fatalf("status = %q, want processing after stale Finalize", got.Status)
+	}
+	if got.Title != "" || got.ContentHTML != "" {
+		t.Fatalf("stale Finalize wrote extracted fields: title=%q html=%q", got.Title, got.ContentHTML)
+	}
+
+	current, err := pg.Claim(context.Background())
+	if err != nil {
+		t.Fatalf("Claim after retry: %v", err)
+	}
+	if current == nil || current.ID != id {
+		t.Fatalf("claimed after retry = %+v, want id %s", current, id)
+	}
+
+	ready := *current
+	ready.Status = process.StatusReady
+	ready.Title = "Current title"
+	ready.HTML = "<article>current</article>"
+	ready.Domain = "example.com"
+	if err := pg.Finalize(context.Background(), ready); err != nil {
+		t.Fatalf("current Finalize: %v", err)
+	}
+
+	if err := gdb.First(&got, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload after current Finalize: %v", err)
+	}
+	if got.Status != process.StatusReady {
+		t.Fatalf("status = %q, want ready from current attempt", got.Status)
+	}
+	if got.Title != ready.Title {
+		t.Fatalf("title = %q, want %q", got.Title, ready.Title)
+	}
+}
+
+func TestPostgresCurrentAttemptAfterRetryCanFail(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	if !strings.Contains(dsn, "dbname=linkbook_test") {
+		t.Fatalf("refusing to run store tests against DSN %q", dsn)
+	}
+
+	gdb := openTestDB(t, dsn)
+	pg, err := store.Open(dsn)
+	if err != nil {
+		t.Skipf("test database unavailable: %v", err)
+	}
+
+	if err := gdb.Exec("TRUNCATE TABLE links").Error; err != nil {
+		t.Fatalf("truncate links: %v", err)
+	}
+
+	id := uuid.NewString()
+	now := time.Now().UTC()
+	deadline := now.Add(2 * time.Minute)
+	row := store.Link{
+		ID:                   id,
+		UserID:               uuid.NewString(),
+		URL:                  "https://example.com/articles/retry-error",
+		NormalizedURL:        "https://example.com/articles/retry-error",
+		Status:               process.StatusProcessing,
+		RetryCount:           1,
+		ProcessingDeadlineAt: &deadline,
+		CreatedAt:            now,
+		UpdatedAt:            now,
+	}
+	if err := gdb.Create(&row).Error; err != nil {
+		t.Fatalf("insert retried link: %v", err)
+	}
+
+	claimed, err := pg.Claim(context.Background())
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	if claimed == nil || claimed.ID != id {
+		t.Fatalf("claimed = %+v, want id %s", claimed, id)
+	}
+
+	failed := *claimed
+	failed.Status = process.StatusError
+	if err := pg.Finalize(context.Background(), failed); err != nil {
+		t.Fatalf("current error Finalize: %v", err)
+	}
+
+	var got store.Link
+	if err := gdb.First(&got, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if got.Status != process.StatusError {
+		t.Fatalf("status = %q, want error from current attempt", got.Status)
+	}
+}
+
+func TestPostgresReapExpiredDoesNotFailRetriedProcessingOnOldDeadline(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	if !strings.Contains(dsn, "dbname=linkbook_test") {
+		t.Fatalf("refusing to run store tests against DSN %q", dsn)
+	}
+
+	gdb := openTestDB(t, dsn)
+	pg, err := store.Open(dsn)
+	if err != nil {
+		t.Skipf("test database unavailable: %v", err)
+	}
+
+	if err := gdb.Exec("TRUNCATE TABLE links").Error; err != nil {
+		t.Fatalf("truncate links: %v", err)
+	}
+
+	id := uuid.NewString()
+	now := time.Now().UTC()
+	oldDeadline := now.Add(-time.Minute)
+	row := store.Link{
+		ID:                   id,
+		UserID:               uuid.NewString(),
+		URL:                  "https://example.com/articles/retry-reap",
+		NormalizedURL:        "https://example.com/articles/retry-reap",
+		Status:               process.StatusProcessing,
+		ProcessingDeadlineAt: &oldDeadline,
+		CreatedAt:            now.Add(-3 * time.Minute),
+		UpdatedAt:            now.Add(-3 * time.Minute),
+	}
+	if err := gdb.Create(&row).Error; err != nil {
+		t.Fatalf("insert expired processing: %v", err)
+	}
+
+	newDeadline := now.Add(2 * time.Minute)
+	if err := gdb.Model(&store.Link{}).Where("id = ?", id).Updates(map[string]any{
+		"status":                 process.StatusProcessing,
+		"claimed_at":             nil,
+		"processing_deadline_at": newDeadline,
+		"retry_count":            1,
+		"updated_at":             now,
+	}).Error; err != nil {
+		t.Fatalf("simulate retry: %v", err)
+	}
+
+	n, err := pg.ReapExpired(context.Background(), now)
+	if err != nil {
+		t.Fatalf("ReapExpired: %v", err)
+	}
+	if n != 0 {
+		t.Fatalf("reaped = %d, want 0 while retried deadline is alive", n)
+	}
+
+	var got store.Link
+	if err := gdb.First(&got, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if got.Status != process.StatusProcessing {
+		t.Fatalf("status = %q, want processing after old deadline reap", got.Status)
+	}
+
+	pastNew := now.Add(-time.Second)
+	if err := gdb.Model(&store.Link{}).Where("id = ?", id).Update("processing_deadline_at", pastNew).Error; err != nil {
+		t.Fatalf("expire new deadline: %v", err)
+	}
+	n, err = pg.ReapExpired(context.Background(), now)
+	if err != nil {
+		t.Fatalf("ReapExpired after new deadline: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("reaped = %d, want 1 after new deadline", n)
+	}
+	if err := gdb.First(&got, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload after new deadline: %v", err)
+	}
+	if got.Status != process.StatusError {
+		t.Fatalf("status = %q, want error after new deadline", got.Status)
 	}
 }
 
