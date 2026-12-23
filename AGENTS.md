@@ -24,6 +24,10 @@ Lefthook (CLI глобально): после клона нужны `.env`, `lef
 
 TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red-green-refactor/`](.agents/skills/tdd-red-green-refactor/). Команды backend: [backend/AGENTS.md](backend/AGENTS.md). Правила и worker: [docs/rules/testing.md](docs/rules/testing.md).
 
+## Беклог
+
+Задачи и идеи на потом со статусами: [docs/backlog.md](docs/backlog.md). Ведется глобальным скиллом `backlog`: записать, показать, сверить после мержа PR. В `docs/tmp/notes/` беклог не писать. Запись в беклоге - не разрешение на реализацию. Перед запуском Ralph правку беклога нужно закоммитить: цикл не стартует с незакоммиченными файлами.
+
 ## PRD
 
 Продуктовые требования фич: [docs/prd/](docs/prd/). Пишется только по явному запросу скиллом [`.agents/skills/prd/`](.agents/skills/prd/) (интервью, без выдуманных требований).

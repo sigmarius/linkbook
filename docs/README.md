@@ -2,6 +2,7 @@
 
 | Раздел | Содержание |
 |--------|------------|
+| [backlog.md](backlog.md) | Беклог: что сделано, что частично, что еще нет |
 | [api/](api/) | HTTP API: Swagger/OpenAPI (swaggo), ReDoc HTML |
 | [api/index.html](api/index.html) | Просмотр контракта API в браузере |
 | [postman/](postman/) | Скрипты коллекции Postman, которых нет в OpenAPI |
