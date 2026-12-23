@@ -138,7 +138,7 @@ Ralph: агент запускает только `make check`. `make test`, Pla
 
 ### 7. Коммит и PR
 
-Ручной implement: коммит после зеленой проверки. Формат Conventional Commits. Не коммить `.env`, секреты, `docs/tmp/`. Push и `gh pr create` по [references/pr-template.md](references/pr-template.md). Если у issue есть milestone, поставь его же на PR: `gh pr create --milestone <slug>`. Если milestone нет - это старая задача, PR создавай без `--milestone`. В теле последней строкой: `Closes #<номер>`.
+Ручной implement: коммит после зеленой проверки. Формат Conventional Commits. Не коммить `.env`, секреты, `docs/tmp/`. Тело PR пиши в `docs/tmp/implement/` и передавай через `--body-file`. Push и `gh pr create` по [references/pr-template.md](references/pr-template.md). Если у issue есть milestone, поставь его же на PR: `gh pr create --milestone <slug>`. Если milestone нет - это старая задача, PR создавай без `--milestone`. В теле последней строкой: `Closes #<номер>`.
 
 Ralph: коммит, merge в ветку фазы, push и PR фазы делает скрипт. Агент возвращает `commit_message`.
 
@@ -150,7 +150,7 @@ PR не создавай при красной проверке.
 
 ```bash
 gh issue view <номер> --json body --jq .body
-gh issue edit <номер> --body-file path/to/issue-body.md
+gh issue edit <номер> --body-file docs/tmp/issues/issue-<номер>-body.md
 ```
 
 Ralph: `gh` не вызывай. Перечисли закрытые критерии в `summary` дословно, как в чеклисте. Скрипт отметит только эти пункты.

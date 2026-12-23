@@ -13,13 +13,7 @@ ralph-test:
 	node --test tools/ralph/*.test.ts
 
 check:
-	cd web && npm run lint
-	cd web && npm run format:check
-	cd web && npm run typecheck
-	bash scripts/check-gofmt.sh api
-	bash scripts/check-gofmt.sh worker
-	docker compose run --rm --no-deps -T api go vet ./...
-	docker compose run --rm --no-deps -T worker go vet ./...
+	@VERBOSE="$(VERBOSE)" bash scripts/check.sh
 
 test: ralph-test
 	cd web && npm test

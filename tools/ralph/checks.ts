@@ -4,13 +4,7 @@ import { appendRunLog, run } from "./exec.ts";
 
 const MAKE_FALLBACK: Record<string, string[]> = {
   "make check": [
-    "cd web && npm run lint",
-    "cd web && npm run format:check",
-    "cd web && npm run typecheck",
-    "bash scripts/check-gofmt.sh api",
-    "bash scripts/check-gofmt.sh worker",
-    "docker compose run --rm --no-deps -T api go vet ./...",
-    "docker compose run --rm --no-deps -T worker go vet ./...",
+    "bash scripts/check.sh",
   ],
   "make test": [
     "node --test tools/ralph/*.test.ts",

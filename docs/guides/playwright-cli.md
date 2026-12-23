@@ -54,8 +54,8 @@ playwright-cli snapshot
 playwright-cli click e15
 playwright-cli fill e5 "text"
 
-# скриншот
-playwright-cli screenshot --filename=page.png
+# скриншот проверки UI
+playwright-cli screenshot --filename=docs/tmp/pr-screenshots/page.png
 
 # закрыть сессию
 playwright-cli close

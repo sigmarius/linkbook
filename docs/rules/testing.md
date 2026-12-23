@@ -2,6 +2,8 @@
 
 Образ сервиса должен быть собран хотя бы раз (`docker compose build api` / `up --build`). Команды - из корня репозитория.
 
+Локальная проверка без тестов: `make check` (lint, format, typecheck, gofmt, go vet). При успехе печатает одну строку `check: ok`. Полный лог: `VERBOSE=1 make check`. При ошибке скрипт показывает вывод упавшего шага.
+
 ## backend/api
 
 Unit без БД - с `--no-deps`:

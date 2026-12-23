@@ -94,7 +94,7 @@ gh issue list --milestone "<slug>" --label "<slug>-phase-<N>" --state open --lim
 1. Прочитай [references/issue-template.md](references/issue-template.md).
 2. Заполни все разделы шаблона. Язык тела - русский. Кавычки обычные `"..."`, буква "е" без точек, короткое тире "-".
 3. Создавай задачи через `gh issue create`, сначала без зависимых, затем те, что на них опираются.
-4. Тело передавай через файл или stdin, не собирай многострочный `--body` вручную в одну строку.
+4. Тело передавай через файл или stdin, не собирай многострочный `--body` вручную в одну строку. Файл тела пиши в `docs/tmp/issues/`, не в корень `docs/tmp/`.
 5. Перед созданием задач найди milestone со `title` = slug плана. Если его нет - создай. Description возьми из `title` плана. Процент milestone читается как "закрыто из уже заведенных задач", не как готовность всей фичи.
 6. На каждую задачу фазы вешай метку `<slug>-phase-<N>` и тот же milestone. Ralph выбирает задачи только по этой метке. Если метки еще нет в репозитории - создай ее. Старую метку `phase-N` больше не ставь.
 
@@ -104,7 +104,7 @@ gh issue list --milestone "<slug>" --label "<slug>-phase-<N>" --state open --lim
 gh api repos/{owner}/{repo}/milestones --paginate
 gh api --method POST repos/{owner}/{repo}/milestones -f title="<slug>" -f description="<title плана>" -f state=open
 gh label create "<slug>-phase-3" --color "1D76DB" --description "Ralph <slug> phase 3"
-gh issue create --title "Заголовок" --body-file path/to/body.md --label "<slug>-phase-3" --milestone "<slug>"
+gh issue create --title "Заголовок" --body-file docs/tmp/issues/issue-body.md --label "<slug>-phase-3" --milestone "<slug>"
 ```
 
 Если `gh label create` отвечает, что метка уже есть, продолжай создание задач.
