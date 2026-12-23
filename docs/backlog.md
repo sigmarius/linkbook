@@ -20,7 +20,6 @@
 | B-05 | Срок сессии в настройках пользователя | новая | [ADR 0007](decisions/0007-server-side-session.md) | 2026-12-23 |
 | B-06 | "Выйти везде" | новая | [ADR 0008](decisions/0008-session-revocation.md) | 2026-12-23 |
 | B-08 | Счетчик просмотров статьи | в плане | [план, фаза 4](plans/articles-library-and-reading.md), [ADR 0014](decisions/0014-reading-view-count.md) | 2026-12-23 |
-| B-09 | Повтор обработки при ошибке | в плане | [план, фаза 3](plans/articles-library-and-reading.md), [ADR 0018](decisions/0018-retry-processing-ui.md) | 2026-12-23 |
 | B-11 | Дата сохранения на карточке и на экране чтения | частично | [#42](https://github.com/sigmarius/linkbook/issues/42), [PR #45](https://github.com/sigmarius/linkbook/pull/45), [план, фаза 4](plans/articles-library-and-reading.md) | 2026-12-23 |
 | B-13 | "Открыть оригинал" на экране чтения | в плане | [план, фаза 4](plans/articles-library-and-reading.md) | 2026-12-23 |
 | B-14 | Оценка времени чтения | в плане | [план, фаза 4](plans/articles-library-and-reading.md), [ADR 0015](decisions/0015-reading-time-estimate.md) | 2026-12-23 |
@@ -88,6 +87,7 @@
 | B-01 | Выход на этом устройстве | готово | [#28](https://github.com/sigmarius/linkbook/issues/28), [PR #29](https://github.com/sigmarius/linkbook/pull/29) | 2026-12-23 |
 | B-03 | Действия на карточке: "Читать статью" и "Открыть оригинал" | готово | [#43](https://github.com/sigmarius/linkbook/issues/43), [PR #45](https://github.com/sigmarius/linkbook/pull/45) | 2026-12-23 |
 | B-07 | Пагинация списка ссылок | готово | [#37](https://github.com/sigmarius/linkbook/issues/37), [PR #41](https://github.com/sigmarius/linkbook/pull/41) | 2026-12-23 |
+| B-09 | Повтор обработки при ошибке | готово | [#48](https://github.com/sigmarius/linkbook/issues/48), [#49](https://github.com/sigmarius/linkbook/issues/49), [#50](https://github.com/sigmarius/linkbook/issues/50), [PR #52](https://github.com/sigmarius/linkbook/pull/52) | 2026-12-23 |
 | B-10 | Дубликат: подсветить существующую карточку | готово | [#44](https://github.com/sigmarius/linkbook/issues/44), [PR #45](https://github.com/sigmarius/linkbook/pull/45) | 2026-12-23 |
 | B-12 | Фильтр списка по статусу | готово | [#38](https://github.com/sigmarius/linkbook/issues/38), [PR #41](https://github.com/sigmarius/linkbook/pull/41) | 2026-12-23 |
 | B-16 | Опрос статусов обработки вместе с пагинацией | готово | [#39](https://github.com/sigmarius/linkbook/issues/39), [PR #41](https://github.com/sigmarius/linkbook/pull/41) | 2026-12-23 |
@@ -139,14 +139,6 @@
 Зачем: показывать "Просмотрено: N" в списке и на экране чтения.
 
 Просмотр - заход владельца на экран чтения в любом статусе, повторный заход тоже считается. Опрос карточки во время обработки счетчик не увеличивает.
-
-### B-09. Повтор обработки при ошибке
-
-Зачем: после временного сбоя или таймаута снова отправить ссылку в обработку, не удаляя карточку.
-
-Сейчас: карточку с ошибкой можно только удалить и сохранить тот же URL заново.
-
-"Попробовать снова" будет на карточке и на экране чтения, только из статуса ошибки, без лимита попыток.
 
 ### B-11. Дата сохранения на карточке и на экране чтения
 
@@ -288,7 +280,7 @@
 
 Зачем: не долбить один и тот же недоступный URL бесконечными повторами.
 
-Сейчас: повтора еще нет. После B-09 лимита попыток не будет. PRD библиотеки лимит и паузу отложил.
+Сейчас: повтор уже есть, лимита попыток и паузы между ними нет. PRD библиотеки лимит и паузу отложил.
 
 Зависит от B-09.
 
