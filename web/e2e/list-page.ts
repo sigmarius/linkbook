@@ -1,6 +1,7 @@
 type ListedCard = {
   status?: string;
   created_at?: string;
+  view_count?: number;
 };
 
 const uiPageSize = 10;
@@ -12,10 +13,13 @@ function withSavedAt(card: unknown): unknown {
     return card;
   }
   const listed = card as ListedCard;
-  if (listed.created_at) {
-    return card;
+  const withDate = listed.created_at
+    ? listed
+    : { ...listed, created_at: defaultCreatedAt };
+  if (typeof withDate.view_count === "number") {
+    return withDate;
   }
-  return { ...listed, created_at: defaultCreatedAt };
+  return { ...withDate, view_count: 0 };
 }
 
 /** Playwright glob for GET/POST /api/links, including `?page=` and other query strings. */

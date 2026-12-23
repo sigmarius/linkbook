@@ -16,6 +16,35 @@ describe("readingCardAfterRetry", () => {
         title: "Old title",
         domain: "example.com",
         content_html: "<p>Stale html</p>",
+        created_at: "2026-12-19T10:30:00.000Z",
+        view_count: 4,
+      },
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "processing",
+        created_at: "2026-12-19T10:30:00.000Z",
+        view_count: 4,
+      },
+    );
+
+    assert.equal(got.status, "processing");
+    assert.equal(got.content_html, undefined);
+    assert.equal(got.title, undefined);
+    assert.equal(got.domain, undefined);
+    assert.equal(got.created_at, "2026-12-19T10:30:00.000Z");
+    assert.equal(got.view_count, 4);
+    assert.equal(cardCanRetry(got.status), false);
+  });
+
+  it("keeps the view count when retry omits view_count", () => {
+    const got = readingCardAfterRetry(
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "error",
+        created_at: "2026-12-19T10:30:00.000Z",
+        view_count: 2,
       },
       {
         id: cardId,
@@ -24,11 +53,26 @@ describe("readingCardAfterRetry", () => {
       },
     );
 
-    assert.equal(got.status, "processing");
-    assert.equal(got.content_html, undefined);
-    assert.equal(got.title, undefined);
-    assert.equal(got.domain, undefined);
-    assert.equal(cardCanRetry(got.status), false);
+    assert.equal(got.view_count, 2);
+  });
+
+  it("keeps the save date when retry omits created_at", () => {
+    const got = readingCardAfterRetry(
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "error",
+        created_at: "2026-12-19T10:30:00.000Z",
+        view_count: 1,
+      },
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "processing",
+      },
+    );
+
+    assert.equal(got.created_at, "2026-12-19T10:30:00.000Z");
   });
 
   it("keeps retry hidden after the card becomes ready", () => {

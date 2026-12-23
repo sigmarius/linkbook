@@ -7,6 +7,8 @@ export type LinkCard = {
   title?: string;
   domain?: string;
   created_at: string;
+  view_count: number;
+  reading_minutes?: number;
 };
 
 export type ListLinksResponse = {
@@ -27,4 +29,7 @@ export type LinkRead = {
   title?: string;
   domain?: string;
   content_html?: string;
+  created_at: string;
+  view_count: number;
+  reading_minutes?: number;
 };

@@ -2,8 +2,10 @@ import Link from "next/link";
 import {
   cardActions,
   cardCanRetry,
+  formatReadingTime,
   formatSavedExact,
   formatSavedRelative,
+  formatViewCount,
   type CardAction,
   type LinkCard,
 } from "../model";
@@ -68,6 +70,7 @@ export function LinkCardItem({
   const ready = card.status === "ready";
   const relativeSaved = formatSavedRelative(card.created_at);
   const exactSaved = formatSavedExact(card.created_at);
+  const readingTime = formatReadingTime(card.status, card.reading_minutes);
   const actions = cardActions(card);
   const body = (
     <>
@@ -91,6 +94,12 @@ export function LinkCardItem({
           {relativeSaved}
         </time>
       </p>
+      <p className="mt-1 text-sm text-muted">
+        {formatViewCount(card.view_count)}
+      </p>
+      {readingTime ? (
+        <p className="mt-1 text-sm text-muted">{readingTime}</p>
+      ) : null}
       <p className="mt-2 break-all text-sm leading-6 text-foreground">
         {card.url}
       </p>

@@ -102,6 +102,10 @@
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
                     },
+                    "reading_minutes": {
+                        "example": 4,
+                        "type": "integer"
+                    },
                     "status": {
                         "example": "processing",
                         "type": "string"
@@ -113,6 +117,10 @@
                     "url": {
                         "example": "https://example.com/article",
                         "type": "string"
+                    },
+                    "view_count": {
+                        "example": 3,
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -123,6 +131,10 @@
                         "example": "\u003cp\u003eCleaned article text.\u003c/p\u003e",
                         "type": "string"
                     },
+                    "created_at": {
+                        "example": "2026-12-22T14:16:00Z",
+                        "type": "string"
+                    },
                     "domain": {
                         "example": "example.com",
                         "type": "string"
@@ -130,6 +142,10 @@
                     "id": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
+                    },
+                    "reading_minutes": {
+                        "example": 4,
+                        "type": "integer"
                     },
                     "status": {
                         "example": "ready",
@@ -142,6 +158,10 @@
                     "url": {
                         "example": "https://example.com/article",
                         "type": "string"
+                    },
+                    "view_count": {
+                        "example": 3,
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -285,7 +305,7 @@
     "paths": {
         "/api/links": {
             "get": {
-                "description": "Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.",
+                "description": "Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.",
                 "operationId": "listLinks",
                 "parameters": [
                     {
@@ -549,7 +569,7 @@
                 ]
             },
             "get": {
-                "description": "Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. Чужая или несуществующая карточка дает 404 not_found без данных владельца.",
+                "description": "Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок, очищенный HTML статьи и reading_minutes: целые минуты чтения из очищенного текста. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения и без reading_minutes. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает. Чужая или несуществующая карточка дает 404 not_found без данных владельца.",
                 "operationId": "getLink",
                 "parameters": [
                     {
@@ -704,6 +724,87 @@
                     }
                 ],
                 "summary": "Retry link processing",
+                "tags": [
+                    "Links"
+                ]
+            }
+        },
+        "/api/links/{id}/view": {
+            "post": {
+                "description": "Учитывает один заход владельца на экран чтения своей карточки в любом статусе, включая обработку и ошибку. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и карточку списка с view_count, увеличенным на 1. Повторный заход снова увеличивает счетчик: это число открытий, не уникальных читателей. Polling экрана этот метод не вызывает. После \"Попробовать снова\" повторный POST view не нужен: retry не новый заход. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Гость счетчик не меняет.",
+                "operationId": "viewLink",
+                "parameters": [
+                    {
+                        "description": "Link id",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.LinkCard"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "unauthorized or session_expired"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "csrf_rejected"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "internal_error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "summary": "Record link view",
                 "tags": [
                     "Links"
                 ]

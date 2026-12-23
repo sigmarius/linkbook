@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"linkbook/worker/internal/process"
+	"linkbook/worker/internal/readingtime"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -27,6 +28,8 @@ type Link struct {
 	ClaimedAt            *time.Time `gorm:"column:claimed_at"`
 	ProcessingDeadlineAt *time.Time `gorm:"column:processing_deadline_at"`
 	RetryCount           int        `gorm:"not null;default:0"`
+	ViewCount            int        `gorm:"not null;default:0"`
+	ReadingMinutes       int        `gorm:"not null;default:0"`
 	CreatedAt            time.Time  `gorm:"not null"`
 	UpdatedAt            time.Time  `gorm:"not null"`
 }
@@ -60,7 +63,11 @@ func Open(databaseURL string) (*Postgres, error) {
 	if err := gdb.AutoMigrate(&Link{}); err != nil {
 		return nil, fmt.Errorf("automigrate links: %w", err)
 	}
-	return &Postgres{db: gdb}, nil
+	pg := &Postgres{db: gdb}
+	if err := pg.BackfillReadyReadingMinutes(context.Background()); err != nil {
+		return nil, fmt.Errorf("backfill reading minutes: %w", err)
+	}
+	return pg, nil
 }
 
 // Claim locks one unclaimed processing row and marks it claimed.
@@ -123,13 +130,18 @@ func (p *Postgres) Finalize(ctx context.Context, card process.Card) error {
 	} else {
 		query = query.Where("processing_deadline_at IS NULL")
 	}
+	minutes := 0
+	if card.Status == process.StatusReady {
+		minutes = card.ReadingMinutes
+	}
 	result := query.Updates(map[string]any{
-		"status":       card.Status,
-		"title":        card.Title,
-		"content_html": card.HTML,
-		"domain":       card.Domain,
-		"claimed_at":   nil,
-		"updated_at":   now,
+		"status":          card.Status,
+		"title":           card.Title,
+		"content_html":    card.HTML,
+		"domain":          card.Domain,
+		"reading_minutes": minutes,
+		"claimed_at":      nil,
+		"updated_at":      now,
 	})
 	if result.Error != nil {
 		return fmt.Errorf("finalize link: %w", result.Error)
@@ -150,14 +162,36 @@ func (p *Postgres) ReapExpired(ctx context.Context, now time.Time) (int64, error
 			cutoff,
 		).
 		Updates(map[string]any{
-			"status":       process.StatusError,
-			"title":        "",
-			"content_html": "",
-			"claimed_at":   nil,
-			"updated_at":   now,
+			"status":          process.StatusError,
+			"title":           "",
+			"content_html":    "",
+			"reading_minutes": 0,
+			"claimed_at":      nil,
+			"updated_at":      now,
 		})
 	if result.Error != nil {
 		return 0, fmt.Errorf("reap expired links: %w", result.Error)
 	}
 	return result.RowsAffected, nil
+}
+
+// BackfillReadyReadingMinutes fills minutes on ready cards saved before the column existed.
+// List does not read HTML, so recounting happens at worker start from stored markup.
+func (p *Postgres) BackfillReadyReadingMinutes(ctx context.Context) error {
+	var rows []Link
+	if err := p.db.WithContext(ctx).
+		Select("id", "content_html").
+		Where("status = ? AND reading_minutes = 0", process.StatusReady).
+		Find(&rows).Error; err != nil {
+		return fmt.Errorf("list ready links for reading minutes: %w", err)
+	}
+	for i := range rows {
+		minutes := readingtime.MinutesFromHTML(rows[i].ContentHTML)
+		if err := p.db.WithContext(ctx).Model(&Link{}).
+			Where("id = ? AND status = ?", rows[i].ID, process.StatusReady).
+			Update("reading_minutes", minutes).Error; err != nil {
+			return fmt.Errorf("backfill reading minutes: %w", err)
+		}
+	}
+	return nil
 }

@@ -70,6 +70,9 @@ func TestRetryLink(t *testing.T) {
 		if row.Title != "" || row.ContentHTML != "" || row.Domain != "" {
 			t.Fatalf("extracted fields not cleared: title=%q html=%q domain=%q", row.Title, row.ContentHTML, row.Domain)
 		}
+		if row.ReadingMinutes != 0 {
+			t.Fatalf("reading_minutes = %d, want 0 after retry", row.ReadingMinutes)
+		}
 		if row.ProcessingDeadlineAt == nil {
 			t.Fatal("expected new processing_deadline_at")
 		}
@@ -353,18 +356,20 @@ type storedLink struct {
 	ContentHTML          string     `gorm:"column:content_html"`
 	ClaimedAt            *time.Time `gorm:"column:claimed_at"`
 	ProcessingDeadlineAt *time.Time `gorm:"column:processing_deadline_at"`
+	ReadingMinutes       int        `gorm:"column:reading_minutes"`
 }
 
 func plantErrorCard(t *testing.T, gdb *gorm.DB, id string) {
 	t.Helper()
 	claimed := time.Now().UTC()
 	if err := gdb.Exec(
-		`UPDATE links SET status = ?, title = ?, domain = ?, content_html = ?, claimed_at = ? WHERE id = ?`,
+		`UPDATE links SET status = ?, title = ?, domain = ?, content_html = ?, claimed_at = ?, reading_minutes = ? WHERE id = ?`,
 		"error",
 		"Old retry title",
 		"example.com",
 		"<p>old retry html</p>",
 		claimed,
+		6,
 		id,
 	).Error; err != nil {
 		t.Fatalf("plant error card: %v", err)

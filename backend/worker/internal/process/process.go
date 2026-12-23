@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"linkbook/worker/internal/extract"
+	"linkbook/worker/internal/readingtime"
 )
 
 const (
@@ -33,6 +34,7 @@ type Card struct {
 	Domain               string
 	RetryCount           int
 	ProcessingDeadlineAt *time.Time
+	ReadingMinutes       int
 }
 
 // Store claims processing cards and writes the terminal status.
@@ -72,6 +74,7 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 		updated.Status = StatusError
 		updated.Title = ""
 		updated.HTML = ""
+		updated.ReadingMinutes = 0
 		if err := finalizeCard(w.Store, ctx, updated); err != nil {
 			return true, err
 		}
@@ -83,6 +86,7 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 		updated.Status = StatusError
 		updated.Title = ""
 		updated.HTML = ""
+		updated.ReadingMinutes = 0
 		if err := finalizeCard(w.Store, ctx, updated); err != nil {
 			return true, err
 		}
@@ -92,6 +96,7 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 	updated.Status = StatusReady
 	updated.Title = extracted.Title
 	updated.HTML = extracted.HTML
+	updated.ReadingMinutes = readingtime.MinutesFromText(extracted.Text)
 	if err := finalizeCard(w.Store, ctx, updated); err != nil {
 		return true, err
 	}

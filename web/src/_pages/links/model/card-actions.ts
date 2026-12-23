@@ -18,6 +18,11 @@ function originalAction(url: string): CardAction {
   };
 }
 
+/** Original URL on the reading screen, in every status. */
+export function readingOriginalAction(url: string): CardAction {
+  return originalAction(url);
+}
+
 /** Retry is a button on the list and reading screens, only while the card is in error. */
 export function cardCanRetry(status: LinkCard["status"]): boolean {
   return status === "error";

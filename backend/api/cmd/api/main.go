@@ -44,6 +44,9 @@ func main() {
 	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}, &session.Session{}); err != nil {
 		log.Fatalf("automigrate: %v", err)
 	}
+	if err := link.BackfillReadyReadingMinutes(gdb); err != nil {
+		log.Fatalf("backfill reading minutes: %v", err)
+	}
 
 	server := &http.Server{
 		Addr:    cfg.Addr,

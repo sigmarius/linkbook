@@ -42,11 +42,12 @@ func (r *Repository) ExpireOverdue(now time.Time) error {
 			cutoff,
 		).
 		Updates(map[string]any{
-			"status":       StatusError,
-			"title":        "",
-			"content_html": "",
-			"claimed_at":   nil,
-			"updated_at":   now,
+			"status":          StatusError,
+			"title":           "",
+			"content_html":    "",
+			"reading_minutes": 0,
+			"claimed_at":      nil,
+			"updated_at":      now,
 		}).Error
 	if err != nil {
 		return fmt.Errorf("expire overdue links: %w", err)
@@ -80,6 +81,7 @@ func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, err
 			"title":                  "",
 			"content_html":           "",
 			"domain":                 "",
+			"reading_minutes":        0,
 			"claimed_at":             nil,
 			"processing_deadline_at": deadline,
 			"retry_count":            gorm.Expr("retry_count + 1"),
@@ -87,6 +89,21 @@ func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, err
 		})
 	if result.Error != nil {
 		return false, fmt.Errorf("retry link: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
+// IncrementView adds one opening to the owner's card.
+// Zero rows means the card is missing or belongs to someone else.
+func (r *Repository) IncrementView(id, userID string, now time.Time) (bool, error) {
+	result := r.db.Model(&Link{}).
+		Where("id = ? AND user_id = ?", id, userID).
+		Updates(map[string]any{
+			"view_count": gorm.Expr("view_count + 1"),
+			"updated_at": now,
+		})
+	if result.Error != nil {
+		return false, fmt.Errorf("increment view: %w", result.Error)
 	}
 	return result.RowsAffected > 0, nil
 }
@@ -142,6 +159,18 @@ func (r *Repository) ListByUserPage(userID, status string, limit, offset int) ([
 		query = query.Where("status = ?", status)
 	}
 	err := query.
+		Select(
+			"id",
+			"user_id",
+			"url",
+			"normalized_url",
+			"status",
+			"title",
+			"domain",
+			"view_count",
+			"reading_minutes",
+			"created_at",
+		).
 		Order("created_at DESC, id DESC").
 		Limit(limit).
 		Offset(offset).
