@@ -6,6 +6,8 @@
 
 Заголовок PR - в формате коммита (`feat(scope): ...` / `fix: ...`), не имя ветки.
 
+Тело PR пиши в `docs/tmp/implement/` и передавай через `--body-file`, например `gh pr create --body-file docs/tmp/implement/pr-body-issue-<номер>.md`. Скриншоты для `--attach` бери из `docs/tmp/pr-screenshots/`.
+
 ```markdown
 ## Что сделано
 

@@ -7,6 +7,18 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 verbose="${VERBOSE:-0}"
+step_log=""
+
+cleanup_step_log() {
+  if [[ -n "$step_log" ]]; then
+    rm -f "$step_log"
+    step_log=""
+  fi
+}
+
+trap cleanup_step_log EXIT
+trap 'cleanup_step_log; exit 130' INT
+trap 'cleanup_step_log; exit 143' TERM
 
 run_step() {
   local name="$1"
@@ -18,20 +30,20 @@ run_step() {
     return
   fi
 
-  local log code
-  log="$(mktemp)"
+  local code
+  step_log="$(mktemp)"
   set +e
-  "$@" >"$log" 2>&1
+  "$@" >"$step_log" 2>&1
   code=$?
   set -e
   if [[ "$code" -eq 0 ]]; then
-    rm -f "$log"
+    cleanup_step_log
     return 0
   fi
 
   printf 'check failed: %s\n' "$name" >&2
-  cat "$log" >&2
-  rm -f "$log"
+  cat "$step_log" >&2
+  cleanup_step_log
   return "$code"
 }
 
