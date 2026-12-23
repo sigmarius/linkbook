@@ -19,10 +19,6 @@
 | B-04 | Таймаут обработки ссылки в настройках пользователя | новая | [ADR 0004](decisions/0004-link-processing-deadline.md) | 2026-12-23 |
 | B-05 | Срок сессии в настройках пользователя | новая | [ADR 0007](decisions/0007-server-side-session.md) | 2026-12-23 |
 | B-06 | "Выйти везде" | новая | [ADR 0008](decisions/0008-session-revocation.md) | 2026-12-23 |
-| B-08 | Счетчик просмотров статьи | в плане | [план, фаза 4](plans/articles-library-and-reading.md), [ADR 0014](decisions/0014-reading-view-count.md) | 2026-12-23 |
-| B-11 | Дата сохранения на карточке и на экране чтения | частично | [#42](https://github.com/sigmarius/linkbook/issues/42), [PR #45](https://github.com/sigmarius/linkbook/pull/45), [план, фаза 4](plans/articles-library-and-reading.md) | 2026-12-23 |
-| B-13 | "Открыть оригинал" на экране чтения | в плане | [план, фаза 4](plans/articles-library-and-reading.md) | 2026-12-23 |
-| B-14 | Оценка времени чтения | в плане | [план, фаза 4](plans/articles-library-and-reading.md), [ADR 0015](decisions/0015-reading-time-estimate.md) | 2026-12-23 |
 | B-15 | Размер шрифта и ширина колонки на экране чтения | в плане | [план, фаза 5](plans/articles-library-and-reading.md), [ADR 0017](decisions/0017-reading-preferences-localstorage.md) | 2026-12-23 |
 | B-17 | Пометка "прочитано" и фильтр "непрочитанные" | в плане | [план, фаза 5](plans/articles-library-and-reading.md), [ADR 0016](decisions/0016-list-filters-with-pagination.md) | 2026-12-23 |
 | B-18 | Ручное редактирование заголовка и текста | новая | - | 2026-12-23 |
@@ -87,9 +83,13 @@
 | B-01 | Выход на этом устройстве | готово | [#28](https://github.com/sigmarius/linkbook/issues/28), [PR #29](https://github.com/sigmarius/linkbook/pull/29) | 2026-12-23 |
 | B-03 | Действия на карточке: "Читать статью" и "Открыть оригинал" | готово | [#43](https://github.com/sigmarius/linkbook/issues/43), [PR #45](https://github.com/sigmarius/linkbook/pull/45) | 2026-12-23 |
 | B-07 | Пагинация списка ссылок | готово | [#37](https://github.com/sigmarius/linkbook/issues/37), [PR #41](https://github.com/sigmarius/linkbook/pull/41) | 2026-12-23 |
+| B-08 | Счетчик просмотров статьи | готово | [#55](https://github.com/sigmarius/linkbook/issues/55), [PR #57](https://github.com/sigmarius/linkbook/pull/57) | 2026-12-23 |
 | B-09 | Повтор обработки при ошибке | готово | [#48](https://github.com/sigmarius/linkbook/issues/48), [#49](https://github.com/sigmarius/linkbook/issues/49), [#50](https://github.com/sigmarius/linkbook/issues/50), [PR #52](https://github.com/sigmarius/linkbook/pull/52) | 2026-12-23 |
 | B-10 | Дубликат: подсветить существующую карточку | готово | [#44](https://github.com/sigmarius/linkbook/issues/44), [PR #45](https://github.com/sigmarius/linkbook/pull/45) | 2026-12-23 |
+| B-11 | Дата сохранения на карточке и на экране чтения | готово | [#42](https://github.com/sigmarius/linkbook/issues/42), [#54](https://github.com/sigmarius/linkbook/issues/54), [PR #45](https://github.com/sigmarius/linkbook/pull/45), [PR #57](https://github.com/sigmarius/linkbook/pull/57) | 2026-12-23 |
 | B-12 | Фильтр списка по статусу | готово | [#38](https://github.com/sigmarius/linkbook/issues/38), [PR #41](https://github.com/sigmarius/linkbook/pull/41) | 2026-12-23 |
+| B-13 | "Открыть оригинал" на экране чтения | готово | [#54](https://github.com/sigmarius/linkbook/issues/54), [PR #57](https://github.com/sigmarius/linkbook/pull/57) | 2026-12-23 |
+| B-14 | Оценка времени чтения | готово | [#56](https://github.com/sigmarius/linkbook/issues/56), [PR #57](https://github.com/sigmarius/linkbook/pull/57) | 2026-12-23 |
 | B-16 | Опрос статусов обработки вместе с пагинацией | готово | [#39](https://github.com/sigmarius/linkbook/issues/39), [PR #41](https://github.com/sigmarius/linkbook/pull/41) | 2026-12-23 |
 
 ## Детали
@@ -133,34 +133,6 @@
 - точное место в профиле
 - нужно ли подтверждение перед закрытием всех сессий
 - что видят другие устройства: сразу экран входа или при следующем запросе
-
-### B-08. Счетчик просмотров статьи
-
-Зачем: показывать "Просмотрено: N" в списке и на экране чтения.
-
-Просмотр - заход владельца на экран чтения в любом статусе, повторный заход тоже считается. Опрос карточки во время обработки счетчик не увеличивает.
-
-### B-11. Дата сохранения на карточке и на экране чтения
-
-Зачем: видеть, когда статья отложена.
-
-Сделано: на карточке списка есть относительная дата, точная - в подсказке при наведении.
-
-Осталось: та же дата на экране чтения.
-
-### B-13. "Открыть оригинал" на экране чтения
-
-Зачем: извлечение иногда режет кусок статьи или картинку, исходник нужен в один клик.
-
-Сейчас: на `/links/{id}` ссылки на оригинал нет. Адрес виден текстом только при обработке и ошибке, у готовой статьи его нет.
-
-Ссылка будет открываться в новой вкладке во всех статусах, исходный URL - рядом с ней.
-
-### B-14. Оценка времени чтения
-
-Зачем: проще решить, читать сейчас или потом.
-
-Оценка будет на карточке и на экране чтения, только у готовой статьи. Меньше минуты - "1 мин".
 
 ### B-15. Размер шрифта и ширина колонки на экране чтения
 
