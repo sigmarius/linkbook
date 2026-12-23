@@ -2055,4 +2055,116 @@ test.describe("links", () => {
       page.getByText("Article became readable after a failed poll."),
     ).toBeVisible();
   });
+
+  test("shows url, original and save date on the reading screen in every status", async ({
+    page,
+  }) => {
+    const email = `e2e-read-meta-${Date.now()}@example.com`;
+    const password = "password1";
+    const now = new Date();
+    const saved = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - 3,
+      10,
+      30,
+      0,
+    );
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const exact = `${pad(saved.getDate())}.${pad(saved.getMonth() + 1)}.${saved.getFullYear()}, ${pad(saved.getHours())}:${pad(saved.getMinutes())}`;
+    const createdAt = saved.toISOString();
+    const cards = [
+      {
+        id: "550e8400-e29b-41d4-a716-446655440081",
+        url: "https://example.com/read-meta-ready",
+        status: "ready",
+        title: "Ready reading meta",
+        domain: "example.com",
+        content_html: "<p>Ready reading body.</p>",
+        created_at: createdAt,
+      },
+      {
+        id: "550e8400-e29b-41d4-a716-446655440082",
+        url: "https://example.com/read-meta-processing",
+        status: "processing",
+        created_at: createdAt,
+      },
+      {
+        id: "550e8400-e29b-41d4-a716-446655440083",
+        url: "https://example.com/read-meta-error",
+        status: "error",
+        created_at: createdAt,
+      },
+    ] as const;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            [...cards],
+            cards.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route("**/api/links/*", async (route) => {
+      const url = new URL(route.request().url());
+      const id = url.pathname.split("/").pop() ?? "";
+      const card = cards.find((item) => item.id === id);
+      if (!card) {
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "not_found", message: "link not found" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(card),
+      });
+    });
+
+    await page.goto("/links");
+    for (const card of cards) {
+      await page.goto(`/links/${card.id}`);
+      const readingMain = page.getByRole("main");
+      await expect(
+        readingMain.getByText(card.url, { exact: true }),
+      ).toBeVisible();
+      const original = readingMain.getByRole("link", {
+        name: "Открыть оригинал",
+        exact: true,
+      });
+      await expect(original).toBeVisible();
+      await expect(original).toHaveAttribute("href", card.url);
+      await expect(original).toHaveAttribute("target", "_blank");
+      const relative = readingMain.locator("time").filter({
+        hasText: "3 дня назад",
+      });
+      await expect(relative).toBeVisible();
+      await relative.hover();
+      await expect(relative).toHaveAttribute("title", exact);
+
+      const popupPromise = page.context().waitForEvent("page");
+      await original.click();
+      const popup = await popupPromise;
+      await expect(popup).toHaveURL(card.url);
+      await popup.close();
+      await expect(page).toHaveURL(`/links/${card.id}`);
+      await expect(
+        readingMain.getByText(card.url, { exact: true }),
+      ).toBeVisible();
+    }
+  });
 });

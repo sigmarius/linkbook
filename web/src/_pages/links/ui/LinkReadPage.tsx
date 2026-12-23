@@ -15,7 +15,10 @@ import { getLink } from "../api/links";
 import {
   articleHTMLForReading,
   cardCanRetry,
+  formatSavedExact,
+  formatSavedRelative,
   readingCardAfterRetry,
+  readingOriginalAction,
   rememberedLinksListHref,
   sanitizeArticleHTML,
   type LinkCard,
@@ -147,6 +150,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     : "Удалить";
   const retryClassName =
     "text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+  const original = card ? readingOriginalAction(card.url) : null;
+  const relativeSaved = card ? formatSavedRelative(card.created_at) : "";
+  const exactSaved = card ? formatSavedExact(card.created_at) : "";
 
   function onRetried(updated: LinkCard) {
     // Restart GET polling: error reading stops the timer, so a local status swap is not enough.
@@ -206,6 +212,27 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
           <p className="text-sm text-muted">Загружаю статью...</p>
         ) : null}
 
+        {card && original ? (
+          <div className="flex flex-col gap-3">
+            <p className="break-all text-sm leading-6 text-foreground">
+              {card.url}
+            </p>
+            <a
+              href={original.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={retryClassName}
+            >
+              {original.label}
+            </a>
+            <p className="text-sm text-muted">
+              <time dateTime={card.created_at} title={exactSaved}>
+                {relativeSaved}
+              </time>
+            </p>
+          </div>
+        ) : null}
+
         {card && readingReady ? (
           <article className="flex flex-col gap-6">
             <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
@@ -231,9 +258,6 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
               role={card.status === "error" ? "alert" : undefined}
             >
               {unavailableLabel}
-            </p>
-            <p className="break-all text-sm leading-6 text-foreground">
-              {card.url}
             </p>
             <p className="text-sm text-muted">
               Чистый текст статьи пока недоступен.

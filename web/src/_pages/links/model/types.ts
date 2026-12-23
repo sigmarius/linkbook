@@ -27,4 +27,5 @@ export type LinkRead = {
   title?: string;
   domain?: string;
   content_html?: string;
+  created_at: string;
 };

@@ -9,6 +9,7 @@ export { articleHTMLForReading } from "./article-html-for-reading";
 export {
   cardActions,
   cardCanRetry,
+  readingOriginalAction,
   type CardAction,
   type CardActionId,
 } from "./card-actions";

@@ -53,7 +53,7 @@ export function formatSavedRelative(
   return daysAgoLabel(days);
 }
 
-/** Exact local save date for the hover hint on the list card. */
+/** Exact local save date for the hover hint on the list card and reading screen. */
 export function formatSavedExact(savedAt: string): string {
   const saved = parseSavedAt(savedAt);
   if (!saved) {
