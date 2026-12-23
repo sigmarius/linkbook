@@ -1631,10 +1631,19 @@ test.describe("links", () => {
       errorItem.getByRole("link", { name: "Открыть оригинал", exact: true }),
     ).toBeVisible();
     await expect(
+      errorItem.getByRole("button", { name: "Попробовать снова" }),
+    ).toBeVisible();
+    await expect(
       errorItem.getByRole("link", { name: "Читать статью", exact: true }),
     ).toHaveCount(0);
     await expect(
       errorItem.getByRole("link", { name: "Открыть", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      readyItem.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
+    await expect(
+      processingItem.getByRole("button", { name: "Попробовать снова" }),
     ).toHaveCount(0);
 
     await readyItem
@@ -1688,5 +1697,90 @@ test.describe("links", () => {
     await expect(readyItem).toHaveCount(0);
     await expect(processingItem.getByText(processingCard.url)).toBeVisible();
     await expect(errorItem.getByText(errorCard.url)).toBeVisible();
+  });
+
+  test("retries an error card from the list and polls processing again", async ({
+    page,
+  }) => {
+    const email = `e2e-retry-list-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440071",
+      url: "https://example.com/retry-from-list",
+      status: "error",
+    };
+    let current = [{ ...errorCard }];
+    const seenQueries: string[] = [];
+    let retryCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${errorCard.id}/retry`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      retryCalls += 1;
+      current = [
+        {
+          ...errorCard,
+          status: "processing",
+        },
+      ];
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...current[0],
+          created_at: "2026-12-22T12:00:00.000Z",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    const errorItem = page.getByRole("listitem").filter({
+      hasText: errorCard.url,
+    });
+    await expect(
+      errorItem.getByText("Не удалось обработать ссылку"),
+    ).toBeVisible();
+    await expect(
+      errorItem.getByRole("button", { name: "Попробовать снова" }),
+    ).toBeVisible();
+
+    const pollsBeforeRetry = seenQueries.filter((query) =>
+      query.includes("poll=1"),
+    ).length;
+
+    await errorItem.getByRole("button", { name: "Попробовать снова" }).click();
+    await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
+    await expect(page.getByText(errorCard.url)).toBeVisible();
+    expect(retryCalls).toBe(1);
+
+    await expect
+      .poll(
+        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(pollsBeforeRetry);
   });
 });

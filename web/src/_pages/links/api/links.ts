@@ -38,3 +38,10 @@ export function deleteLink(id: string): Promise<void> {
     method: "DELETE",
   });
 }
+
+/** Puts the owner's error card back into processing and returns the updated card. */
+export function retryLink(id: string): Promise<LinkCard> {
+  return apiFetch<LinkCard>(`/api/links/${id}/retry`, {
+    method: "POST",
+  });
+}

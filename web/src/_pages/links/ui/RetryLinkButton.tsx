@@ -1,0 +1,67 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { ApiError } from "@/shared/api";
+import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
+import { retryLink } from "../api/links";
+import type { LinkCard } from "../model";
+
+type RetryLinkButtonProps = {
+  id: string;
+  className: string;
+  onRetried: (card: LinkCard) => void;
+  onMissing: () => void;
+};
+
+export function RetryLinkButton({
+  id,
+  className,
+  onRetried,
+  onMissing,
+}: RetryLinkButtonProps) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+
+  async function onClick() {
+    setPending(true);
+    setError(undefined);
+    try {
+      const card = await retryLink(id);
+      onRetried(card);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace(dropBrowserSessionAfterAuthFailure(caught.code));
+        return;
+      }
+      if (caught instanceof ApiError && caught.status === 404) {
+        onMissing();
+        return;
+      }
+      setError("Не удалось повторить обработку. Попробуй позже.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <button
+        type="button"
+        className={className}
+        disabled={pending}
+        onClick={() => {
+          void onClick();
+        }}
+      >
+        {pending ? "Повторяю..." : "Попробовать снова"}
+      </button>
+      {error ? (
+        <span role="alert" className="text-sm text-danger">
+          {error}
+        </span>
+      ) : null}
+    </span>
+  );
+}
