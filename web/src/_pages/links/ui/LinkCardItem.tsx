@@ -4,6 +4,7 @@ import {
   cardCanRetry,
   formatSavedExact,
   formatSavedRelative,
+  formatViewCount,
   type CardAction,
   type LinkCard,
 } from "../model";
@@ -90,6 +91,9 @@ export function LinkCardItem({
         <time dateTime={card.created_at} title={exactSaved}>
           {relativeSaved}
         </time>
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        {formatViewCount(card.view_count)}
       </p>
       <p className="mt-2 break-all text-sm leading-6 text-foreground">
         {card.url}

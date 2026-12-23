@@ -29,6 +29,12 @@ export {
   type ListStatusFilter,
 } from "./list-page";
 export { readingCardAfterRetry } from "./reading-retry";
+export {
+  formatViewCount,
+  mergeViewCount,
+  resolveViewCount,
+  scheduleReadingView,
+} from "./reading-view";
 export { formatSavedExact, formatSavedRelative } from "./saved-date";
 export { sanitizeArticleHTML } from "./sanitize-article-html";
 export { validateSaveLinkUrl } from "./validate";

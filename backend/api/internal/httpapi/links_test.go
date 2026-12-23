@@ -25,6 +25,7 @@ type linkCard struct {
 	Title     string    `json:"title"`
 	Domain    string    `json:"domain"`
 	CreatedAt time.Time `json:"created_at"`
+	ViewCount int       `json:"view_count"`
 }
 
 type listLinksOK struct {
@@ -42,6 +43,7 @@ type linkRead struct {
 	Domain      string    `json:"domain"`
 	ContentHTML string    `json:"content_html"`
 	CreatedAt   time.Time `json:"created_at"`
+	ViewCount   int       `json:"view_count"`
 }
 
 func TestLinksRequireBearer(t *testing.T) {

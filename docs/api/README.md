@@ -23,8 +23,9 @@ ReDoc в браузере (когда поднят `docker compose up`): [http:/
 | `POST` | `/api/users/logout` | Выход: удаляет текущую сессию и очищает cookie; другие сессии пользователя живут |
 | `POST` | `/api/users/password` | Смена пароля: проверяет текущий, пишет новый хэш и закрывает все сессии пользователя |
 | `POST` | `/api/links` | Сохранить ссылку (cookie или Bearer). Повтор того же нормализованного URL - 409 `link_already_saved` с id существующей карточки, дубликата нет |
-| `GET` | `/api/links` | Страница карточек текущего пользователя: `page`, фильтр `status` (`ready` / `error` / `processing`), `total` после фильтра. Карточка списка без HTML, с датой сохранения `created_at`. Легкий опрос обработки: `status=processing&poll=1`, без HTML, потолок 100. Обычный фильтр `processing` без `poll` остается страницей из 10 (cookie или Bearer) |
-| `GET` | `/api/links/{id}` | Карточка для чтения: при `ready` заголовок и очищенный HTML; на всех статусах дата сохранения `created_at` (cookie или Bearer) |
+| `GET` | `/api/links` | Страница карточек текущего пользователя: `page`, фильтр `status` (`ready` / `error` / `processing`), `total` после фильтра. Карточка списка без HTML, с датой сохранения `created_at` и счетчиком просмотров `view_count`. Легкий опрос обработки: `status=processing&poll=1`, без HTML, потолок 100. Обычный фильтр `processing` без `poll` остается страницей из 10 (cookie или Bearer) |
+| `GET` | `/api/links/{id}` | Карточка для чтения: при `ready` заголовок и очищенный HTML; на всех статусах дата сохранения `created_at` и счетчик просмотров `view_count`. Этот GET счетчик не пишет (cookie или Bearer) |
+| `POST` | `/api/links/{id}/view` | Один заход владельца на экран чтения увеличивает `view_count` на 1 (cookie или Bearer, CSRF для cookie). Повторный заход снова +1. Чужая карточка - 404 `not_found` |
 | `POST` | `/api/links/{id}/retry` | Снова ставит свою error-карточку в `processing` (cookie или Bearer, CSRF для cookie). Повтор на уже `processing` после успешного retry не сдвигает deadline. Чужая карточка - 404 `not_found` |
 
 Ошибки API:

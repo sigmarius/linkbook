@@ -11,16 +11,20 @@ import {
   useCurrentUser,
 } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
-import { getLink } from "../api/links";
+import { getLink, recordLinkView } from "../api/links";
 import {
   articleHTMLForReading,
   cardCanRetry,
   formatSavedExact,
   formatSavedRelative,
+  formatViewCount,
+  mergeViewCount,
   readingCardAfterRetry,
+  resolveViewCount,
   readingOriginalAction,
   rememberedLinksListHref,
   sanitizeArticleHTML,
+  scheduleReadingView,
   type LinkCard,
   type LinkRead,
 } from "../model";
@@ -54,6 +58,8 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   const deletingRef = useRef(false);
   // After retry the first GET must keep polling: error reading had already stopped the timer.
   const retryPollIdRef = useRef<string | null>(null);
+  // POST view can finish before the first GET; ready/error screens do not GET again.
+  const pendingViewCountRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     if (!hydrated) {
@@ -69,6 +75,45 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
       return;
     }
 
+    pendingViewCountRef.current = undefined;
+    // One POST per visit. Retry restarts GET polling and must not record another opening.
+    return scheduleReadingView(() => {
+      recordLinkView(id)
+        .then((updated) => {
+          if (updated.id !== id) {
+            return;
+          }
+          pendingViewCountRef.current = mergeViewCount(
+            pendingViewCountRef.current,
+            updated.view_count,
+          );
+          setCard((current) => {
+            if (!current || current.id !== updated.id) {
+              return current;
+            }
+            return {
+              ...current,
+              view_count: resolveViewCount({
+                current: current.view_count,
+                incoming: updated.view_count,
+                pending: pendingViewCountRef.current,
+              }),
+            };
+          });
+        })
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 401) {
+            router.replace(dropBrowserSessionAfterAuthFailure(error.code));
+          }
+        });
+    });
+  }, [hydrated, session, id, router]);
+
+  useEffect(() => {
+    if (!hydrated || !session) {
+      return;
+    }
+
     let cancelled = false;
     let timer: number | undefined;
 
@@ -78,7 +123,15 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
           if (cancelled) {
             return;
           }
-          setCard(result);
+          setCard((current) => ({
+            ...result,
+            view_count: resolveViewCount({
+              current:
+                current?.id === result.id ? current.view_count : undefined,
+              incoming: result.view_count,
+              pending: pendingViewCountRef.current,
+            }),
+          }));
           setLoadError(undefined);
           if (result.status === "processing") {
             timer = window.setTimeout(() => load(true), 2500);
@@ -229,6 +282,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
               <time dateTime={card.created_at} title={exactSaved}>
                 {relativeSaved}
               </time>
+            </p>
+            <p className="text-sm text-muted">
+              {formatViewCount(card.view_count)}
             </p>
           </div>
         ) : null}

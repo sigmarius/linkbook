@@ -27,6 +27,7 @@ type Link struct {
 	ClaimedAt            *time.Time `gorm:"column:claimed_at"`
 	ProcessingDeadlineAt *time.Time `gorm:"column:processing_deadline_at"`
 	RetryCount           int        `gorm:"not null;default:0"`
+	ViewCount            int        `gorm:"not null;default:0"`
 	CreatedAt            time.Time  `gorm:"not null"`
 	UpdatedAt            time.Time  `gorm:"not null"`
 }

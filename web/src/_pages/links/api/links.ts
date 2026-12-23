@@ -45,3 +45,10 @@ export function retryLink(id: string): Promise<LinkCard> {
     method: "POST",
   });
 }
+
+/** Counts one owner opening of the reading screen and returns the updated card. */
+export function recordLinkView(id: string): Promise<LinkCard> {
+  return apiFetch<LinkCard>(`/api/links/${id}/view`, {
+    method: "POST",
+  });
+}
