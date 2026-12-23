@@ -167,6 +167,48 @@ func (s *Service) Get(userID, id string) (*Link, error) {
 	return s.repo.GetByIDForUser(id, userID)
 }
 
+// Retry puts the owner's error card back into processing.
+// Overdue processing is expired first, so a timed-out card can be retried.
+// A card that is already processing after a successful retry is returned as-is
+// and the deadline is not moved. Ready cards and processing that never retried
+// return ErrRetryNotAllowed. Unknown ids, malformed ids and other users' cards
+// return ErrNotFound without revealing whether the row exists.
+func (s *Service) Retry(userID, id string) (*Link, error) {
+	if !linkIDPattern.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	item, err := s.repo.GetByIDForUser(id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if item.Status == StatusProcessing && item.RetryCount > 0 {
+		return item, nil
+	}
+	if item.Status != StatusError {
+		return nil, ErrRetryNotAllowed
+	}
+
+	updated, err := s.repo.RetryFromError(id, userID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if updated {
+		return s.repo.GetByIDForUser(id, userID)
+	}
+
+	item, err = s.repo.GetByIDForUser(id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if item.Status == StatusProcessing && item.RetryCount > 0 {
+		return item, nil
+	}
+	return nil, ErrRetryNotAllowed
+}
+
 // Delete removes one card owned by userID.
 // Unknown ids, malformed ids and other users' cards return ErrNotFound without
 // revealing whether the row exists. Deletion is allowed in any status.

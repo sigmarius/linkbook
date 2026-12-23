@@ -34,6 +34,9 @@ type Link struct {
 	Domain               string     `gorm:"not null;default:''"`
 	ClaimedAt            *time.Time `gorm:"column:claimed_at"`
 	ProcessingDeadlineAt *time.Time `gorm:"column:processing_deadline_at"`
-	CreatedAt            time.Time  `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
-	UpdatedAt            time.Time  `gorm:"not null"`
+	// RetryCount is how many successful retries moved this card from error back to processing.
+	// A second POST while the card is already processing after retry uses this to avoid shifting the deadline.
+	RetryCount int       `gorm:"not null;default:0"`
+	CreatedAt  time.Time `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
+	UpdatedAt  time.Time `gorm:"not null"`
 }

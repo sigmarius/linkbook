@@ -618,6 +618,97 @@
                 ]
             }
         },
+        "/api/links/{id}/retry": {
+            "post": {
+                "description": "Снова ставит свою карточку в обработку, если она в статусе error, в том числе после таймаута. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку в статусе processing: новый deadline около 2 минут, пустой claimed_at, очищенные заголовок, HTML и домен. Повторный retry, пока карточка уже processing после успешного повтора, возвращает текущую карточку и не сдвигает deadline. Retry из ready или из еще не истекшей обработки без успешного retry дает 409 retry_not_allowed. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Лимита попыток нет.",
+                "operationId": "retryLink",
+                "parameters": [
+                    {
+                        "description": "Link id",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.LinkCard"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "unauthorized or session_expired"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "csrf_rejected"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "retry_not_allowed"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "internal_error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "summary": "Retry link processing",
+                "tags": [
+                    "Links"
+                ]
+            }
+        },
         "/api/users/login": {
             "post": {
                 "description": "Проверяет email и пароль, создает серверную сессию на 30 дней, ставит HttpOnly cookie и возвращает access_token той же сессии. Неверный email и неверный пароль дают один ответ 401 invalid_credentials. Не больше 10 попыток с одного IP за минуту (429 rate_limited). Тело запроса не больше 1024 байт. Email обрезается и приводится к нижнему регистру.",

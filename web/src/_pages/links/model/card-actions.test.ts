@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cardActions } from "./card-actions.ts";
+import { cardActions, cardCanRetry } from "./card-actions.ts";
 
 const cardId = "550e8400-e29b-41d4-a716-446655440000";
 const articleUrl = "https://example.com/article";
@@ -73,5 +73,13 @@ describe("cardActions", () => {
       ),
       false,
     );
+  });
+});
+
+describe("cardCanRetry", () => {
+  it("allows retry only on an error card", () => {
+    assert.equal(cardCanRetry("error"), true);
+    assert.equal(cardCanRetry("processing"), false);
+    assert.equal(cardCanRetry("ready"), false);
   });
 });

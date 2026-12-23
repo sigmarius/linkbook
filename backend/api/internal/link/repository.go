@@ -68,6 +68,29 @@ func (r *Repository) GetByIDForUser(id, userID string) (*Link, error) {
 	return &item, nil
 }
 
+// RetryFromError moves the owner's error card back to processing.
+// It sets a new deadline, clears claimed_at and extracted fields, and increments retry_count.
+// Zero rows means the card is missing, foreign, or no longer in error.
+func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, error) {
+	deadline := now.Add(ProcessingLimit)
+	result := r.db.Model(&Link{}).
+		Where("id = ? AND user_id = ? AND status = ?", id, userID, StatusError).
+		Updates(map[string]any{
+			"status":                 StatusProcessing,
+			"title":                  "",
+			"content_html":           "",
+			"domain":                 "",
+			"claimed_at":             nil,
+			"processing_deadline_at": deadline,
+			"retry_count":            gorm.Expr("retry_count + 1"),
+			"updated_at":             now,
+		})
+	if result.Error != nil {
+		return false, fmt.Errorf("retry link: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // DeleteByIDForUser removes the card when it belongs to the owner.
 // Missing rows and other users' cards both yield ErrNotFound.
 func (r *Repository) DeleteByIDForUser(id, userID string) error {
