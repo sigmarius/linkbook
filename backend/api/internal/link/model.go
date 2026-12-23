@@ -39,7 +39,10 @@ type Link struct {
 	RetryCount int `gorm:"not null;default:0"`
 	// ViewCount is how many times the owner opened the reading screen.
 	// Existing cards start at 0; past openings are not restored (ADR 0014).
-	ViewCount int       `gorm:"not null;default:0"`
-	CreatedAt time.Time `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
-	UpdatedAt time.Time `gorm:"not null"`
+	ViewCount int `gorm:"not null;default:0"`
+	// ReadingMinutes is the cleaned-text estimate written when the card becomes ready.
+	// Processing and error keep 0; the API omits the field unless status is ready.
+	ReadingMinutes int       `gorm:"not null;default:0"`
+	CreatedAt      time.Time `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
+	UpdatedAt      time.Time `gorm:"not null"`
 }

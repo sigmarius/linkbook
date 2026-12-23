@@ -15,6 +15,7 @@ import { getLink, recordLinkView } from "../api/links";
 import {
   articleHTMLForReading,
   cardCanRetry,
+  formatReadingTime,
   formatSavedExact,
   formatSavedRelative,
   formatViewCount,
@@ -206,6 +207,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   const original = card ? readingOriginalAction(card.url) : null;
   const relativeSaved = card ? formatSavedRelative(card.created_at) : "";
   const exactSaved = card ? formatSavedExact(card.created_at) : "";
+  const readingTime = card
+    ? formatReadingTime(card.status, card.reading_minutes)
+    : null;
 
   function onRetried(updated: LinkCard) {
     // Restart GET polling: error reading stops the timer, so a local status swap is not enough.
@@ -286,6 +290,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             <p className="text-sm text-muted">
               {formatViewCount(card.view_count)}
             </p>
+            {readingTime ? (
+              <p className="text-sm text-muted">{readingTime}</p>
+            ) : null}
           </div>
         ) : null}
 

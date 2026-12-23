@@ -42,11 +42,12 @@ func (r *Repository) ExpireOverdue(now time.Time) error {
 			cutoff,
 		).
 		Updates(map[string]any{
-			"status":       StatusError,
-			"title":        "",
-			"content_html": "",
-			"claimed_at":   nil,
-			"updated_at":   now,
+			"status":          StatusError,
+			"title":           "",
+			"content_html":    "",
+			"reading_minutes": 0,
+			"claimed_at":      nil,
+			"updated_at":      now,
 		}).Error
 	if err != nil {
 		return fmt.Errorf("expire overdue links: %w", err)
@@ -80,6 +81,7 @@ func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, err
 			"title":                  "",
 			"content_html":           "",
 			"domain":                 "",
+			"reading_minutes":        0,
 			"claimed_at":             nil,
 			"processing_deadline_at": deadline,
 			"retry_count":            gorm.Expr("retry_count + 1"),
@@ -157,6 +159,18 @@ func (r *Repository) ListByUserPage(userID, status string, limit, offset int) ([
 		query = query.Where("status = ?", status)
 	}
 	err := query.
+		Select(
+			"id",
+			"user_id",
+			"url",
+			"normalized_url",
+			"status",
+			"title",
+			"domain",
+			"view_count",
+			"reading_minutes",
+			"created_at",
+		).
 		Order("created_at DESC, id DESC").
 		Limit(limit).
 		Offset(offset).

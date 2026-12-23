@@ -35,6 +35,7 @@ export {
   resolveViewCount,
   scheduleReadingView,
 } from "./reading-view";
+export { formatReadingTime } from "./reading-time";
 export { formatSavedExact, formatSavedRelative } from "./saved-date";
 export { sanitizeArticleHTML } from "./sanitize-article-html";
 export { validateSaveLinkUrl } from "./validate";

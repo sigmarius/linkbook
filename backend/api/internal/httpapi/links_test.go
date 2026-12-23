@@ -19,13 +19,14 @@ import (
 const linksPath = "/api/links"
 
 type linkCard struct {
-	ID        string    `json:"id"`
-	URL       string    `json:"url"`
-	Status    string    `json:"status"`
-	Title     string    `json:"title"`
-	Domain    string    `json:"domain"`
-	CreatedAt time.Time `json:"created_at"`
-	ViewCount int       `json:"view_count"`
+	ID             string    `json:"id"`
+	URL            string    `json:"url"`
+	Status         string    `json:"status"`
+	Title          string    `json:"title"`
+	Domain         string    `json:"domain"`
+	CreatedAt      time.Time `json:"created_at"`
+	ViewCount      int       `json:"view_count"`
+	ReadingMinutes *int      `json:"reading_minutes"`
 }
 
 type listLinksOK struct {
@@ -36,14 +37,15 @@ type listLinksOK struct {
 }
 
 type linkRead struct {
-	ID          string    `json:"id"`
-	URL         string    `json:"url"`
-	Status      string    `json:"status"`
-	Title       string    `json:"title"`
-	Domain      string    `json:"domain"`
-	ContentHTML string    `json:"content_html"`
-	CreatedAt   time.Time `json:"created_at"`
-	ViewCount   int       `json:"view_count"`
+	ID             string    `json:"id"`
+	URL            string    `json:"url"`
+	Status         string    `json:"status"`
+	Title          string    `json:"title"`
+	Domain         string    `json:"domain"`
+	ContentHTML    string    `json:"content_html"`
+	CreatedAt      time.Time `json:"created_at"`
+	ViewCount      int       `json:"view_count"`
+	ReadingMinutes *int      `json:"reading_minutes"`
 }
 
 func TestLinksRequireBearer(t *testing.T) {
@@ -260,6 +262,83 @@ func TestCreateAndListLinks(t *testing.T) {
 			t.Fatalf("url = %q, want original normalized URL", got.Links[0].URL)
 		}
 		assertListOmitsHTML(t, body)
+	})
+
+	t.Run("list_returns_reading_minutes_for_ready_and_omits_html", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "list-minutes@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/list-minutes")
+
+		secretHTML := "<p>List must not read this saved html body</p>"
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ?, reading_minutes = ? WHERE id = ?",
+			"ready",
+			"Minutes article",
+			"example.com",
+			secretHTML,
+			4,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark ready: %v", err)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		body := append([]byte(nil), list.Body.Bytes()...)
+		var got listLinksOK
+		decodeJSON(t, bytes.NewReader(body), &got)
+		if len(got.Links) != 1 {
+			t.Fatalf("links len = %d, want 1", len(got.Links))
+		}
+		if got.Links[0].ReadingMinutes == nil || *got.Links[0].ReadingMinutes != 4 {
+			t.Fatalf("reading_minutes = %v, want 4", got.Links[0].ReadingMinutes)
+		}
+		assertListOmitsHTML(t, body)
+		if strings.Contains(string(body), secretHTML) {
+			t.Fatalf("list leaked saved html: %s", body)
+		}
+	})
+
+	t.Run("list_omits_reading_minutes_for_processing_and_error", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "list-no-minutes@example.com")
+		processing := createOwnedLink(t, handler, token, "https://example.com/list-processing-minutes")
+		failed := createOwnedLink(t, handler, token, "https://example.com/list-error-minutes")
+
+		if err := gdb.Exec(
+			"UPDATE links SET reading_minutes = ? WHERE id IN (?, ?)",
+			7,
+			processing.ID,
+			failed.ID,
+		).Error; err != nil {
+			t.Fatalf("plant leftover minutes: %v", err)
+		}
+		if err := gdb.Exec(
+			"UPDATE links SET status = ? WHERE id = ?",
+			"error",
+			failed.ID,
+		).Error; err != nil {
+			t.Fatalf("mark error: %v", err)
+		}
+
+		list := getLinks(t, handler, token)
+		if list.Code != http.StatusOK {
+			t.Fatalf("list status = %d, body = %s", list.Code, list.Body.String())
+		}
+		body := append([]byte(nil), list.Body.Bytes()...)
+		var got listLinksOK
+		decodeJSON(t, bytes.NewReader(body), &got)
+		if len(got.Links) != 2 {
+			t.Fatalf("links len = %d, want 2", len(got.Links))
+		}
+		for _, card := range got.Links {
+			if card.ReadingMinutes != nil {
+				t.Fatalf("status %s leaked reading_minutes %d", card.Status, *card.ReadingMinutes)
+			}
+		}
+		assertListOmitsReadingMinutes(t, body)
 	})
 
 	t.Run("list_returns_created_at", func(t *testing.T) {
@@ -871,6 +950,71 @@ func TestGetLink(t *testing.T) {
 		}
 	})
 
+	t.Run("read_returns_reading_minutes_for_ready", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "read-minutes@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/read-minutes")
+
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ?, reading_minutes = ? WHERE id = ?",
+			"ready",
+			"Readable minutes",
+			"example.com",
+			"<p>Ready body</p>",
+			3,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark ready: %v", err)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.ReadingMinutes == nil || *got.ReadingMinutes != 3 {
+			t.Fatalf("reading_minutes = %v, want 3", got.ReadingMinutes)
+		}
+	})
+
+	t.Run("read_omits_reading_minutes_for_processing_and_error", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "read-no-minutes@example.com")
+		processing := createOwnedLink(t, handler, token, "https://example.com/read-processing-minutes")
+		failed := createOwnedLink(t, handler, token, "https://example.com/read-error-minutes")
+
+		if err := gdb.Exec(
+			"UPDATE links SET reading_minutes = ? WHERE id IN (?, ?)",
+			5,
+			processing.ID,
+			failed.ID,
+		).Error; err != nil {
+			t.Fatalf("plant leftover minutes: %v", err)
+		}
+		if err := gdb.Exec(
+			"UPDATE links SET status = ? WHERE id = ?",
+			"error",
+			failed.ID,
+		).Error; err != nil {
+			t.Fatalf("mark error: %v", err)
+		}
+
+		for _, id := range []string{processing.ID, failed.ID} {
+			gotRec := getLink(t, handler, token, id)
+			if gotRec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+			}
+			body := append([]byte(nil), gotRec.Body.Bytes()...)
+			var got linkRead
+			decodeJSON(t, bytes.NewReader(body), &got)
+			if got.ReadingMinutes != nil {
+				t.Fatalf("status %s leaked reading_minutes %d", got.Status, *got.ReadingMinutes)
+			}
+			assertReadOmitsReadingMinutes(t, body)
+		}
+	})
+
 	t.Run("read_returns_created_at", func(t *testing.T) {
 		resetLinkFixtures(t, gdb)
 		token := registerAndLogin(t, handler, "read-saved-at@example.com")
@@ -940,6 +1084,9 @@ func TestGetLink(t *testing.T) {
 		body := got.Body.String()
 		if strings.Contains(body, secretTitle) || strings.Contains(body, secretHTML) || strings.Contains(body, "secret-article") {
 			t.Fatalf("foreign response leaked owner data: %s", body)
+		}
+		if strings.Contains(body, "reading_minutes") {
+			t.Fatalf("foreign response leaked reading minutes: %s", body)
 		}
 	})
 
@@ -1241,6 +1388,32 @@ func assertListPage(t *testing.T, got listLinksOK, page, pageSize, total int) {
 	}
 	if got.Total != total {
 		t.Fatalf("total = %d, want %d", got.Total, total)
+	}
+}
+
+func assertListOmitsReadingMinutes(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decode list json: %v", err)
+	}
+	links, _ := raw["links"].([]any)
+	for i, item := range links {
+		card, _ := item.(map[string]any)
+		if _, ok := card["reading_minutes"]; ok {
+			t.Fatalf("list card %d includes reading_minutes", i)
+		}
+	}
+}
+
+func assertReadOmitsReadingMinutes(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decode reading json: %v", err)
+	}
+	if _, ok := raw["reading_minutes"]; ok {
+		t.Fatal("reading card includes reading_minutes")
 	}
 }
 
