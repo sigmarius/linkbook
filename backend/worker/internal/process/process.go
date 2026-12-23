@@ -22,6 +22,8 @@ const ProcessingTimeout = 2 * time.Minute
 const finalizeTimeout = 5 * time.Second
 
 // Card is a saved link claimed by the worker.
+// RetryCount and ProcessingDeadlineAt identify the processing attempt so a late
+// write from a previous cycle cannot close a newer retry.
 type Card struct {
 	ID                   string
 	URL                  string
@@ -29,6 +31,7 @@ type Card struct {
 	Title                string
 	HTML                 string
 	Domain               string
+	RetryCount           int
 	ProcessingDeadlineAt *time.Time
 }
 

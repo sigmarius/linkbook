@@ -266,6 +266,141 @@ func TestReapExpiredMovesProcessingToError(t *testing.T) {
 	}
 }
 
+func TestFinalizeStaleAttemptDoesNotCloseRetriedProcessing(t *testing.T) {
+	oldDeadline := time.Now().UTC().Add(-time.Minute)
+	newDeadline := time.Now().UTC().Add(2 * time.Minute)
+	store := process.NewMemoryStore(process.Card{
+		ID:                   "card-retry-stale",
+		URL:                  "https://example.com/retry-stale",
+		Status:               process.StatusProcessing,
+		RetryCount:           1,
+		ProcessingDeadlineAt: &newDeadline,
+	})
+
+	if err := store.Finalize(context.Background(), process.Card{
+		ID:                   "card-retry-stale",
+		URL:                  "https://example.com/retry-stale",
+		Status:               process.StatusReady,
+		Title:                "Stale title",
+		HTML:                 "<article>stale</article>",
+		Domain:               "example.com",
+		RetryCount:           0,
+		ProcessingDeadlineAt: &oldDeadline,
+	}); err != nil {
+		t.Fatalf("stale ready Finalize: %v", err)
+	}
+	if err := store.Finalize(context.Background(), process.Card{
+		ID:                   "card-retry-stale",
+		URL:                  "https://example.com/retry-stale",
+		Status:               process.StatusError,
+		RetryCount:           0,
+		ProcessingDeadlineAt: &oldDeadline,
+	}); err != nil {
+		t.Fatalf("stale error Finalize: %v", err)
+	}
+
+	got, ok := store.Get("card-retry-stale")
+	if !ok {
+		t.Fatal("card disappeared")
+	}
+	if got.Status != process.StatusProcessing {
+		t.Fatalf("status = %q, want processing after stale Finalize", got.Status)
+	}
+	if got.Title != "" || got.HTML != "" {
+		t.Fatalf("stale Finalize wrote extracted fields: title=%q html=%q", got.Title, got.HTML)
+	}
+}
+
+func TestFinalizeCurrentAttemptAfterRetryWritesReadyAndError(t *testing.T) {
+	deadline := time.Now().UTC().Add(2 * time.Minute)
+	readyStore := process.NewMemoryStore(process.Card{
+		ID:                   "card-retry-ready",
+		URL:                  "https://example.com/retry-ready",
+		Status:               process.StatusProcessing,
+		RetryCount:           1,
+		ProcessingDeadlineAt: &deadline,
+	})
+	if err := readyStore.Finalize(context.Background(), process.Card{
+		ID:                   "card-retry-ready",
+		URL:                  "https://example.com/retry-ready",
+		Status:               process.StatusReady,
+		Title:                "Current title",
+		HTML:                 "<article>current</article>",
+		Domain:               "example.com",
+		RetryCount:           1,
+		ProcessingDeadlineAt: &deadline,
+	}); err != nil {
+		t.Fatalf("current ready Finalize: %v", err)
+	}
+	ready, _ := readyStore.Get("card-retry-ready")
+	if ready.Status != process.StatusReady {
+		t.Fatalf("ready status = %q, want ready", ready.Status)
+	}
+	if ready.Title != "Current title" {
+		t.Fatalf("ready title = %q, want Current title", ready.Title)
+	}
+
+	errorStore := process.NewMemoryStore(process.Card{
+		ID:                   "card-retry-error",
+		URL:                  "https://example.com/retry-error",
+		Status:               process.StatusProcessing,
+		RetryCount:           1,
+		ProcessingDeadlineAt: &deadline,
+	})
+	if err := errorStore.Finalize(context.Background(), process.Card{
+		ID:                   "card-retry-error",
+		URL:                  "https://example.com/retry-error",
+		Status:               process.StatusError,
+		RetryCount:           1,
+		ProcessingDeadlineAt: &deadline,
+	}); err != nil {
+		t.Fatalf("current error Finalize: %v", err)
+	}
+	failed, _ := errorStore.Get("card-retry-error")
+	if failed.Status != process.StatusError {
+		t.Fatalf("error status = %q, want error", failed.Status)
+	}
+}
+
+func TestReapExpiredDoesNotFailRetriedProcessingOnOldDeadline(t *testing.T) {
+	now := time.Now().UTC()
+	oldDeadline := now.Add(-time.Minute)
+	newDeadline := now.Add(2 * time.Minute)
+	store := process.NewMemoryStore(process.Card{
+		ID:                   "card-retry-reap",
+		URL:                  "https://example.com/retry-reap",
+		Status:               process.StatusProcessing,
+		RetryCount:           1,
+		ProcessingDeadlineAt: &newDeadline,
+	})
+
+	n, err := store.ReapExpired(context.Background(), now)
+	if err != nil {
+		t.Fatalf("ReapExpired: %v", err)
+	}
+	if n != 0 {
+		t.Fatalf("reaped = %d, want 0 while new deadline is alive; old deadline was %s", n, oldDeadline)
+	}
+
+	got, _ := store.Get("card-retry-reap")
+	if got.Status != process.StatusProcessing {
+		t.Fatalf("status = %q, want processing after old-cycle reap window", got.Status)
+	}
+
+	expiredNow := newDeadline.Add(time.Second)
+	n, err = store.ReapExpired(context.Background(), expiredNow)
+	if err != nil {
+		t.Fatalf("ReapExpired after new deadline: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("reaped = %d, want 1 after new deadline", n)
+	}
+	got, _ = store.Get("card-retry-reap")
+	if got.Status != process.StatusError {
+		t.Fatalf("status = %q, want error after new deadline", got.Status)
+	}
+}
+
 func TestRunOnceEmptyQueue(t *testing.T) {
 	store := process.NewMemoryStore()
 	worker := &process.Worker{Store: store, Fetcher: stubFetcher{}}

@@ -224,6 +224,74 @@ func TestRetryLink(t *testing.T) {
 	})
 }
 
+func TestRetryKeepsProcessingUntilCurrentAttemptEnds(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("card_stays_processing_after_retry", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "retry-stays-processing@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/retry-stays-processing")
+		plantErrorCard(t, gdb, created.ID)
+
+		rec := postRetry(t, handler, token, created.ID)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("retry status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("get status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.Status != "processing" {
+			t.Fatalf("status = %q, want processing until current attempt finishes", got.Status)
+		}
+
+		list := decodeList(t, getLinks(t, handler, token))
+		if len(list.Links) != 1 || list.Links[0].Status != "processing" {
+			t.Fatalf("list = %+v, want the retried card still processing", list.Links)
+		}
+	})
+
+	t.Run("new_deadline_expiry_moves_retried_card_to_error", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "retry-new-deadline@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/retry-new-deadline")
+		plantErrorCard(t, gdb, created.ID)
+
+		rec := postRetry(t, handler, token, created.ID)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("retry status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+
+		past := time.Now().UTC().Add(-time.Minute)
+		if err := gdb.Exec(
+			"UPDATE links SET processing_deadline_at = ? WHERE id = ?",
+			past,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("expire retried deadline: %v", err)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("get status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.Status != "error" {
+			t.Fatalf("status = %q, want error after new deadline", got.Status)
+		}
+
+		list := decodeList(t, getLinks(t, handler, token))
+		if len(list.Links) != 1 || list.Links[0].Status != "error" {
+			t.Fatalf("list = %+v, want error after new deadline", list.Links)
+		}
+	})
+}
+
 func TestRetryLinkCSRF(t *testing.T) {
 	gdb := testutil.OpenDB(t)
 	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)

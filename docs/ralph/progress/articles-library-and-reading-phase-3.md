@@ -28,3 +28,28 @@
 - Поздний `Finalize` или reaper старого цикла после retry по-прежнему вне этой issue; `Finalize` сейчас пишет, пока статус снова `processing`.
 - Worker claim по-прежнему берет `processing` с пустым `claimed_at` и живым deadline. После retry строка снова подходит под этот claim.
 - Дата, действия карточки, дубликат 409 и polling списка остаются как после фазы 2.
+
+## Задача #49. Старый цикл обработки не закрывает новый повтор
+
+### Что сделал
+
+- `Finalize` пишет `ready` или `error` только если совпали текущие `retry_count` и `processing_deadline_at` попытки, которую claim'ил worker. Поздний результат старого цикла больше не закрывает новый `processing`.
+- Claim отдает worker эти поля попытки. Worker-модель `links` знает `retry_count`, чтобы читать счетчик после retry.
+- Reaper и API `ExpireOverdue` по-прежнему смотрят текущий deadline строки. После retry новый срок живой, старый deadline карточку не переводит в `error`. Когда новый deadline истекает, карточка снова становится `error`.
+- Написал unit-тесты MemoryStore, store-тесты Postgres на отказ устаревшего `Finalize` и reaper, httpapi-тесты: после retry GET остается `processing`, истечение нового deadline дает `error`.
+- `make check` зеленый. `make test`, store-тесты с Postgres, Playwright и браузер в этом запуске не гонялись.
+
+### Что узнал
+
+- Одного условия `status = processing` мало: после retry статус снова `processing`, и поздний `Finalize` старой попытки закрывал бы новый цикл.
+- `retry_count` уже отличает исходную обработку от повтора. Вместе с новым `processing_deadline_at` этого достаточно, чтобы отвергнуть запись прошлого цикла. Сравнивать `claimed_at` опасно из-за точности timestamp.
+- Reaper не хранит deadline прошлого цикла: он обновляет строки по текущему `processing_deadline_at`. После retry старый срок на строке уже заменен, поэтому отдельный generation-check для reaper не понадобился.
+- `make test` гоняет worker с `--no-deps`, поэтому отказ устаревшей записи покрыт и unit-тестами MemoryStore, не только store-тестами с базой.
+
+### Что важно следующей итерации
+
+- Не убирать проверку `retry_count` и deadline в `Finalize`. Claim должен по-прежнему копировать оба поля в карточку worker.
+- Не убирать `retry_count` и правило повторного retry на `processing` из #48.
+- "Попробовать снова" на экране чтения еще не сделано. После retry на чтении не слать повторный POST view.
+- Текущая попытка после retry по-прежнему может завершиться в `ready` или `error`, если запись идет с тем же `retry_count` и deadline, что вернул claim.
+- Дата, действия карточки, дубликат 409 и polling списка остаются как после фазы 2.
