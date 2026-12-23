@@ -157,6 +157,9 @@ test.describe("links", () => {
       page.getByRole("heading", { level: 2, name: "Section" }),
     ).toBeVisible();
     await expect(page.getByText("Readable paragraph.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
     await expect(page.getByText("Item")).toBeVisible();
     await expect(page.getByText("Quote")).toBeVisible();
     await expect(page.getByText("fmt.Println")).toBeVisible();
@@ -234,6 +237,9 @@ test.describe("links", () => {
       processingMain.getByText("Обрабатываем ссылку..."),
     ).toBeVisible();
     await expect(processingMain.getByText(articleUrl)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
     await expect(
       page.getByText("Should not be readable while processing"),
     ).toHaveCount(0);
@@ -364,6 +370,9 @@ test.describe("links", () => {
       errorMain.getByText("Не удалось обработать ссылку"),
     ).toBeVisible();
     await expect(errorMain.getByText(articleUrl)).toBeVisible();
+    await expect(
+      errorMain.getByRole("button", { name: "Попробовать снова" }),
+    ).toBeVisible();
     await expect(
       page.getByText("Should not be readable after error"),
     ).toHaveCount(0);
@@ -1631,10 +1640,19 @@ test.describe("links", () => {
       errorItem.getByRole("link", { name: "Открыть оригинал", exact: true }),
     ).toBeVisible();
     await expect(
+      errorItem.getByRole("button", { name: "Попробовать снова" }),
+    ).toBeVisible();
+    await expect(
       errorItem.getByRole("link", { name: "Читать статью", exact: true }),
     ).toHaveCount(0);
     await expect(
       errorItem.getByRole("link", { name: "Открыть", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      readyItem.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
+    await expect(
+      processingItem.getByRole("button", { name: "Попробовать снова" }),
     ).toHaveCount(0);
 
     await readyItem
@@ -1688,5 +1706,353 @@ test.describe("links", () => {
     await expect(readyItem).toHaveCount(0);
     await expect(processingItem.getByText(processingCard.url)).toBeVisible();
     await expect(errorItem.getByText(errorCard.url)).toBeVisible();
+  });
+
+  test("retries an error card from the list and polls processing again", async ({
+    page,
+  }) => {
+    const email = `e2e-retry-list-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440071",
+      url: "https://example.com/retry-from-list",
+      status: "error",
+    };
+    let current = [{ ...errorCard }];
+    const seenQueries: string[] = [];
+    let retryCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${errorCard.id}/retry`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      retryCalls += 1;
+      current = [
+        {
+          ...errorCard,
+          status: "processing",
+        },
+      ];
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...current[0],
+          created_at: "2026-12-22T12:00:00.000Z",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    const errorItem = page.getByRole("listitem").filter({
+      hasText: errorCard.url,
+    });
+    await expect(
+      errorItem.getByText("Не удалось обработать ссылку"),
+    ).toBeVisible();
+    await expect(
+      errorItem.getByRole("button", { name: "Попробовать снова" }),
+    ).toBeVisible();
+
+    const pollsBeforeRetry = seenQueries.filter((query) =>
+      query.includes("poll=1"),
+    ).length;
+
+    await errorItem.getByRole("button", { name: "Попробовать снова" }).click();
+    await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
+    await expect(page.getByText(errorCard.url)).toBeVisible();
+    expect(retryCalls).toBe(1);
+
+    await expect
+      .poll(
+        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(pollsBeforeRetry);
+  });
+
+  test("retries an error card from reading and polls the card again", async ({
+    page,
+  }) => {
+    const email = `e2e-retry-read-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440072",
+      url: "https://example.com/retry-from-reading",
+      status: "error",
+    };
+    let currentStatus = "error";
+    let retryCalls = 0;
+    let getCalls = 0;
+    let holdGets = false;
+    const heldGets: Array<() => void> = [];
+    let heldGetStarted = false;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              ...errorCard,
+              status: currentStatus,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${errorCard.id}`, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      getCalls += 1;
+      if (holdGets) {
+        heldGetStarted = true;
+        await new Promise<void>((resolve) => {
+          heldGets.push(resolve);
+        });
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: currentStatus,
+          title:
+            currentStatus === "ready" ? "Ready after reading retry" : undefined,
+          domain: currentStatus === "ready" ? "example.com" : undefined,
+          content_html:
+            currentStatus === "ready"
+              ? "<p>Article became readable after retry.</p>"
+              : "<p>Should not stay readable after retry</p>",
+        }),
+      });
+    });
+    await page.route(`**/api/links/${errorCard.id}/retry`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      retryCalls += 1;
+      currentStatus = "processing";
+      holdGets = true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: "processing",
+          created_at: "2026-12-22T12:00:00.000Z",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: errorCard.url }).click();
+    await expect(page).toHaveURL(`/links/${errorCard.id}`);
+    const readingMain = page.getByRole("main");
+    await expect(
+      readingMain.getByText("Не удалось обработать ссылку"),
+    ).toBeVisible();
+    await expect(
+      readingMain.getByRole("button", { name: "Попробовать снова" }),
+    ).toBeVisible();
+
+    const getsBeforeRetry = getCalls;
+    await readingMain
+      .getByRole("button", { name: "Попробовать снова" })
+      .click();
+    await expect(readingMain.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(
+      readingMain.getByText("Не удалось обработать ссылку"),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Should not stay readable after retry"),
+    ).toHaveCount(0);
+    expect(retryCalls).toBe(1);
+
+    await expect.poll(() => heldGetStarted, { timeout: 5000 }).toBe(true);
+    expect(getCalls).toBeGreaterThan(getsBeforeRetry);
+    holdGets = false;
+    while (heldGets.length > 0) {
+      heldGets.pop()?.();
+    }
+
+    await expect
+      .poll(() => getCalls, { timeout: 8000 })
+      .toBeGreaterThan(getsBeforeRetry + 1);
+    await expect(
+      page.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
+
+    currentStatus = "ready";
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Ready after reading retry",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByText("Article became readable after retry."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Попробовать снова" }),
+    ).toHaveCount(0);
+  });
+
+  test("keeps polling the reading card if the first get after retry fails", async ({
+    page,
+  }) => {
+    const email = `e2e-retry-read-poll-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440073",
+      url: "https://example.com/retry-from-reading-poll-fail",
+      status: "error",
+    };
+    let currentStatus = "error";
+    let getCalls = 0;
+    let failNextGet = false;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              ...errorCard,
+              status: currentStatus,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${errorCard.id}`, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      getCalls += 1;
+      if (failNextGet) {
+        failNextGet = false;
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "internal_error",
+              message: "temporary read failure",
+            },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: currentStatus,
+          title:
+            currentStatus === "ready"
+              ? "Ready after failed retry poll"
+              : undefined,
+          domain: currentStatus === "ready" ? "example.com" : undefined,
+          content_html:
+            currentStatus === "ready"
+              ? "<p>Article became readable after a failed poll.</p>"
+              : undefined,
+        }),
+      });
+    });
+    await page.route(`**/api/links/${errorCard.id}/retry`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      currentStatus = "processing";
+      failNextGet = true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: "processing",
+          created_at: "2026-12-22T12:00:00.000Z",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: errorCard.url }).click();
+    await expect(page).toHaveURL(`/links/${errorCard.id}`);
+    const readingMain = page.getByRole("main");
+    await expect(
+      readingMain.getByText("Не удалось обработать ссылку"),
+    ).toBeVisible();
+
+    const getsBeforeRetry = getCalls;
+    await readingMain
+      .getByRole("button", { name: "Попробовать снова" })
+      .click();
+    await expect(readingMain.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(
+      page.getByText("Не удалось открыть статью. Попробуй позже."),
+    ).toHaveCount(0);
+
+    await expect
+      .poll(() => getCalls, { timeout: 8000 })
+      .toBeGreaterThan(getsBeforeRetry + 1);
+
+    currentStatus = "ready";
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Ready after failed retry poll",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByText("Article became readable after a failed poll."),
+    ).toBeVisible();
   });
 });

@@ -35,8 +35,10 @@ func (s *MemoryStore) Claim(ctx context.Context) (*Card, error) {
 	return nil, nil
 }
 
-// Finalize writes the terminal status. A later write must not wipe a card
-// that is already ready or error. A canceled context fails the write, matching Postgres.
+// Finalize writes the terminal status of the current processing attempt.
+// A later write must not wipe a card that is already ready or error, and a
+// stale attempt must not close processing that started after retry.
+// A canceled context fails the write, matching Postgres.
 func (s *MemoryStore) Finalize(ctx context.Context, card Card) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -50,6 +52,9 @@ func (s *MemoryStore) Finalize(ctx context.Context, card Card) error {
 			continue
 		}
 		if s.cards[i].Status != StatusProcessing {
+			return nil
+		}
+		if !sameProcessingAttempt(s.cards[i], card) {
 			return nil
 		}
 		s.cards[i] = card
@@ -82,6 +87,18 @@ func (s *MemoryStore) ReapExpired(ctx context.Context, now time.Time) (int, erro
 		n++
 	}
 	return n, nil
+}
+
+// sameProcessingAttempt reports whether write belongs to the processing cycle
+// currently stored on the card. Retry increments RetryCount and replaces the deadline.
+func sameProcessingAttempt(stored, write Card) bool {
+	if stored.RetryCount != write.RetryCount {
+		return false
+	}
+	if stored.ProcessingDeadlineAt == nil || write.ProcessingDeadlineAt == nil {
+		return stored.ProcessingDeadlineAt == nil && write.ProcessingDeadlineAt == nil
+	}
+	return stored.ProcessingDeadlineAt.UTC().Equal(write.ProcessingDeadlineAt.UTC())
 }
 
 // Get returns a card by id.

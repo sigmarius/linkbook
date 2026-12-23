@@ -1,17 +1,20 @@
 import Link from "next/link";
 import {
   cardActions,
+  cardCanRetry,
   formatSavedExact,
   formatSavedRelative,
   type CardAction,
   type LinkCard,
 } from "../model";
 import { DeleteLinkButton } from "./DeleteLinkButton";
+import { RetryLinkButton } from "./RetryLinkButton";
 
 type LinkCardItemProps = {
   card: LinkCard;
   highlighted?: boolean;
   onDeleted: (id: string) => void;
+  onRetried: (card: LinkCard) => void;
 };
 
 const actionClassName =
@@ -60,6 +63,7 @@ export function LinkCardItem({
   card,
   highlighted = false,
   onDeleted,
+  onRetried,
 }: LinkCardItemProps) {
   const ready = card.status === "ready";
   const relativeSaved = formatSavedRelative(card.created_at);
@@ -113,6 +117,14 @@ export function LinkCardItem({
           {actions.map((action) => (
             <CardActionLink key={action.id} action={action} />
           ))}
+          {cardCanRetry(card.status) ? (
+            <RetryLinkButton
+              id={card.id}
+              className={actionClassName}
+              onRetried={onRetried}
+              onMissing={() => onDeleted(card.id)}
+            />
+          ) : null}
         </div>
       </div>
       <DeleteLinkButton

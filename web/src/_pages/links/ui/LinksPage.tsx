@@ -264,6 +264,24 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     setReloadToken((token) => token + 1);
   }
 
+  function onRetried(updated: LinkCard) {
+    // Drop in-flight polls so a slower error response cannot hide processing.
+    listEpochRef.current += 1;
+    processingByIdRef.current.set(updated.id, updated);
+    setOwnerHasProcessing(true);
+    setLinks((prev) =>
+      prev.map((item) =>
+        item.id === updated.id
+          ? {
+              ...item,
+              ...updated,
+              created_at: updated.created_at || item.created_at,
+            }
+          : item,
+      ),
+    );
+  }
+
   if (!hydrated || !session) {
     return (
       <div className="flex min-h-full flex-1 flex-col">
@@ -377,6 +395,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
                   card={card}
                   highlighted={card.id === highlightedId}
                   onDeleted={onDeleted}
+                  onRetried={onRetried}
                 />
               </li>
             ))}

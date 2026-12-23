@@ -26,6 +26,7 @@ type Link struct {
 	Domain               string     `gorm:"not null;default:''"`
 	ClaimedAt            *time.Time `gorm:"column:claimed_at"`
 	ProcessingDeadlineAt *time.Time `gorm:"column:processing_deadline_at"`
+	RetryCount           int        `gorm:"not null;default:0"`
 	CreatedAt            time.Time  `gorm:"not null"`
 	UpdatedAt            time.Time  `gorm:"not null"`
 }
@@ -93,12 +94,14 @@ func (p *Postgres) Claim(ctx context.Context) (*process.Card, error) {
 		}
 
 		claimed = &process.Card{
-			ID:     row.ID,
-			URL:    row.URL,
-			Status: row.Status,
-			Title:  row.Title,
-			HTML:   row.ContentHTML,
-			Domain: row.Domain,
+			ID:                   row.ID,
+			URL:                  row.URL,
+			Status:               row.Status,
+			Title:                row.Title,
+			HTML:                 row.ContentHTML,
+			Domain:               row.Domain,
+			RetryCount:           row.RetryCount,
+			ProcessingDeadlineAt: row.ProcessingDeadlineAt,
 		}
 		return nil
 	})
@@ -108,27 +111,34 @@ func (p *Postgres) Claim(ctx context.Context) (*process.Card, error) {
 	return claimed, nil
 }
 
-// Finalize writes ready or error only while the card is still processing.
-// A second write after a terminal status is a no-op, so a repeated claim cannot wipe the card.
+// Finalize writes ready or error only for the processing attempt that was claimed.
+// A write after a terminal status or from a previous retry cycle is a no-op, so a
+// late result cannot close the current processing or wipe a finished card.
 func (p *Postgres) Finalize(ctx context.Context, card process.Card) error {
 	now := time.Now().UTC()
-	result := p.db.WithContext(ctx).Model(&Link{}).
-		Where("id = ? AND status = ?", card.ID, process.StatusProcessing).
-		Updates(map[string]any{
-			"status":       card.Status,
-			"title":        card.Title,
-			"content_html": card.HTML,
-			"domain":       card.Domain,
-			"claimed_at":   nil,
-			"updated_at":   now,
-		})
+	query := p.db.WithContext(ctx).Model(&Link{}).
+		Where("id = ? AND status = ? AND retry_count = ?", card.ID, process.StatusProcessing, card.RetryCount)
+	if card.ProcessingDeadlineAt != nil {
+		query = query.Where("processing_deadline_at = ?", card.ProcessingDeadlineAt.UTC())
+	} else {
+		query = query.Where("processing_deadline_at IS NULL")
+	}
+	result := query.Updates(map[string]any{
+		"status":       card.Status,
+		"title":        card.Title,
+		"content_html": card.HTML,
+		"domain":       card.Domain,
+		"claimed_at":   nil,
+		"updated_at":   now,
+	})
 	if result.Error != nil {
 		return fmt.Errorf("finalize link: %w", result.Error)
 	}
 	return nil
 }
 
-// ReapExpired marks processing cards as error when the deadline has passed.
+// ReapExpired marks processing cards as error when the current deadline has passed.
+// After retry the row has a new deadline, so an old cycle cannot expire the new processing.
 // Rows without a deadline expire from created_at plus the same processing limit.
 func (p *Postgres) ReapExpired(ctx context.Context, now time.Time) (int64, error) {
 	cutoff := now.Add(-process.ProcessingTimeout)

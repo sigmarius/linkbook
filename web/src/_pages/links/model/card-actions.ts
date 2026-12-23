@@ -18,7 +18,12 @@ function originalAction(url: string): CardAction {
   };
 }
 
-/** List-card actions by status. Retry on error is out of this slice. */
+/** Retry is a button on the list and reading screens, only while the card is in error. */
+export function cardCanRetry(status: LinkCard["status"]): boolean {
+  return status === "error";
+}
+
+/** List-card link actions by status. Retry on error is a separate button. */
 export function cardActions(
   card: Pick<LinkCard, "id" | "url" | "status">,
 ): CardAction[] {

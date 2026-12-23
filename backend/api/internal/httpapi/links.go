@@ -259,6 +259,41 @@ func getLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, 
 	}
 }
 
+// retryLinkHandler serves POST /api/links/{id}/retry for the authenticated owner.
+//
+// @Summary		Retry link processing
+// @Description	Снова ставит свою карточку в обработку, если она в статусе error, в том числе после таймаута. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку в статусе processing: новый deadline около 2 минут, пустой claimed_at, очищенные заголовок, HTML и домен. Повторный retry, пока карточка уже processing после успешного повтора, возвращает текущую карточку и не сдвигает deadline. Retry из ready или из еще не истекшей обработки без успешного retry дает 409 retry_not_allowed. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Лимита попыток нет.
+// @Tags			Links
+// @ID				retryLink
+// @Produce		json
+// @Security		BearerAuth
+// @Security		CookieAuth
+// @Param			id	path		string	true	"Link id"
+// @Success		200	{object}	LinkCard
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403	{object}	ErrorBody	"csrf_rejected"
+// @Failure		404	{object}	ErrorBody	"not_found"
+// @Failure		409	{object}	ErrorBody	"retry_not_allowed"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/links/{id}/retry [post]
+func retryLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		item, err := svc.Retry(userID, r.PathValue("id"))
+		if err != nil {
+			switch {
+			case errors.Is(err, link.ErrNotFound):
+				writeError(w, http.StatusNotFound, "not_found", "link not found")
+			case errors.Is(err, link.ErrRetryNotAllowed):
+				writeError(w, http.StatusConflict, "retry_not_allowed", "link cannot be retried")
+			default:
+				writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			}
+			return
+		}
+		writeJSON(w, http.StatusOK, linkCardFromModel(item))
+	}
+}
+
 // deleteLinkHandler serves DELETE /api/links/{id} for the authenticated owner.
 //
 // @Summary		Delete link

@@ -15,6 +15,8 @@ var (
 	ErrInvalidStatus = errors.New("invalid status")
 	// ErrInvalidPoll is returned when poll is not 1 or is used without status=processing.
 	ErrInvalidPoll = errors.New("invalid poll")
+	// ErrRetryNotAllowed is returned when the owner retries a card that is not a failed attempt.
+	ErrRetryNotAllowed = errors.New("retry not allowed")
 )
 
 // AlreadySavedError is ErrAlreadySaved plus the id of the card that already holds the URL.
