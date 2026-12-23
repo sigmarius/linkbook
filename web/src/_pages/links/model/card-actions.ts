@@ -18,7 +18,7 @@ function originalAction(url: string): CardAction {
   };
 }
 
-/** Retry is a button, not a link: it posts the same card back to processing. */
+/** Retry is a button on the list and reading screens, only while the card is in error. */
 export function cardCanRetry(status: LinkCard["status"]): boolean {
   return status === "error";
 }
