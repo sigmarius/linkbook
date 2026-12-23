@@ -8,6 +8,7 @@ export function readingCardAfterRetry(
   current: LinkRead,
   retried: Pick<LinkCard, "id" | "url" | "status" | "title" | "domain"> & {
     created_at?: string;
+    view_count?: number;
   },
 ): LinkRead {
   return {
@@ -17,5 +18,9 @@ export function readingCardAfterRetry(
     title: retried.title,
     domain: retried.domain,
     created_at: retried.created_at || current.created_at,
+    view_count:
+      typeof retried.view_count === "number"
+        ? retried.view_count
+        : current.view_count,
   };
 }

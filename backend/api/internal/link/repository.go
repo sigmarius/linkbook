@@ -91,6 +91,21 @@ func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, err
 	return result.RowsAffected > 0, nil
 }
 
+// IncrementView adds one opening to the owner's card.
+// Zero rows means the card is missing or belongs to someone else.
+func (r *Repository) IncrementView(id, userID string, now time.Time) (bool, error) {
+	result := r.db.Model(&Link{}).
+		Where("id = ? AND user_id = ?", id, userID).
+		Updates(map[string]any{
+			"view_count": gorm.Expr("view_count + 1"),
+			"updated_at": now,
+		})
+	if result.Error != nil {
+		return false, fmt.Errorf("increment view: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // DeleteByIDForUser removes the card when it belongs to the owner.
 // Missing rows and other users' cards both yield ErrNotFound.
 func (r *Repository) DeleteByIDForUser(id, userID string) error {

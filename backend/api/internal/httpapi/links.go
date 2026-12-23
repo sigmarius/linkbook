@@ -87,7 +87,7 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
+// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
@@ -232,7 +232,7 @@ func parseListPage(raw string) (int, error) {
 // getLinkHandler serves GET /api/links/{id} for the authenticated owner.
 //
 // @Summary		Get link
-// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
 // @Tags			Links
 // @ID				getLink
 // @Produce		json
@@ -256,6 +256,37 @@ func getLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, 
 			return
 		}
 		writeJSON(w, http.StatusOK, linkReadFromModel(item))
+	}
+}
+
+// viewLinkHandler serves POST /api/links/{id}/view for the authenticated owner.
+//
+// @Summary		Record link view
+// @Description	Учитывает один заход владельца на экран чтения своей карточки в любом статусе, включая обработку и ошибку. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и карточку списка с view_count, увеличенным на 1. Повторный заход снова увеличивает счетчик: это число открытий, не уникальных читателей. Polling экрана этот метод не вызывает. После "Попробовать снова" повторный POST view не нужен: retry не новый заход. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Гость счетчик не меняет.
+// @Tags			Links
+// @ID				viewLink
+// @Produce		json
+// @Security		BearerAuth
+// @Security		CookieAuth
+// @Param			id	path		string	true	"Link id"
+// @Success		200	{object}	LinkCard
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403	{object}	ErrorBody	"csrf_rejected"
+// @Failure		404	{object}	ErrorBody	"not_found"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/links/{id}/view [post]
+func viewLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		item, err := svc.RecordView(userID, r.PathValue("id"))
+		if err != nil {
+			if errors.Is(err, link.ErrNotFound) {
+				writeError(w, http.StatusNotFound, "not_found", "link not found")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+		writeJSON(w, http.StatusOK, linkCardFromModel(item))
 	}
 }
 
@@ -336,6 +367,7 @@ func linkCardFromModel(item *link.Link) LinkCard {
 		Title:     item.Title,
 		Domain:    item.Domain,
 		CreatedAt: item.CreatedAt.UTC().Format(time.RFC3339Nano),
+		ViewCount: item.ViewCount,
 	}
 }
 
@@ -348,6 +380,7 @@ func linkReadFromModel(item *link.Link) LinkRead {
 		Title:     card.Title,
 		Domain:    card.Domain,
 		CreatedAt: card.CreatedAt,
+		ViewCount: card.ViewCount,
 	}
 	if item.Status == link.StatusReady {
 		out.ContentHTML = item.ContentHTML

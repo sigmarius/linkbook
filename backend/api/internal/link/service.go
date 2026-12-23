@@ -167,6 +167,24 @@ func (s *Service) Get(userID, id string) (*Link, error) {
 	return s.repo.GetByIDForUser(id, userID)
 }
 
+// RecordView counts one owner opening of the reading screen.
+// Repeat calls increment again: this is openings, not unique readers.
+// GET of the same card does not call this. Unknown ids, malformed ids and
+// other users' cards return ErrNotFound without revealing whether the row exists.
+func (s *Service) RecordView(userID, id string) (*Link, error) {
+	if !linkIDPattern.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	updated, err := s.repo.IncrementView(id, userID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if !updated {
+		return nil, ErrNotFound
+	}
+	return s.repo.GetByIDForUser(id, userID)
+}
+
 // Retry puts the owner's error card back into processing.
 // Overdue processing is expired first, so a timed-out card can be retried.
 // A card that is already processing after a successful retry is returned as-is
