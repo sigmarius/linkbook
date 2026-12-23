@@ -14,11 +14,15 @@ import { BrandMark } from "@/shared/ui";
 import { getLink } from "../api/links";
 import {
   articleHTMLForReading,
+  cardCanRetry,
+  readingCardAfterRetry,
   rememberedLinksListHref,
   sanitizeArticleHTML,
+  type LinkCard,
   type LinkRead,
 } from "../model";
 import { DeleteLinkButton } from "./DeleteLinkButton";
+import { RetryLinkButton } from "./RetryLinkButton";
 
 type LinkReadPageProps = {
   id: string;
@@ -38,6 +42,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   const [card, setCard] = useState<LinkRead | null>(null);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const [pollEpoch, setPollEpoch] = useState(0);
   const listHref = useSyncExternalStore(
     subscribeListHref,
     rememberedLinksListHref,
@@ -110,7 +115,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
         window.clearTimeout(timer);
       }
     };
-  }, [hydrated, session, id, router]);
+  }, [hydrated, session, id, router, pollEpoch]);
 
   if (!hydrated || !session) {
     return (
@@ -138,6 +143,16 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   const deleteLabel = card
     ? `Удалить ${card.title?.trim() || card.url}`
     : "Удалить";
+  const retryClassName =
+    "text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+
+  function onRetried(updated: LinkCard) {
+    // Restart GET polling: error reading stops the timer, so a local status swap is not enough.
+    setCard((current) =>
+      current ? readingCardAfterRetry(current, updated) : current,
+    );
+    setPollEpoch((epoch) => epoch + 1);
+  }
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -219,6 +234,17 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             <p className="text-sm text-muted">
               Чистый текст статьи пока недоступен.
             </p>
+            {cardCanRetry(card.status) ? (
+              <RetryLinkButton
+                id={card.id}
+                className={retryClassName}
+                onRetried={onRetried}
+                onMissing={() => {
+                  setCard(null);
+                  setLoadError("Карточка недоступна.");
+                }}
+              />
+            ) : null}
           </section>
         ) : null}
       </main>
