@@ -2416,4 +2416,212 @@ test.describe("links", () => {
     await expect(readingMain.getByText("Просмотрено: 2")).toBeVisible();
     await expect.poll(() => viewCalls).toBe(1);
   });
+
+  test("shows reading time on ready cards and hides it for processing and error", async ({
+    page,
+  }) => {
+    const email = `e2e-reading-time-${Date.now()}@example.com`;
+    const password = "password1";
+    const readyCard = {
+      id: "550e8400-e29b-41d4-a716-446655440091",
+      url: "https://example.com/reading-time-ready",
+      status: "ready",
+      title: "Ready reading time",
+      domain: "example.com",
+      content_html: "<p>Ready reading time body.</p>",
+      created_at: "2026-12-22T12:00:00.000Z",
+      reading_minutes: 4,
+    };
+    const shortCard = {
+      id: "550e8400-e29b-41d4-a716-446655440092",
+      url: "https://example.com/reading-time-short",
+      status: "ready",
+      title: "Short reading time",
+      domain: "example.com",
+      content_html: "<p>Short article.</p>",
+      created_at: "2026-12-22T12:00:00.000Z",
+      reading_minutes: 1,
+    };
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655440093",
+      url: "https://example.com/reading-time-processing",
+      status: "processing",
+      created_at: "2026-12-22T12:00:00.000Z",
+    };
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440094",
+      url: "https://example.com/reading-time-error",
+      status: "error",
+      created_at: "2026-12-22T12:00:00.000Z",
+    };
+    const cards = [readyCard, shortCard, processingCard, errorCard];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), cards, cards.length),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route("**/api/links/*", async (route) => {
+      const url = new URL(route.request().url());
+      const id = url.pathname.split("/").pop() ?? "";
+      const card = cards.find((item) => item.id === id);
+      if (!card) {
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "not_found", message: "link not found" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(card),
+      });
+    });
+
+    await page.goto("/links");
+    const readyItem = page.getByRole("listitem").filter({
+      hasText: readyCard.title,
+    });
+    await expect(readyItem.getByText("4 мин")).toBeVisible();
+    const shortItem = page.getByRole("listitem").filter({
+      hasText: shortCard.title,
+    });
+    await expect(shortItem.getByText("1 мин")).toBeVisible();
+    const processingItem = page.getByRole("listitem").filter({
+      hasText: processingCard.url,
+    });
+    await expect(processingItem.getByText("мин")).toHaveCount(0);
+    const errorItem = page.getByRole("listitem").filter({
+      hasText: errorCard.url,
+    });
+    await expect(errorItem.getByText("мин")).toHaveCount(0);
+
+    await page.goto(`/links/${readyCard.id}`);
+    await expect(page.getByRole("main").getByText("4 мин")).toBeVisible();
+
+    await page.goto(`/links/${shortCard.id}`);
+    await expect(page.getByRole("main").getByText("1 мин")).toBeVisible();
+
+    await page.goto(`/links/${processingCard.id}`);
+    await expect(page.getByRole("main").getByText("мин")).toHaveCount(0);
+
+    await page.goto(`/links/${errorCard.id}`);
+    await expect(page.getByRole("main").getByText("мин")).toHaveCount(0);
+  });
+
+  test("shows recalculated minutes after a successful retry", async ({
+    page,
+  }) => {
+    const email = `e2e-retry-minutes-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440095",
+      url: "https://example.com/retry-minutes",
+      status: "error",
+      created_at: "2026-12-22T12:00:00.000Z",
+    };
+    let currentStatus = "error";
+    let readingMinutes: number | undefined;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            [
+              {
+                ...errorCard,
+                status: currentStatus,
+                title:
+                  currentStatus === "ready"
+                    ? "Ready after retry minutes"
+                    : undefined,
+                domain: currentStatus === "ready" ? "example.com" : undefined,
+                reading_minutes: readingMinutes,
+              },
+            ],
+            1,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${errorCard.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: currentStatus,
+          title:
+            currentStatus === "ready" ? "Ready after retry minutes" : undefined,
+          domain: currentStatus === "ready" ? "example.com" : undefined,
+          content_html:
+            currentStatus === "ready"
+              ? "<p>Article became readable after retry.</p>"
+              : undefined,
+          created_at: errorCard.created_at,
+          reading_minutes: readingMinutes,
+        }),
+      });
+    });
+    await page.route(`**/api/links/${errorCard.id}/retry`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      currentStatus = "processing";
+      readingMinutes = undefined;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: "processing",
+          created_at: errorCard.created_at,
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: errorCard.url }).click();
+    await expect(page).toHaveURL(`/links/${errorCard.id}`);
+    const readingMain = page.getByRole("main");
+    await expect(readingMain.getByText("мин")).toHaveCount(0);
+
+    await readingMain
+      .getByRole("button", { name: "Попробовать снова" })
+      .click();
+    await expect(readingMain.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(readingMain.getByText("мин")).toHaveCount(0);
+
+    currentStatus = "ready";
+    readingMinutes = 2;
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Ready after retry minutes",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(readingMain.getByText("2 мин")).toBeVisible();
+  });
 });

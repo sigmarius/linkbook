@@ -87,7 +87,7 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
+// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
@@ -232,7 +232,7 @@ func parseListPage(raw string) (int, error) {
 // getLinkHandler serves GET /api/links/{id} for the authenticated owner.
 //
 // @Summary		Get link
-// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок и очищенный HTML статьи. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок, очищенный HTML статьи и reading_minutes: целые минуты чтения из очищенного текста. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения и без reading_minutes. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
 // @Tags			Links
 // @ID				getLink
 // @Produce		json
@@ -360,7 +360,7 @@ func linkCardFromModel(item *link.Link) LinkCard {
 	if next, err := urlnormalize.NormalizeURL(item.URL); err == nil {
 		normalized = next
 	}
-	return LinkCard{
+	card := LinkCard{
 		ID:        item.ID,
 		URL:       normalized,
 		Status:    item.Status,
@@ -369,6 +369,10 @@ func linkCardFromModel(item *link.Link) LinkCard {
 		CreatedAt: item.CreatedAt.UTC().Format(time.RFC3339Nano),
 		ViewCount: item.ViewCount,
 	}
+	if item.Status == link.StatusReady && item.ReadingMinutes > 0 {
+		card.ReadingMinutes = item.ReadingMinutes
+	}
+	return card
 }
 
 func linkReadFromModel(item *link.Link) LinkRead {
@@ -384,6 +388,7 @@ func linkReadFromModel(item *link.Link) LinkRead {
 	}
 	if item.Status == link.StatusReady {
 		out.ContentHTML = item.ContentHTML
+		out.ReadingMinutes = card.ReadingMinutes
 	}
 	return out
 }

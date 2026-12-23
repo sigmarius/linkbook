@@ -84,6 +84,7 @@ func (s *MemoryStore) ReapExpired(ctx context.Context, now time.Time) (int, erro
 		s.cards[i].Status = StatusError
 		s.cards[i].Title = ""
 		s.cards[i].HTML = ""
+		s.cards[i].ReadingMinutes = 0
 		n++
 	}
 	return n, nil

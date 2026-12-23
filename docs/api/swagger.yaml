@@ -71,6 +71,9 @@ components:
         id:
           example: 550e8400-e29b-41d4-a716-446655440000
           type: string
+        reading_minutes:
+          example: 4
+          type: integer
         status:
           example: processing
           type: string
@@ -98,6 +101,9 @@ components:
         id:
           example: 550e8400-e29b-41d4-a716-446655440000
           type: string
+        reading_minutes:
+          example: 4
+          type: integer
         status:
           example: ready
           type: string
@@ -226,14 +232,15 @@ paths:
         10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at
         в RFC3339; относительную и точную дату клиент считает сам. В карточке есть
         счетчик просмотров view_count: сколько раз владелец открывал экран чтения.
-        Существующие карточки стартуют с нуля. Невалидный page дает 400 invalid_page.
-        Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll.
-        Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная
-        обработка переводится в error. Принимает cookie или Bearer серверной сессии.
-        В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready
-        или error. При ready в карточке есть заголовок и домен источника. Без секрета
-        отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки
-        в список не попадают.'
+        Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes:
+        целые минуты чтения из очищенного текста. У processing и error поля reading_minutes
+        нет. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status.
+        Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой
+        links и тот же total. Перед выборкой просроченная обработка переводится в
+        error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный
+        адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке
+        есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. Чужие карточки в список не попадают.'
       operationId: listLinks
       parameters:
       - description: Page number starting from 1
@@ -407,9 +414,10 @@ paths:
     get:
       description: 'Возвращает карточку текущего пользователя по id. Принимает cookie
         или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый
-        секрет - 401 session_expired. При статусе ready в ответе есть заголовок и
-        очищенный HTML статьи. При processing или error карточка возвращается со статусом
-        и URL, без очищенного HTML для чтения. На всех статусах в карточке есть дата
+        секрет - 401 session_expired. При статусе ready в ответе есть заголовок, очищенный
+        HTML статьи и reading_minutes: целые минуты чтения из очищенного текста. При
+        processing или error карточка возвращается со статусом и URL, без очищенного
+        HTML для чтения и без reading_minutes. На всех статусах в карточке есть дата
         сохранения created_at в RFC3339; относительную и точную дату клиент считает
         сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик
         не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает.

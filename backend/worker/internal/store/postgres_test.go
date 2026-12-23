@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"linkbook/worker/internal/process"
+	"linkbook/worker/internal/readingtime"
 	"linkbook/worker/internal/store"
 
 	"github.com/google/uuid"
@@ -67,12 +68,13 @@ func TestPostgresClaimAndIdempotentFinalize(t *testing.T) {
 	}
 
 	ready := process.Card{
-		ID:     id,
-		URL:    row.URL,
-		Status: process.StatusReady,
-		Title:  "How read-later lists keep articles",
-		HTML:   "<article>ok</article>",
-		Domain: "example.com",
+		ID:             id,
+		URL:            row.URL,
+		Status:         process.StatusReady,
+		Title:          "How read-later lists keep articles",
+		HTML:           "<article>ok</article>",
+		Domain:         "example.com",
+		ReadingMinutes: 3,
 	}
 	if err := pg.Finalize(context.Background(), ready); err != nil {
 		t.Fatalf("Finalize: %v", err)
@@ -97,6 +99,9 @@ func TestPostgresClaimAndIdempotentFinalize(t *testing.T) {
 	}
 	if got.ContentHTML != ready.HTML {
 		t.Fatalf("html overwritten: %q", got.ContentHTML)
+	}
+	if got.ReadingMinutes != 3 {
+		t.Fatalf("reading_minutes = %d, want 3", got.ReadingMinutes)
 	}
 }
 
@@ -272,6 +277,7 @@ func TestPostgresStaleFinalizeDoesNotCloseRetriedProcessing(t *testing.T) {
 	ready.Title = "Current title"
 	ready.HTML = "<article>current</article>"
 	ready.Domain = "example.com"
+	ready.ReadingMinutes = 4
 	if err := pg.Finalize(context.Background(), ready); err != nil {
 		t.Fatalf("current Finalize: %v", err)
 	}
@@ -284,6 +290,9 @@ func TestPostgresStaleFinalizeDoesNotCloseRetriedProcessing(t *testing.T) {
 	}
 	if got.Title != ready.Title {
 		t.Fatalf("title = %q, want %q", got.Title, ready.Title)
+	}
+	if got.ReadingMinutes != 4 {
+		t.Fatalf("reading_minutes = %d, want 4 after successful retry", got.ReadingMinutes)
 	}
 }
 
@@ -503,6 +512,57 @@ func TestPostgresReapExpiredProcessing(t *testing.T) {
 	}
 	if gotFresh.Status != process.StatusProcessing {
 		t.Fatalf("fresh status = %q, want processing", gotFresh.Status)
+	}
+}
+
+func TestPostgresBackfillReadyReadingMinutesFromSavedHTML(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	if !strings.Contains(dsn, "dbname=linkbook_test") {
+		t.Fatalf("refusing to run store tests against DSN %q", dsn)
+	}
+
+	gdb := openTestDB(t, dsn)
+	pg, err := store.Open(dsn)
+	if err != nil {
+		t.Skipf("test database unavailable: %v", err)
+	}
+
+	if err := gdb.Exec("TRUNCATE TABLE links").Error; err != nil {
+		t.Fatalf("truncate links: %v", err)
+	}
+
+	now := time.Now().UTC()
+	html := "<p>one two three four five</p>"
+	row := store.Link{
+		ID:            uuid.NewString(),
+		UserID:        uuid.NewString(),
+		URL:           "https://example.com/old-ready-minutes",
+		NormalizedURL: "https://example.com/old-ready-minutes",
+		Status:        process.StatusReady,
+		Title:         "Old ready",
+		ContentHTML:   html,
+		Domain:        "example.com",
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := gdb.Create(&row).Error; err != nil {
+		t.Fatalf("insert old ready: %v", err)
+	}
+
+	if err := pg.BackfillReadyReadingMinutes(context.Background()); err != nil {
+		t.Fatalf("BackfillReadyReadingMinutes: %v", err)
+	}
+
+	var got store.Link
+	if err := gdb.First(&got, "id = ?", row.ID).Error; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	want := readingtime.MinutesFromHTML(html)
+	if got.ReadingMinutes != want {
+		t.Fatalf("reading_minutes = %d, want %d from saved html", got.ReadingMinutes, want)
 	}
 }
 

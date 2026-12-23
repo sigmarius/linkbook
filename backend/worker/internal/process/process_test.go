@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"linkbook/worker/internal/extract"
 	"linkbook/worker/internal/process"
+	"linkbook/worker/internal/readingtime"
 )
 
 type stubFetcher struct {
@@ -60,6 +62,15 @@ func TestRunOnceReadyWritesTitleAndHTML(t *testing.T) {
 	if got.Domain != "example.com" {
 		t.Fatalf("domain = %q, want example.com", got.Domain)
 	}
+
+	extracted := extract.FromHTML(got.URL, readFixture(t, "article.html"))
+	wantMinutes := readingtime.MinutesFromText(extracted.Text)
+	if got.ReadingMinutes != wantMinutes {
+		t.Fatalf("reading minutes = %d, want %d from cleaned text", got.ReadingMinutes, wantMinutes)
+	}
+	if got.ReadingMinutes < 1 {
+		t.Fatal("ready card must store at least 1 reading minute")
+	}
 }
 
 func TestRunOnceErrorOnFetchFailureKeepsURL(t *testing.T) {
@@ -91,6 +102,9 @@ func TestRunOnceErrorOnFetchFailureKeepsURL(t *testing.T) {
 	if got.URL != "https://example.com/missing" {
 		t.Fatalf("url = %q, want original URL kept", got.URL)
 	}
+	if got.ReadingMinutes != 0 {
+		t.Fatalf("error reading minutes = %d, want 0", got.ReadingMinutes)
+	}
 }
 
 func TestRunOnceErrorOnWeakExtract(t *testing.T) {
@@ -114,6 +128,9 @@ func TestRunOnceErrorOnWeakExtract(t *testing.T) {
 	}
 	if got.URL != "https://example.com/paywall" {
 		t.Fatalf("url = %q, want original URL kept", got.URL)
+	}
+	if got.ReadingMinutes != 0 {
+		t.Fatalf("error reading minutes = %d, want 0", got.ReadingMinutes)
 	}
 }
 
@@ -398,6 +415,43 @@ func TestReapExpiredDoesNotFailRetriedProcessingOnOldDeadline(t *testing.T) {
 	got, _ = store.Get("card-retry-reap")
 	if got.Status != process.StatusError {
 		t.Fatalf("status = %q, want error after new deadline", got.Status)
+	}
+}
+
+func TestRunOnceRetryReadyRecalculatesReadingMinutes(t *testing.T) {
+	deadline := time.Now().UTC().Add(2 * time.Minute)
+	store := process.NewMemoryStore(process.Card{
+		ID:                   "card-retry-minutes",
+		URL:                  "https://example.com/articles/retry-minutes",
+		Status:               process.StatusProcessing,
+		RetryCount:           1,
+		ProcessingDeadlineAt: &deadline,
+		ReadingMinutes:       9,
+	})
+	worker := &process.Worker{
+		Store:   store,
+		Fetcher: stubFetcher{html: readFixture(t, "article-no-images.html")},
+	}
+
+	if _, err := worker.RunOnce(context.Background()); err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+
+	got, ok := store.Get("card-retry-minutes")
+	if !ok {
+		t.Fatal("card disappeared")
+	}
+	if got.Status != process.StatusReady {
+		t.Fatalf("status = %q, want ready", got.Status)
+	}
+
+	extracted := extract.FromHTML(got.URL, readFixture(t, "article-no-images.html"))
+	wantMinutes := readingtime.MinutesFromText(extracted.Text)
+	if got.ReadingMinutes != wantMinutes {
+		t.Fatalf("reading minutes = %d, want recalculated %d", got.ReadingMinutes, wantMinutes)
+	}
+	if got.ReadingMinutes == 9 {
+		t.Fatal("retry ready kept the previous reading minutes")
 	}
 }
 
