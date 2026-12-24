@@ -21,13 +21,17 @@ package main
 import (
 	"log"
 	"net/http"
+	"strings"
 
 	"linkbook/api/internal/config"
 	"linkbook/api/internal/db"
 	"linkbook/api/internal/httpapi"
 	"linkbook/api/internal/link"
+	"linkbook/api/internal/mcpserver"
 	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
+
+	"gorm.io/gorm"
 )
 
 func main() {
@@ -48,15 +52,45 @@ func main() {
 		log.Fatalf("backfill reading minutes: %v", err)
 	}
 
+	handler := httpapi.NewRouter(gdb, cfg.DocsDir, cfg.JWTSecret)
+	if mcpHandler := mcpHandlerFromEnv(gdb, cfg.MCPDevUserEmail); mcpHandler != nil {
+		mux := http.NewServeMux()
+		mux.Handle("/mcp", mcpHandler)
+		mux.Handle("/", handler)
+		handler = mux
+	}
+
 	server := &http.Server{
 		Addr:    cfg.Addr,
-		Handler: httpapi.NewRouter(gdb, cfg.DocsDir, cfg.JWTSecret),
+		Handler: handler,
 	}
 
 	log.Printf("api listening on %s", cfg.Addr)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("server: %v", err)
 	}
+}
+
+// mcpHandlerFromEnv enables /mcp only when the temporary development owner exists.
+// Empty email or a missing user leaves MCP off and writes one log line explaining why.
+// Temporary: every MCP call acts as this user. Replace with a user token later.
+func mcpHandlerFromEnv(gdb *gorm.DB, email string) http.Handler {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		log.Printf("mcp: disabled because MCP_DEV_USER_EMAIL is not set")
+		return nil
+	}
+
+	users := user.NewService(user.NewRepository(gdb))
+	owner, err := users.ByEmail(email)
+	if err != nil {
+		log.Printf("mcp: disabled because MCP_DEV_USER_EMAIL does not match a registered user")
+		return nil
+	}
+
+	links := link.NewService(link.NewRepository(gdb))
+	log.Printf("mcp: enabled on /mcp")
+	return mcpserver.NewHandler(links, owner.ID)
 }
 
 // cookieAuthScheme keeps the cookie security scheme in its own comment block.

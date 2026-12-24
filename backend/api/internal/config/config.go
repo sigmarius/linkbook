@@ -16,16 +16,20 @@ type Config struct {
 	DocsDir string
 	// JWTSecret signs HS256 access tokens for login.
 	JWTSecret string
+	// MCPDevUserEmail is the temporary owner of every /mcp call.
+	// Empty leaves the MCP route disabled until token auth replaces this.
+	MCPDevUserEmail string
 }
 
 // FromEnv loads config from environment variables.
 // Returns an error if required values are missing.
 func FromEnv() (Config, error) {
 	cfg := Config{
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		Addr:        os.Getenv("API_ADDR"),
-		DocsDir:     os.Getenv("API_DOCS_DIR"),
-		JWTSecret:   os.Getenv("JWT_SECRET"),
+		DatabaseURL:     os.Getenv("DATABASE_URL"),
+		Addr:            os.Getenv("API_ADDR"),
+		DocsDir:         os.Getenv("API_DOCS_DIR"),
+		JWTSecret:       os.Getenv("JWT_SECRET"),
+		MCPDevUserEmail: os.Getenv("MCP_DEV_USER_EMAIL"),
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")

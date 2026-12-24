@@ -33,7 +33,10 @@ docker compose down
 | Frontend | http://localhost:3000 |
 | API health | http://localhost:8080/health |
 | API docs (ReDoc) | http://localhost:8080/docs/ |
+| MCP | http://localhost:8080/mcp |
 | Postgres | localhost:5432 |
+
+`/mcp` включается только если в `.env` задан `MCP_DEV_USER_EMAIL` существующего пользователя. Как вызвать `save_link`: [docs/guides/linkbook-mcp.md](docs/guides/linkbook-mcp.md).
 
 Hot reload: Air для Go, `next dev` для фронта (исходники смонтированы volume'ами). На Windows Docker Desktop сервисы опрашивают файлы, потому что события изменений часто не доходят до контейнера: см. [docs/rules/go-and-docker.md](docs/rules/go-and-docker.md).
 
