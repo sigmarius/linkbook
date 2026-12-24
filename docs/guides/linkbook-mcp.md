@@ -53,6 +53,49 @@ curl -s http://localhost:8080/mcp \
 4. Нажми **Load capabilities**, открой вкладку **Tools**, выбери `save_link` и задай аргумент `url`.
 5. Заголовок `Origin` не ставь: сервер на любой `Origin` отвечает `403`.
 
+## Проверить руками в MCP Inspector
+
+Официальный Inspector - локальный клиент MCP. Браузер открывает его UI, а к `/mcp` ходит Node на той же машине. Поэтому проверка проходит при текущем запрете `Origin`. Hosted Inspector Web и вкладка браузера на `http://localhost:8080/mcp` сюда не подходят: браузер ставит `Origin`, сервер отвечает `403`.
+
+Нужен Node `^22.23.4 || ^24.22.1 || >=26.12.1`. Inspector на хосте, не внутри Compose: иначе `localhost:8080` будет адресом контейнера Inspector.
+
+1. Включи `/mcp`: зарегистрируй пользователя, пропиши его email в `MCP_DEV_USER_EMAIL`, перезапусти `api`.
+2. Из корня репо запусти веб-клиент:
+
+```bash
+npx @modelcontextprotocol/inspector --server-url http://localhost:8080/mcp --transport http
+```
+
+3. Открой URL из вывода Inspector: в нем одноразовый токен. Адрес `http://127.0.0.1:6274` без токена не подходит.
+4. Запуск с `--server-url` добавляет сервер только на эту сессию, список read-only. Включи переключатель у `localhost:8080`. Если Inspector стартовал без URL, добавь сервер: транспорт Streamable HTTP, URL `http://localhost:8080/mcp`.
+5. Заголовок `Origin` не ставь. Protocol Era сначала оставь `legacy`: так же начинает Cursor.
+6. После Connected открой вкладку **Tools**. Сейчас там один инструмент `save_link` с обязательным `url`.
+7. Вызови `save_link`:
+   - новый HTTP или HTTPS URL - успех: `id`, нормализованный `url`, `status: processing`;
+   - `not-a-url` - Tool Error и текст `url is invalid: send an http or https URL`;
+   - повтор того же нормализованного URL - Tool Error и id уже сохраненной карточки.
+8. Когда проверка закончена, останови Inspector: в том же терминале нажми `Ctrl+C`. Веб-клиент сам не завершается: это локальный сервер на `127.0.0.1:6274`. Пока процесс жив, терминал ждет и это нормально. После остановки UI больше не открывается.
+
+Карточка появится в библиотеке пользователя из `MCP_DEV_USER_EMAIL` на `http://localhost:3000`. Вкладки Resources, Prompts и Tasks для текущего сервера пустые: в коде пока только `save_link`.
+
+По желанию переподключись с Protocol Era `auto` или `modern`: сервер stateless, SDK принимает и старый `initialize`, и `2026-07-28`.
+
+Быстрый CLI без UI:
+
+```bash
+npx @modelcontextprotocol/inspector --cli http://localhost:8080/mcp --method tools/list
+npx @modelcontextprotocol/inspector --cli http://localhost:8080/mcp --method tools/call --tool-name save_link --tool-arg url=https://example.com/article
+```
+
+CLI после ответа сам выходит. `Ctrl+C` нужен только веб-клиенту.
+
+Если не коннектится:
+
+- в логе API нет `mcp: enabled` - email в `.env` не совпадает с зарегистрированным пользователем, после правки перезапусти `api`;
+- `403 origin is not allowed` - в запросе есть `Origin`, убери кастомный заголовок;
+- Inspector не стартует - проверь `node -v`;
+- timeout - API должен слушать `localhost:8080`, Inspector запускай на хосте.
+
 Общая справка, как устроен MCP и как его подключают в Cursor, в репозиторий не входит: она нужна в любом проекте, не только в Linkbook.
 
 ## Зачем проекту MCP
@@ -138,4 +181,4 @@ linkbook://links/{id}
 - dual-era совместимость с Cursor;
 - нужны ли prompts.
 
-Swagger и коллекция **Linkbook API** для `/mcp` не ведутся: это JSON-RPC, не REST. Для ручной проверки есть коллекция **Linkbook MCP** и раздел выше.
+Swagger и коллекция **Linkbook API** для `/mcp` не ведутся: это JSON-RPC, не REST. Для ручной проверки есть curl, коллекция **Linkbook MCP** и MCP Inspector, разделы выше.

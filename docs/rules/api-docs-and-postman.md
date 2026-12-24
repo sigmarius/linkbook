@@ -113,7 +113,7 @@ postman collection request update 60905167-9ba01880-a3e5-4a53-8339-e4ac8cefed96 
 
 Это не Spec Hub и не sync из swagger. `/mcp` в **Linkbook API** не добавлять.
 
-Коллекция **Linkbook MCP** - multi-protocol, request типа MCP, URL `http://localhost:8080/mcp`. Ручная проверка: [docs/guides/linkbook-mcp.md](../guides/linkbook-mcp.md).
+Коллекция **Linkbook MCP** - multi-protocol, request типа MCP, URL `http://localhost:8080/mcp`. Ручная проверка через Postman и MCP Inspector: [docs/guides/linkbook-mcp.md](../guides/linkbook-mcp.md).
 
 `postman collection new --workspace` создает HTTP-коллекцию. В нее MCP request не кладется: CLI отвечает, что тип не поддерживается, а `workspace push` в HTTP-коллекцию тоже отказывается. Рабочий путь:
 
