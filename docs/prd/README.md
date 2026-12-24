@@ -19,7 +19,7 @@ PRD (Product Requirements Document) - продуктовое описание ф
 | PRD фич | этот каталог `docs/prd/` (под git, навсегда) |
 | План реализации фичи | [`docs/plans/`](../plans/) (под git, скилл feature-plan) |
 | Задачи одной фазы | GitHub Issues, скилл [`issues`](../../.agents/skills/issues/) |
-| Реализация задачи | ветка `issue/<номер>-<slug>` и Pull Request, скилл [`implement`](../../.agents/skills/implement/) |
+| Реализация задачи | ветка `issue/<номер>-<slug>`, Pull Request, комментарий сдачи и close при полной сдаче, скилл [`implement`](../../.agents/skills/implement/) |
 | Операционный план задачи | `docs/tmp/plans/` (вне git, режим Plan Cursor) |
 | Отчеты research | [`docs/research/`](../research/) (под git, скилл research) |
 | Технические решения | [`docs/decisions/`](../decisions/) (ADR, скилл research) |

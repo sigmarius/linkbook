@@ -35,7 +35,7 @@
 | План реализации фичи | этот каталог `docs/plans/` |
 | Операционный план задачи | `docs/tmp/plans/` (вне git) |
 | Задачи одной фазы | GitHub Issues, скилл [`issues`](../../.agents/skills/issues/) |
-| Реализация задачи | ветка `issue/<номер>-<slug>` и Pull Request, скилл [`implement`](../../.agents/skills/implement/) |
+| Реализация задачи | ветка `issue/<номер>-<slug>`, Pull Request, комментарий сдачи и close при полной сдаче, скилл [`implement`](../../.agents/skills/implement/) |
 
 Шаблон разделов: [`.agents/skills/feature-plan/references/template.md`](../../.agents/skills/feature-plan/references/template.md).
 
