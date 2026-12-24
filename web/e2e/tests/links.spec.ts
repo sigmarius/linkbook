@@ -3153,4 +3153,189 @@ test.describe("links", () => {
       page.getByRole("group", { name: "Ширина колонки" }),
     ).toHaveCount(0);
   });
+
+  test("filters unread cards across the library and keeps the filter in the url", async ({
+    page,
+  }) => {
+    const email = `e2e-unread-${Date.now()}@example.com`;
+    const password = "password1";
+    const unreadReady = Array.from({ length: 11 }, (_, index) => {
+      const n = 11 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-446655450${String(n).padStart(3, "0")}`,
+        url: `https://example.com/unread-ready-${n}`,
+        status: "ready",
+        title: `Unread ready ${n}`,
+        domain: "example.com",
+        read: false,
+      };
+    });
+    const readReady = {
+      id: "550e8400-e29b-41d4-a716-446655451001",
+      url: "https://example.com/read-ready",
+      status: "ready",
+      title: "Read ready card",
+      domain: "example.com",
+      read: true,
+    };
+    const unreadError = {
+      id: "550e8400-e29b-41d4-a716-446655451002",
+      url: "https://example.com/unread-error",
+      status: "error",
+      read: false,
+    };
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655451003",
+      url: "https://example.com/unread-processing",
+      status: "processing",
+      read: false,
+    };
+    const library = [readReady, ...unreadReady, unreadError, processingCard];
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        if (
+          url.searchParams.get("unread") === "1" &&
+          (url.searchParams.get("status") === "error" ||
+            url.searchParams.get("status") === "processing")
+        ) {
+          await route.fulfill({
+            status: 400,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "invalid_unread",
+                message: "unread is invalid",
+              },
+            }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            library,
+            library.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Read ready card" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("group", { name: "Фильтр по прочтению" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "непрочитанные" }).click();
+    await expect(page).toHaveURL("/links?unread=1");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Read ready card" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Unread ready 11" }),
+    ).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+
+    await page.reload();
+    await expect(page).toHaveURL("/links?unread=1");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Unread ready 11" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Read ready card" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page).toHaveURL("/links?unread=1&page=2");
+    await expect(page.getByRole("listitem")).toHaveCount(3);
+    await expect(
+      page.getByText("https://example.com/unread-error"),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "готово" }).click();
+    await expect(page).toHaveURL("/links?status=ready&unread=1");
+    await page.reload();
+    await expect(page).toHaveURL("/links?status=ready&unread=1");
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Unread ready 11" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Read ready card" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "ошибка" }).click();
+    await expect(page).toHaveURL("/links?status=error");
+    await expect(
+      page.getByText("https://example.com/unread-error"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "непрочитанные" }),
+    ).toBeDisabled();
+
+    await page.getByRole("button", { name: "все" }).click();
+    await page.getByRole("button", { name: "непрочитанные" }).click();
+    await expect(page).toHaveURL("/links?unread=1");
+    const pollQueries = seenQueries.filter((query) => query.includes("poll=1"));
+    expect(pollQueries.length).toBeGreaterThan(0);
+    expect(pollQueries.every((query) => !query.includes("unread="))).toBe(true);
+    expect(
+      seenQueries.some(
+        (query) => query.includes("unread=1") && !query.includes("poll=1"),
+      ),
+    ).toBe(true);
+  });
+
+  test("shows a filter empty state when unread finds nothing", async ({
+    page,
+  }) => {
+    const email = `e2e-unread-empty-${Date.now()}@example.com`;
+    const password = "password1";
+    const readReady = {
+      id: "550e8400-e29b-41d4-a716-446655452001",
+      url: "https://example.com/all-read",
+      status: "ready",
+      title: "All read card",
+      domain: "example.com",
+      read: true,
+    };
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), [readReady], 1),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "All read card" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "непрочитанные" }).click();
+    await expect(page).toHaveURL("/links?unread=1");
+    await expect(page.getByText("По этому фильтру ссылок нет.")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
+      ),
+    ).toHaveCount(0);
+  });
 });

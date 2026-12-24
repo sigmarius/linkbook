@@ -87,7 +87,7 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. В карточке есть признак read: true если владелец отметил карточку прочитанной. Пустой момент прочтения значит read false. Прочитанная карточка из списка не пропадает. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
+// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Query unread=1 оставляет только карточки без момента прочтения и сочетается со статусом "все" или ready; сочетание с error или processing дает 400 invalid_unread. Иное значение unread тоже дает 400 invalid_unread. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. В карточке есть признак read: true если владелец отметил карточку прочитанной. Пустой момент прочтения значит read false. Прочитанная карточка из списка не пропадает, пока фильтр unread выключен. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
@@ -95,9 +95,10 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // @Security		CookieAuth
 // @Param			page	query		int		false	"Page number starting from 1"
 // @Param			status	query		string	false	"Filter by card status"	Enums(ready, error, processing)
+// @Param			unread	query		string	false	"Set to 1 to list unread cards; allowed with all or ready"
 // @Param			poll	query		string	false	"Set to 1 with status=processing for a light processing poll"
 // @Success		200		{object}	ListLinksResponse
-// @Failure		400		{object}	ErrorBody	"invalid_page, invalid_status or invalid_poll"
+// @Failure		400		{object}	ErrorBody	"invalid_page, invalid_status, invalid_unread or invalid_poll"
 // @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
 // @Failure		500		{object}	ErrorBody	"internal_error"
 // @Router			/api/links [get]
@@ -122,12 +123,17 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 			writeError(w, http.StatusBadRequest, "invalid_poll", "poll is invalid")
 			return
 		}
+		unread, err := parseListUnreadQuery(r.URL.Query())
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_unread", "unread is invalid")
+			return
+		}
 
 		var result link.ListPage
 		if poll {
 			result, err = svc.ListProcessingPoll(userID)
 		} else {
-			result, err = svc.List(userID, page, status)
+			result, err = svc.List(userID, page, status, unread)
 		}
 		if err != nil {
 			if errors.Is(err, link.ErrInvalidPage) {
@@ -136,6 +142,10 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 			}
 			if errors.Is(err, link.ErrInvalidStatus) {
 				writeError(w, http.StatusBadRequest, "invalid_status", "status is invalid")
+				return
+			}
+			if errors.Is(err, link.ErrInvalidUnread) {
+				writeError(w, http.StatusBadRequest, "invalid_unread", "unread is invalid")
 				return
 			}
 			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
@@ -183,6 +193,23 @@ func parseListPollQuery(query map[string][]string) (bool, error) {
 		return true, nil
 	}
 	return false, link.ErrInvalidPoll
+}
+
+// parseListUnreadQuery reads unread from the query. Missing unread lists read and unread cards.
+// Only unread=1 is accepted; any other present value is invalid.
+func parseListUnreadQuery(query map[string][]string) (bool, error) {
+	values, ok := query["unread"]
+	if !ok {
+		return false, nil
+	}
+	raw := ""
+	if len(values) > 0 {
+		raw = values[0]
+	}
+	if raw == "1" {
+		return true, nil
+	}
+	return false, link.ErrInvalidUnread
 }
 
 // parseListStatusQuery reads status from the query. A missing status lists every card.

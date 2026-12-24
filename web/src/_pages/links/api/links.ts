@@ -11,9 +11,10 @@ import {
 export function listLinks(
   page: number | string = 1,
   status?: string,
+  unread = false,
 ): Promise<ListLinksResponse> {
   return apiFetch<ListLinksResponse>(
-    `/api/links?${listLinksQuery(page, status)}`,
+    `/api/links?${listLinksQuery(page, status, unread)}`,
   );
 }
 

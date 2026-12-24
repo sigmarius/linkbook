@@ -236,20 +236,23 @@ paths:
       description: 'Возвращает страницу карточек текущего пользователя, новые сверху.
         Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page
         начинается с 1; без параметра отдается первая страница. Query status принимает
-        ready, error или processing; без параметра отдаются все статусы. Страница
-        режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий
-        опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных
-        и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает
-        400 invalid_poll. Обычный фильтр processing без poll остается страницей из
-        10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at
-        в RFC3339; относительную и точную дату клиент считает сам. В карточке есть
-        счетчик просмотров view_count: сколько раз владелец открывал экран чтения.
-        Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes:
-        целые минуты чтения из очищенного текста. У processing и error поля reading_minutes
-        нет. В карточке есть признак read: true если владелец отметил карточку прочитанной.
-        Пустой момент прочтения значит read false. Прочитанная карточка из списка
-        не пропадает. Невалидный page дает 400 invalid_page. Неизвестный status дает
-        400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом
+        ready, error или processing; без параметра отдаются все статусы. Query unread=1
+        оставляет только карточки без момента прочтения и сочетается со статусом "все"
+        или ready; сочетание с error или processing дает 400 invalid_unread. Иное
+        значение unread тоже дает 400 invalid_unread. Страница режет уже отфильтрованный
+        набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing
+        и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10,
+        потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр
+        processing без poll остается страницей из 10. Карточка списка без HTML статьи.
+        В карточке есть дата сохранения created_at в RFC3339; относительную и точную
+        дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько
+        раз владелец открывал экран чтения. Существующие карточки стартуют с нуля.
+        У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста.
+        У processing и error поля reading_minutes нет. В карточке есть признак read:
+        true если владелец отметил карточку прочитанной. Пустой момент прочтения значит
+        read false. Прочитанная карточка из списка не пропадает, пока фильтр unread
+        выключен. Невалидный page дает 400 invalid_page. Неизвестный status дает 400
+        invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом
         набора - пустой links и тот же total. Перед выборкой просроченная обработка
         переводится в error. Принимает cookie или Bearer серверной сессии. В поле
         url - нормализованный адрес без трекинг-меток. Статус processing, ready или
@@ -272,6 +275,11 @@ paths:
           - error
           - processing
           type: string
+      - description: Set to 1 to list unread cards; allowed with all or ready
+        in: query
+        name: unread
+        schema:
+          type: string
       - description: Set to 1 with status=processing for a light processing poll
         in: query
         name: poll
@@ -289,7 +297,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/httpapi.ErrorBody'
-          description: invalid_page, invalid_status or invalid_poll
+          description: invalid_page, invalid_status, invalid_unread or invalid_poll
         "401":
           content:
             application/json:
@@ -934,8 +942,9 @@ tags:
 - description: Регистрация, вход, текущий пользователь, выход из текущей сессии и
     смена пароля
   name: Users
-- description: Сохранение, список, чтение, пометка "прочитано" и удаление карточек
-    текущего пользователя. Все методы требуют cookie или Bearer серверной сессии.
+- description: Сохранение, список, фильтр непрочитанных, чтение, пометка "прочитано"
+    и удаление карточек текущего пользователя. Все методы требуют cookie или Bearer
+    серверной сессии.
   name: Links
 - description: 'Служебные эндпоинты: health-check и состояние инфраструктуры'
   name: System
