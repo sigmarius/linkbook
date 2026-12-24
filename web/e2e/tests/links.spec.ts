@@ -2624,4 +2624,718 @@ test.describe("links", () => {
     ).toBeVisible({ timeout: 10000 });
     await expect(readingMain.getByText("2 мин")).toBeVisible();
   });
+
+  test("marks a ready article read, shows the mark in the list and unmarks it", async ({
+    page,
+  }) => {
+    const email = `e2e-read-mark-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440101",
+      url: "https://example.com/read-mark-ready",
+      status: "ready",
+      title: "Read mark article",
+      domain: "example.com",
+      content_html: "<p>Read mark body.</p>",
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 1,
+      read: false,
+    };
+    let readCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([{ ...card }]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/read`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      readCalls += 1;
+      const payload = route.request().postDataJSON() as { read?: boolean };
+      card.read = payload.read === true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: card.id,
+          url: card.url,
+          status: card.status,
+          title: card.title,
+          domain: card.domain,
+          created_at: card.created_at,
+          view_count: card.view_count,
+          read: card.read,
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("link", { name: /Read mark article/ }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("link", { name: /Read mark article/ })
+        .getByText("Прочитано"),
+    ).toHaveCount(0);
+
+    await page.getByRole("link", { name: /Read mark article/ }).click();
+    await expect(page).toHaveURL(`/links/${card.id}`);
+    const mark = page.getByRole("checkbox", { name: "Прочитано" });
+    await expect(mark).toBeVisible();
+    await expect(mark).not.toBeChecked();
+    await mark.click();
+    await expect(mark).toBeChecked();
+    await expect.poll(() => readCalls).toBe(1);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+    await expect(
+      page
+        .getByRole("link", { name: /Read mark article/ })
+        .getByText("Прочитано"),
+    ).toBeVisible();
+    await expect(page.getByRole("list").getByRole("listitem")).toHaveCount(1);
+
+    await page.getByRole("link", { name: /Read mark article/ }).click();
+    await expect(
+      page.getByRole("checkbox", { name: "Прочитано" }),
+    ).toBeChecked();
+    await page.getByRole("checkbox", { name: "Прочитано" }).click();
+    await expect(
+      page.getByRole("checkbox", { name: "Прочитано" }),
+    ).not.toBeChecked();
+    await expect.poll(() => readCalls).toBe(2);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(
+      page
+        .getByRole("link", { name: /Read mark article/ })
+        .getByText("Прочитано"),
+    ).toHaveCount(0);
+    await expect(page.getByRole("list").getByRole("listitem")).toHaveCount(1);
+  });
+
+  test("opening, scrolling and waiting do not mark the article read", async ({
+    page,
+  }) => {
+    const email = `e2e-read-auto-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440102",
+      url: "https://example.com/read-auto-ready",
+      status: "ready",
+      title: "Auto read article",
+      domain: "example.com",
+      content_html: `<p>${"Long paragraph. ".repeat(80)}</p>`,
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 0,
+      read: false,
+    };
+    let readCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([{ ...card }]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      card.view_count += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/read`, async (route) => {
+      readCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card, read: true }),
+      });
+    });
+
+    await page.goto(`/links/${card.id}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Auto read article" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: "Прочитано" }),
+    ).not.toBeChecked();
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(1500);
+    await expect(
+      page.getByRole("checkbox", { name: "Прочитано" }),
+    ).not.toBeChecked();
+    expect(readCalls).toBe(0);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(
+      page
+        .getByRole("link", { name: /Auto read article/ })
+        .getByText("Прочитано"),
+    ).toHaveCount(0);
+  });
+
+  test("saves reading font and column width for the next visit in this browser", async ({
+    page,
+    browser,
+  }) => {
+    const email = `e2e-reading-prefs-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440103",
+      url: "https://example.com/reading-prefs-ready",
+      status: "ready",
+      title: "Reading prefs article",
+      domain: "example.com",
+      content_html: "<p>Reading prefs body.</p>",
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 1,
+      read: false,
+    };
+    const apiCalls: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([{ ...card }]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.startsWith("/api/")) {
+        apiCalls.push(`${request.method()} ${url.pathname}${url.search}`);
+      }
+    });
+
+    await page.goto(`/links/${card.id}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Reading prefs article" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Увеличить шрифт" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("group", { name: "Ширина колонки" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /тема|сепия|межстроч/i }),
+    ).toHaveCount(0);
+
+    const readingColumn = page.locator("main").filter({
+      has: page.getByRole("heading", {
+        level: 1,
+        name: "Reading prefs article",
+      }),
+    });
+    const defaultFont = await page
+      .locator(".article-body")
+      .evaluate((el) => getComputedStyle(el).fontSize);
+    const defaultWidth = await readingColumn.evaluate(
+      (el) => getComputedStyle(el).maxWidth,
+    );
+
+    apiCalls.length = 0;
+    await page.getByRole("button", { name: "Увеличить шрифт" }).click();
+    await page.getByRole("button", { name: "Широкая" }).click();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .not.toBe(defaultFont);
+    await expect
+      .poll(async () =>
+        readingColumn.evaluate((el) => getComputedStyle(el).maxWidth),
+      )
+      .not.toBe(defaultWidth);
+
+    const largerFont = await page
+      .locator(".article-body")
+      .evaluate((el) => getComputedStyle(el).fontSize);
+    const widerColumn = await readingColumn.evaluate(
+      (el) => getComputedStyle(el).maxWidth,
+    );
+    expect(Number.parseFloat(largerFont)).toBeGreaterThan(
+      Number.parseFloat(defaultFont),
+    );
+    expect(Number.parseFloat(widerColumn)).toBeGreaterThan(
+      Number.parseFloat(defaultWidth),
+    );
+
+    await page.getByRole("button", { name: "Уменьшить шрифт" }).click();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(defaultFont);
+    await page.getByRole("button", { name: "Увеличить шрифт" }).click();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(largerFont);
+
+    const stored = await page.evaluate(() => ({
+      font: window.localStorage.getItem("linkbook.reading.font"),
+      width: window.localStorage.getItem("linkbook.reading.width"),
+      keys: Object.keys(window.localStorage),
+    }));
+    expect(stored.font).toBeTruthy();
+    expect(stored.width).toBe("wide");
+    expect(
+      stored.keys.some((key) => key.toLowerCase().includes("session")),
+    ).toBe(false);
+    expect(
+      apiCalls.filter(
+        (call) =>
+          call.includes("font") ||
+          call.includes("width") ||
+          call.includes("reading") ||
+          call.startsWith("PUT ") ||
+          call.startsWith("PATCH "),
+      ),
+    ).toEqual([]);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+    await page.getByRole("link", { name: /Reading prefs article/ }).click();
+    await expect(page).toHaveURL(`/links/${card.id}`);
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(largerFont);
+    await expect
+      .poll(async () =>
+        readingColumn.evaluate((el) => getComputedStyle(el).maxWidth),
+      )
+      .toBe(widerColumn);
+
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Reading prefs article" }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(largerFont);
+    await expect
+      .poll(async () =>
+        readingColumn.evaluate((el) => getComputedStyle(el).maxWidth),
+      )
+      .toBe(widerColumn);
+
+    const other = await browser.newContext();
+    const otherPage = await other.newPage();
+    await registerAndLogin(otherPage, {
+      email: `e2e-reading-prefs-other-${Date.now()}@example.com`,
+      password,
+    });
+    await otherPage.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([{ ...card }]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await otherPage.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await otherPage.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await otherPage.goto(`/links/${card.id}`);
+    await expect(
+      otherPage.getByRole("heading", {
+        level: 1,
+        name: "Reading prefs article",
+      }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        otherPage
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(defaultFont);
+    await other.close();
+  });
+
+  test("keeps a ready article readable with default prefs when storage is blocked", async ({
+    page,
+  }) => {
+    const email = `e2e-reading-prefs-blocked-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440104",
+      url: "https://example.com/reading-prefs-blocked",
+      status: "ready",
+      title: "Blocked storage article",
+      domain: "example.com",
+      content_html: "<p>Blocked storage body.</p>",
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 1,
+      read: false,
+    };
+
+    await registerAndLogin(page, { email, password });
+    await page.addInitScript(() => {
+      const originalGet = Storage.prototype.getItem;
+      const originalSet = Storage.prototype.setItem;
+      Storage.prototype.getItem = function getItem(key: string) {
+        if (String(key).startsWith("linkbook.reading")) {
+          throw new DOMException("blocked", "SecurityError");
+        }
+        return originalGet.call(this, key);
+      };
+      Storage.prototype.setItem = function setItem(key: string, value: string) {
+        if (String(key).startsWith("linkbook.reading")) {
+          throw new DOMException("blocked", "SecurityError");
+        }
+        return originalSet.call(this, key, value);
+      };
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+
+    await page.goto(`/links/${card.id}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Blocked storage article" }),
+    ).toBeVisible();
+    await expect(page.getByText("Blocked storage body.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Увеличить шрифт" }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe("17px");
+  });
+
+  test("does not show reading font and width controls on a processing card", async ({
+    page,
+  }) => {
+    const email = `e2e-reading-prefs-processing-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440105",
+      url: "https://example.com/reading-prefs-processing",
+      status: "processing",
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 0,
+    };
+
+    await registerAndLogin(page, { email, password });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+
+    await page.goto(`/links/${card.id}`);
+    await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Увеличить шрифт" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("group", { name: "Ширина колонки" }),
+    ).toHaveCount(0);
+  });
+
+  test("filters unread cards across the library and keeps the filter in the url", async ({
+    page,
+  }) => {
+    const email = `e2e-unread-${Date.now()}@example.com`;
+    const password = "password1";
+    const unreadReady = Array.from({ length: 11 }, (_, index) => {
+      const n = 11 - index;
+      return {
+        id: `550e8400-e29b-41d4-a716-446655450${String(n).padStart(3, "0")}`,
+        url: `https://example.com/unread-ready-${n}`,
+        status: "ready",
+        title: `Unread ready ${n}`,
+        domain: "example.com",
+        read: false,
+      };
+    });
+    const readReady = {
+      id: "550e8400-e29b-41d4-a716-446655451001",
+      url: "https://example.com/read-ready",
+      status: "ready",
+      title: "Read ready card",
+      domain: "example.com",
+      read: true,
+    };
+    const unreadError = {
+      id: "550e8400-e29b-41d4-a716-446655451002",
+      url: "https://example.com/unread-error",
+      status: "error",
+      read: false,
+    };
+    const processingCard = {
+      id: "550e8400-e29b-41d4-a716-446655451003",
+      url: "https://example.com/unread-processing",
+      status: "processing",
+      read: false,
+    };
+    const library = [readReady, ...unreadReady, unreadError, processingCard];
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        if (
+          url.searchParams.get("unread") === "1" &&
+          (url.searchParams.get("status") === "error" ||
+            url.searchParams.get("status") === "processing")
+        ) {
+          await route.fulfill({
+            status: 400,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "invalid_unread",
+                message: "unread is invalid",
+              },
+            }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            library,
+            library.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Read ready card" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("group", { name: "Фильтр по прочтению" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "непрочитанные" }).click();
+    await expect(page).toHaveURL("/links?unread=1");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Read ready card" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Unread ready 11" }),
+    ).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+
+    await page.reload();
+    await expect(page).toHaveURL("/links?unread=1");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Unread ready 11" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Read ready card" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Вперед" }).click();
+    await expect(page).toHaveURL("/links?unread=1&page=2");
+    await expect(page.getByRole("listitem")).toHaveCount(3);
+    await expect(
+      page.getByText("https://example.com/unread-error"),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "готово" }).click();
+    await expect(page).toHaveURL("/links?status=ready&unread=1");
+    await page.reload();
+    await expect(page).toHaveURL("/links?status=ready&unread=1");
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Unread ready 11" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Read ready card" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "ошибка" }).click();
+    await expect(page).toHaveURL("/links?status=error");
+    await expect(
+      page.getByText("https://example.com/unread-error"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "непрочитанные" }),
+    ).toBeDisabled();
+
+    await page.getByRole("button", { name: "все" }).click();
+    await page.getByRole("button", { name: "непрочитанные" }).click();
+    await expect(page).toHaveURL("/links?unread=1");
+    const pollQueries = seenQueries.filter((query) => query.includes("poll=1"));
+    expect(pollQueries.length).toBeGreaterThan(0);
+    expect(pollQueries.every((query) => !query.includes("unread="))).toBe(true);
+    expect(
+      seenQueries.some(
+        (query) => query.includes("unread=1") && !query.includes("poll=1"),
+      ),
+    ).toBe(true);
+  });
+
+  test("shows a filter empty state when unread finds nothing", async ({
+    page,
+  }) => {
+    const email = `e2e-unread-empty-${Date.now()}@example.com`;
+    const password = "password1";
+    const readReady = {
+      id: "550e8400-e29b-41d4-a716-446655452001",
+      url: "https://example.com/all-read",
+      status: "ready",
+      title: "All read card",
+      domain: "example.com",
+      read: true,
+    };
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), [readReady], 1),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "All read card" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "непрочитанные" }).click();
+    await expect(page).toHaveURL("/links?unread=1");
+    await expect(page.getByText("По этому фильтру ссылок нет.")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
+      ),
+    ).toHaveCount(0);
+  });
 });

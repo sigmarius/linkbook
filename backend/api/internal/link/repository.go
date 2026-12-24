@@ -93,6 +93,21 @@ func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, err
 	return result.RowsAffected > 0, nil
 }
 
+// SetReadAt writes or clears the owner's read moment.
+// A nil readAt stores unread. Zero rows means the card is missing or belongs to someone else.
+func (r *Repository) SetReadAt(id, userID string, readAt *time.Time, now time.Time) (bool, error) {
+	result := r.db.Model(&Link{}).
+		Where("id = ? AND user_id = ?", id, userID).
+		Updates(map[string]any{
+			"read_at":    readAt,
+			"updated_at": now,
+		})
+	if result.Error != nil {
+		return false, fmt.Errorf("set read_at: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // IncrementView adds one opening to the owner's card.
 // Zero rows means the card is missing or belongs to someone else.
 func (r *Repository) IncrementView(id, userID string, now time.Time) (bool, error) {
@@ -134,14 +149,11 @@ func (r *Repository) ListByUser(userID string) ([]Link, error) {
 	return items, nil
 }
 
-// CountByUser returns how many cards the owner has after the optional status filter.
-// Empty status counts the whole library.
-func (r *Repository) CountByUser(userID, status string) (int, error) {
+// CountByUser returns how many cards the owner has after the optional status and unread filters.
+// Empty status counts the whole library. unread keeps only cards with empty read_at.
+func (r *Repository) CountByUser(userID, status string, unread bool) (int, error) {
 	var total int64
-	query := r.db.Model(&Link{}).Where("user_id = ?", userID)
-	if status != "" {
-		query = query.Where("status = ?", status)
-	}
+	query := r.listQuery(userID, status, unread)
 	err := query.Count(&total).Error
 	if err != nil {
 		return 0, fmt.Errorf("count links: %w", err)
@@ -150,14 +162,11 @@ func (r *Repository) CountByUser(userID, status string) (int, error) {
 }
 
 // ListByUserPage returns one page of the owner's cards, newest first.
-// Empty status lists the whole library. offset is zero-based.
-// A page past the end yields an empty slice.
-func (r *Repository) ListByUserPage(userID, status string, limit, offset int) ([]Link, error) {
+// Empty status lists the whole library. unread keeps only cards with empty read_at.
+// offset is zero-based. A page past the end yields an empty slice.
+func (r *Repository) ListByUserPage(userID, status string, unread bool, limit, offset int) ([]Link, error) {
 	var items []Link
-	query := r.db.Where("user_id = ?", userID)
-	if status != "" {
-		query = query.Where("status = ?", status)
-	}
+	query := r.listQuery(userID, status, unread)
 	err := query.
 		Select(
 			"id",
@@ -169,6 +178,7 @@ func (r *Repository) ListByUserPage(userID, status string, limit, offset int) ([
 			"domain",
 			"view_count",
 			"reading_minutes",
+			"read_at",
 			"created_at",
 		).
 		Order("created_at DESC, id DESC").
@@ -182,4 +192,15 @@ func (r *Repository) ListByUserPage(userID, status string, limit, offset int) ([
 		items = []Link{}
 	}
 	return items, nil
+}
+
+func (r *Repository) listQuery(userID, status string, unread bool) *gorm.DB {
+	query := r.db.Model(&Link{}).Where("user_id = ?", userID)
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+	if unread {
+		query = query.Where("read_at IS NULL")
+	}
+	return query
 }

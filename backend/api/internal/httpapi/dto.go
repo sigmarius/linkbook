@@ -78,6 +78,7 @@ type CreateLinkRequest struct {
 // CreatedAt is when the owner saved the link; the list UI formats it on the client.
 // ViewCount is how many times the owner opened the reading screen; existing cards start at 0.
 // ReadingMinutes is present only for a ready article.
+// Read is true when the owner marked the card read. Empty read_at means false.
 type LinkCard struct {
 	ID             string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
 	URL            string `json:"url" example:"https://example.com/article"`
@@ -87,11 +88,17 @@ type LinkCard struct {
 	CreatedAt      string `json:"created_at" example:"2026-12-22T14:16:00Z"`
 	ViewCount      int    `json:"view_count" example:"3"`
 	ReadingMinutes int    `json:"reading_minutes,omitempty" example:"4"`
+	Read           bool   `json:"read" example:"false"`
+}
+
+// SetReadRequest is the JSON body for POST /api/links/{id}/read.
+type SetReadRequest struct {
+	Read *bool `json:"read" example:"true"`
 }
 
 // ListLinksResponse is returned by GET /api/links.
 // Page is 1-based. PageSize is 10 for the UI list and 100 for poll=1.
-// Total is counted after the current status filter.
+// Total is counted after the current status and unread filters.
 type ListLinksResponse struct {
 	Links    []LinkCard `json:"links"`
 	Page     int        `json:"page" example:"1"`
@@ -105,6 +112,7 @@ type ListLinksResponse struct {
 // CreatedAt is when the owner saved the link; the reading UI formats it on the client.
 // ViewCount is how many times the owner opened this reading screen.
 // ReadingMinutes is present only for a ready article.
+// Read is true when the owner marked the card read. Empty read_at means false.
 type LinkRead struct {
 	ID             string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
 	URL            string `json:"url" example:"https://example.com/article"`
@@ -115,4 +123,5 @@ type LinkRead struct {
 	CreatedAt      string `json:"created_at" example:"2026-12-22T14:16:00Z"`
 	ViewCount      int    `json:"view_count" example:"3"`
 	ReadingMinutes int    `json:"reading_minutes,omitempty" example:"4"`
+	Read           bool   `json:"read" example:"false"`
 }

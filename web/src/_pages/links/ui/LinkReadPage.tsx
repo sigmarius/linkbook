@@ -21,15 +21,23 @@ import {
   formatViewCount,
   mergeViewCount,
   readingCardAfterRetry,
+  readingColumnMaxWidth,
+  readingFontSize,
+  readingPrefsServerSnapshot,
+  readingPrefsSnapshot,
+  rememberReadingPrefs,
   resolveViewCount,
   readingOriginalAction,
   rememberedLinksListHref,
   sanitizeArticleHTML,
   scheduleReadingView,
+  subscribeReadingPrefs,
   type LinkCard,
   type LinkRead,
 } from "../model";
 import { DeleteLinkButton } from "./DeleteLinkButton";
+import { ReadMarkToggle } from "./ReadMarkToggle";
+import { ReadingPrefsControls } from "./ReadingPrefsControls";
 import { RetryLinkButton } from "./RetryLinkButton";
 
 type LinkReadPageProps = {
@@ -50,6 +58,11 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   const [card, setCard] = useState<LinkRead | null>(null);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const readingPrefs = useSyncExternalStore(
+    subscribeReadingPrefs,
+    readingPrefsSnapshot,
+    readingPrefsServerSnapshot,
+  );
   const [pollEpoch, setPollEpoch] = useState(0);
   const listHref = useSyncExternalStore(
     subscribeListHref,
@@ -239,7 +252,16 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10 sm:py-14">
+      <main
+        className={`mx-auto flex w-full flex-1 flex-col gap-8 px-6 py-10 sm:py-14 ${
+          readingReady ? "" : "max-w-3xl"
+        }`}
+        style={
+          readingReady
+            ? { maxWidth: readingColumnMaxWidth(readingPrefs.width) }
+            : undefined
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href={listHref}
@@ -293,6 +315,30 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             {readingTime ? (
               <p className="text-sm text-muted">{readingTime}</p>
             ) : null}
+            {readingReady ? (
+              <>
+                <ReadMarkToggle
+                  id={card.id}
+                  read={card.read}
+                  className="text-sm font-medium text-foreground"
+                  onChanged={(updated) => {
+                    setCard((current) =>
+                      current && current.id === updated.id
+                        ? { ...current, read: updated.read }
+                        : current,
+                    );
+                  }}
+                  onMissing={() => {
+                    setCard(null);
+                    setLoadError("Карточка недоступна.");
+                  }}
+                />
+                <ReadingPrefsControls
+                  prefs={readingPrefs}
+                  onChange={rememberReadingPrefs}
+                />
+              </>
+            ) : null}
           </div>
         ) : null}
 
@@ -304,6 +350,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             {html ? (
               <div
                 className="article-body"
+                style={{ fontSize: readingFontSize(readingPrefs.font) }}
                 dangerouslySetInnerHTML={{ __html: html }}
               />
             ) : (

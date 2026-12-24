@@ -90,17 +90,20 @@ type ListPage struct {
 // stopped worker still lets polling and reload leave "processing".
 // page is 1-based. Empty status lists every card. A page past the end returns
 // no items and the same filtered total.
-func (s *Service) List(userID string, page int, status string) (ListPage, error) {
+func (s *Service) List(userID string, page int, status string, unread bool) (ListPage, error) {
 	if page < 1 {
 		return ListPage{}, ErrInvalidPage
 	}
 	if status != "" && status != StatusReady && status != StatusError && status != StatusProcessing {
 		return ListPage{}, ErrInvalidStatus
 	}
+	if unread && (status == StatusError || status == StatusProcessing) {
+		return ListPage{}, ErrInvalidUnread
+	}
 	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
 		return ListPage{}, err
 	}
-	total, err := s.repo.CountByUser(userID, status)
+	total, err := s.repo.CountByUser(userID, status, unread)
 	if err != nil {
 		return ListPage{}, err
 	}
@@ -117,7 +120,7 @@ func (s *Service) List(userID string, page int, status string) (ListPage, error)
 		}
 		offset = (page - 1) * ListPageSize
 	}
-	items, err := s.repo.ListByUserPage(userID, status, ListPageSize, offset)
+	items, err := s.repo.ListByUserPage(userID, status, unread, ListPageSize, offset)
 	if err != nil {
 		return ListPage{}, err
 	}
@@ -137,11 +140,11 @@ func (s *Service) ListProcessingPoll(userID string) (ListPage, error) {
 	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
 		return ListPage{}, err
 	}
-	total, err := s.repo.CountByUser(userID, StatusProcessing)
+	total, err := s.repo.CountByUser(userID, StatusProcessing, false)
 	if err != nil {
 		return ListPage{}, err
 	}
-	items, err := s.repo.ListByUserPage(userID, StatusProcessing, ListPollLimit, 0)
+	items, err := s.repo.ListByUserPage(userID, StatusProcessing, false, ListPollLimit, 0)
 	if err != nil {
 		return ListPage{}, err
 	}
@@ -163,6 +166,29 @@ func (s *Service) Get(userID, id string) (*Link, error) {
 	}
 	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
 		return nil, err
+	}
+	return s.repo.GetByIDForUser(id, userID)
+}
+
+// SetRead marks or unmarks the owner's card as read.
+// Opening, scrolling and time on the reading screen do not call this.
+// Unknown ids, malformed ids and other users' cards return ErrNotFound without
+// revealing whether the row exists.
+func (s *Service) SetRead(userID, id string, read bool) (*Link, error) {
+	if !linkIDPattern.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	now := time.Now().UTC()
+	var readAt *time.Time
+	if read {
+		readAt = &now
+	}
+	updated, err := s.repo.SetReadAt(id, userID, readAt, now)
+	if err != nil {
+		return nil, err
+	}
+	if !updated {
+		return nil, ErrNotFound
 	}
 	return s.repo.GetByIDForUser(id, userID)
 }

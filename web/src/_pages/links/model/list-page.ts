@@ -25,6 +25,24 @@ export function parseListPage(raw: string | undefined): number | undefined {
   return page;
 }
 
+export type ParsedListUnread = { ok: true; unread: boolean } | { ok: false };
+
+/** Reads `unread` from `/links`. Missing value is off; only `1` turns the filter on. */
+export function parseListUnread(raw: string | undefined): ParsedListUnread {
+  if (raw === undefined) {
+    return { ok: true, unread: false };
+  }
+  if (raw === "1") {
+    return { ok: true, unread: true };
+  }
+  return { ok: false };
+}
+
+/** Unread combines only with the whole library or ready cards. */
+export function unreadAllowedForStatus(status?: ListStatusFilter): boolean {
+  return status === undefined || status === "ready";
+}
+
 /** Reads `status` from `/links`. Missing value is the whole library; unknown text is rejected. */
 export function parseListStatus(raw: string | undefined): ParsedListStatus {
   if (raw === undefined) {
@@ -37,10 +55,17 @@ export function parseListStatus(raw: string | undefined): ParsedListStatus {
 }
 
 /** Query string for the UI list. Page is always present so the client never asks for the full library. */
-export function listLinksQuery(page: number | string, status?: string): string {
+export function listLinksQuery(
+  page: number | string,
+  status?: string,
+  unread = false,
+): string {
   const query = new URLSearchParams({ page: String(page) });
   if (status !== undefined) {
     query.set("status", status);
+  }
+  if (unread) {
+    query.set("unread", "1");
   }
   return query.toString();
 }
@@ -77,11 +102,18 @@ export function rememberedLinksListHref(): string {
   return "/links";
 }
 
-/** First page without a filter stays `/links`; page and status otherwise live in the query. */
-export function linksListHref(page: number, status?: ListStatusFilter): string {
+/** First page without a filter stays `/links`; page, status and unread otherwise live in the query. */
+export function linksListHref(
+  page: number,
+  status?: ListStatusFilter,
+  unread = false,
+): string {
   const query = new URLSearchParams();
   if (status) {
     query.set("status", status);
+  }
+  if (unread) {
+    query.set("unread", "1");
   }
   if (page > 1) {
     query.set("page", String(page));

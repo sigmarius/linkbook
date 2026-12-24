@@ -11,9 +11,10 @@ import {
 export function listLinks(
   page: number | string = 1,
   status?: string,
+  unread = false,
 ): Promise<ListLinksResponse> {
   return apiFetch<ListLinksResponse>(
-    `/api/links?${listLinksQuery(page, status)}`,
+    `/api/links?${listLinksQuery(page, status, unread)}`,
   );
 }
 
@@ -50,5 +51,13 @@ export function retryLink(id: string): Promise<LinkCard> {
 export function recordLinkView(id: string): Promise<LinkCard> {
   return apiFetch<LinkCard>(`/api/links/${id}/view`, {
     method: "POST",
+  });
+}
+
+/** Sets or clears the owner's read mark and returns the updated card. */
+export function setLinkRead(id: string, read: boolean): Promise<LinkCard> {
+  return apiFetch<LinkCard>(`/api/links/${id}/read`, {
+    method: "POST",
+    body: JSON.stringify({ read }),
   });
 }

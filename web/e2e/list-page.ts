@@ -2,6 +2,7 @@ type ListedCard = {
   status?: string;
   created_at?: string;
   view_count?: number;
+  read?: boolean;
 };
 
 const uiPageSize = 10;
@@ -16,10 +17,14 @@ function withSavedAt(card: unknown): unknown {
   const withDate = listed.created_at
     ? listed
     : { ...listed, created_at: defaultCreatedAt };
-  if (typeof withDate.view_count === "number") {
-    return withDate;
+  const withViews =
+    typeof withDate.view_count === "number"
+      ? withDate
+      : { ...withDate, view_count: 0 };
+  if (typeof (withViews as { read?: unknown }).read === "boolean") {
+    return withViews;
   }
-  return { ...withDate, view_count: 0 };
+  return { ...withViews, read: false };
 }
 
 /** Playwright glob for GET/POST /api/links, including `?page=` and other query strings. */
@@ -59,10 +64,14 @@ export function listPageFromRequest(
   const page = Number(url.searchParams.get("page") ?? "1");
   const safePage = Number.isInteger(page) && page > 0 ? page : 1;
   const status = url.searchParams.get("status");
-  const filtered = status
+  const unread = url.searchParams.get("unread") === "1";
+  const byStatus = status
     ? listed.filter((card) => card.status === status)
     : listed;
-  const filteredTotal = status ? filtered.length : total;
+  const filtered = unread
+    ? byStatus.filter((card) => card.read !== true)
+    : byStatus;
+  const filteredTotal = status || unread ? filtered.length : total;
   const start = (safePage - 1) * uiPageSize;
   return listPageBody(
     filtered.slice(start, start + uiPageSize),
