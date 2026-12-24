@@ -11,3 +11,5 @@
 | [ralph-loop.md](ralph-loop.md) | Ralph Loop: предусловия, команды, роли скрипта и агента, логи |
 | [ralph-and-goal.md](ralph-and-goal.md) | Чем Ralph отличается от Goal Cursor, как вызвать Goal и когда что брать |
 | [cursor-orchestration.md](cursor-orchestration.md) | Оркестрация в Cursor: субагенты, worktree, best-of-n, Multitask, Goal, Custom Mode, loop, облако и фаза issues без Ralph |
+| [cursor-cli.md](cursor-cli.md) | CLI Cursor / Grok Build: установка, вход, TUI, headless, ACP |
+| [cursor-sdk.md](cursor-sdk.md) | Cursor SDK: когда CLI уже мало, ключ, первый запуск, local и cloud |

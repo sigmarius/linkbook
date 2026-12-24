@@ -5,7 +5,7 @@
 ## Предусловия
 
 - Node из [`.nvmrc`](../../.nvmrc) (запуск `.ts` без сборки);
-- `git`, `gh` с доступом к репозиторию, CLI `grok`;
+- `git`, `gh` с доступом к репозиторию, CLI `grok` ([cursor-cli.md](cursor-cli.md));
 - Docker, `.env`, собранные образы - для `make test`;
 - чистое рабочее дерево;
 - slug плана (`--feature`) и номер фазы (`--phase`);
