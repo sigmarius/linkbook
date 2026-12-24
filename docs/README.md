@@ -16,7 +16,7 @@
 | [guides/cursor-orchestration.md](guides/cursor-orchestration.md) | Оркестрация в Cursor: субагенты, worktree, best-of-n, Multitask, Goal, Custom Mode, loop, облако и фаза issues без Ralph |
 | [guides/cursor-cli.md](guides/cursor-cli.md) | CLI Cursor / Grok Build: установка, вход, TUI, headless, ACP |
 | [guides/cursor-sdk.md](guides/cursor-sdk.md) | Cursor SDK: когда CLI уже мало, ключ, первый запуск, local и cloud |
-| [guides/linkbook-mcp.md](guides/linkbook-mcp.md) | MCP Linkbook: маршрут `/mcp`, инструмент `save_link`, проверка в Postman и MCP Inspector, черновик остальных tools |
+| [guides/linkbook-mcp.md](guides/linkbook-mcp.md) | MCP Linkbook: маршрут `/mcp`, инструмент `save_link`, проверка клиентами и подключение Grok/Cursor, черновик остальных tools |
 | [ralph/](ralph/) | Что такое Ralph Loop, журнал итераций |
 | [prd/](prd/) | PRD фич: что и зачем (вход для research, feature-plan, issues и implement) |
 | [research/](research/) | Отчеты research: варианты, сравнение, источники (под git) |

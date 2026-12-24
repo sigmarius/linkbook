@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "linkbook": {
+      "url": "http://localhost:8080/mcp"
+    }
+  }
+}

@@ -10,7 +10,7 @@
 
 Базовый URL локально: `http://localhost:8080`.
 
-ReDoc в браузере (когда поднят `docker compose up`): [http://localhost:8080/docs/](http://localhost:8080/docs/). MCP в этой спеке не описан: ручная проверка через curl, Postman и MCP Inspector лежит в [docs/guides/linkbook-mcp.md](../guides/linkbook-mcp.md).
+ReDoc в браузере (когда поднят `docker compose up`): [http://localhost:8080/docs/](http://localhost:8080/docs/). MCP в этой спеке не описан: проверка и подключение клиента лежат в [docs/guides/linkbook-mcp.md](../guides/linkbook-mcp.md).
 
 Исходники спеки также лежат в этой папке. Кратко:
 
