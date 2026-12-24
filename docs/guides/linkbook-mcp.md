@@ -41,6 +41,18 @@ curl -s http://localhost:8080/mcp \
   -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"save_link\",\"arguments\":{\"url\":\"https://example.com/article\"}}}"
 ```
 
+## Проверить руками в Postman
+
+Ручной клик идет через отдельный тип **MCP request**, не через HTTP-запрос и не через коллекцию **Linkbook API**. JSON-RPC здесь не раскладывается на REST-методы.
+
+Нужен desktop Postman: облачный агент до `localhost` не достучится.
+
+1. Включи `/mcp`: зарегистрируй пользователя, пропиши его email в `MCP_DEV_USER_EMAIL`, перезапусти `api`.
+2. В Team Workspace открой коллекцию **Linkbook MCP** или создай новый MCP request.
+3. Транспорт - HTTP, URL - `http://localhost:8080/mcp`.
+4. Нажми **Load capabilities**, открой вкладку **Tools**, выбери `save_link` и задай аргумент `url`.
+5. Заголовок `Origin` не ставь: сервер на любой `Origin` отвечает `403`.
+
 Общая справка, как устроен MCP и как его подключают в Cursor, в репозиторий не входит: она нужна в любом проекте, не только в Linkbook.
 
 ## Зачем проекту MCP
@@ -124,7 +136,6 @@ linkbook://links/{id}
 - будет ли `get_link` отдавать HTML или агенту достаточно ресурса с текстом статьи;
 - выдача и отзыв пользовательского токена вместо `MCP_DEV_USER_EMAIL`;
 - dual-era совместимость с Cursor;
-- нужны ли prompts;
-- отдельный MCP request в Postman и ссылка с `/docs` на этот гайд.
+- нужны ли prompts.
 
-Swagger и коллекция **Linkbook API** для `/mcp` не ведутся: это JSON-RPC, не REST.
+Swagger и коллекция **Linkbook API** для `/mcp` не ведутся: это JSON-RPC, не REST. Для ручной проверки есть коллекция **Linkbook MCP** и раздел выше.
