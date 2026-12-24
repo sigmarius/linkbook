@@ -46,7 +46,7 @@ TDD (Red-Green и безопасный Refactor): skill [`.agents/skills/tdd-red
 
 ## Implement
 
-Одна GitHub Issue → готовый PR. Только по **явному** запросу скиллом [`.agents/skills/implement/`](.agents/skills/implement/) или промптом Ralph. Нужен номер задачи. Реализация - по TDD, без ожидания подтверждения списка файлов. PR - только после зеленой автопроверки. Цепочка этапов: [docs/guides/feature-delivery.md](docs/guides/feature-delivery.md).
+Одна GitHub Issue → готовый PR. Только по **явному** запросу скиллом [`.agents/skills/implement/`](.agents/skills/implement/) или промптом Ralph. Нужен номер задачи. Реализация - по TDD, без ожидания подтверждения списка файлов. PR - только после зеленой автопроверки. После проверки скилл пишет комментарий сдачи и закрывает issue, если все критерии готовности отмечены. В Ralph скрипт закрывает issue после успешного ship, даже если отметил не все критерии; агент цикла issue не закрывает. Цепочка этапов: [docs/guides/feature-delivery.md](docs/guides/feature-delivery.md).
 
 ## Ralph Loop
 

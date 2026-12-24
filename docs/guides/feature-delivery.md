@@ -14,7 +14,7 @@
 | 2. Research | [`research`](../../.agents/skills/research/) | Как это можно сделать | отчет в [`docs/research/`](../research/), выбор в [`docs/decisions/`](../decisions/) |
 | 3. План | [`feature-plan`](../../.agents/skills/feature-plan/) | Как и по фазам | [`docs/plans/<slug>.md`](../plans/) |
 | 4. Задачи | [`issues`](../../.agents/skills/issues/) | Какие задачи на одну фазу | GitHub Issues |
-| 5. Реализация | [`implement`](../../.agents/skills/implement/) | Как довести одну issue до PR | ветка `issue/<номер>-<slug>` и Pull Request |
+| 5. Реализация | [`implement`](../../.agents/skills/implement/) | Как довести одну issue до PR | ветка `issue/<номер>-<slug>`, Pull Request, комментарий сдачи и close при полной сдаче |
 
 ```mermaid
 flowchart LR
@@ -68,7 +68,7 @@ flowchart LR
 
 Вход: номер GitHub Issue и явный запрос ("implement", "реализуй issue", "сделай задачу #N").
 
-Скилл читает задачу и связанные документы, проверяет зависимости, создает ветку `issue/<номер>-<slug>` от `main`, реализует задачу по TDD, гоняет раздел "Проверка" автотестами и командами и открывает PR. Подтверждение списка файлов и визуальная приемка в браузере не нужны. Зависимости, которые еще открыты, невозможность выбрать поведение по ADR, красная проверка - стоп. Раздел "Вне задачи" не делает. Фазу целиком предпочтительно закрывает [Ralph Loop](ralph-loop.md). Штатный путь той же фазы в чате Cursor - Goal плюс Custom Mode `implement`: рецепт в [cursor-orchestration.md](cursor-orchestration.md), отличие Goal от Ralph - в [ralph-and-goal.md](ralph-and-goal.md).
+Скилл читает задачу и связанные документы, проверяет зависимости, создает ветку `issue/<номер>-<slug>` от `main`, реализует задачу по TDD, гоняет раздел "Проверка" автотестами и командами, открывает PR, пишет комментарий сдачи и закрывает issue, если все критерии готовности отмечены. Подтверждение списка файлов и визуальная приемка в браузере не нужны. Зависимости, которые еще открыты, невозможность выбрать поведение по ADR, красная проверка - стоп. Раздел "Вне задачи" не делает. Фазу целиком предпочтительно закрывает [Ralph Loop](ralph-loop.md). Штатный путь той же фазы в чате Cursor - Goal плюс Custom Mode `implement`: рецепт в [cursor-orchestration.md](cursor-orchestration.md), отличие Goal от Ralph - в [ralph-and-goal.md](ralph-and-goal.md).
 
 Одна issue - один запуск - один PR. Для одного PR фазы Goal в промпте должен явно разрешить вести фазу целиком: иначе `implement` остановится после первой задачи.
 
@@ -91,5 +91,5 @@ flowchart LR
 | ADR | [`docs/decisions/`](../decisions/) |
 | План фичи | [`docs/plans/`](../plans/) |
 | Задачи фазы | GitHub Issues репозитория |
-| Реализация задачи | ветка `issue/<номер>-<slug>` и Pull Request |
+| Реализация задачи | ветка `issue/<номер>-<slug>`, Pull Request, комментарий сдачи и close при полной сдаче |
 | Операционный план текущего чата | `docs/tmp/plans/` (вне git, не эта цепочка) |

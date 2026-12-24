@@ -20,7 +20,7 @@
 | `research/<slug>/` | Прототипы research, не отчеты |
 | `playwright-videos/` | Демо-видео нового e2e-сценария |
 | `pr-screenshots/` | Скриншоты проверки UI, в том числе для PR |
-| `issues/` | Тела GitHub Issues; `--body-file` для `gh issue create` и `gh issue edit` |
+| `issues/` | Тела GitHub Issues и комментарий сдачи implement; `--body-file` для `gh issue create`, `gh issue edit` и `gh issue comment` |
 | `implement/` | Тела PR; `--body-file` для `gh pr create` |
 | `pr-review/` | Diff, JSON ревью и другие артефакты разбора PR |
 | `scratch/` | Разовые вспомогательные скрипты без своего процесса |
@@ -31,7 +31,8 @@
 
 ```bash
 gh issue create --title "Заголовок" --body-file docs/tmp/issues/issue-21.md
-gh issue edit 21 --body-file docs/tmp/issues/issue-21.md
+gh issue edit 21 --body-file docs/tmp/issues/issue-21-body.md
+gh issue comment 21 --body-file docs/tmp/issues/issue-21-comment.md
 gh pr create --body-file docs/tmp/implement/pr-body-issue-21.md
 playwright-cli screenshot --filename=docs/tmp/pr-screenshots/login-375.png
 ```
