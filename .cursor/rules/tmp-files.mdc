@@ -21,7 +21,7 @@ alwaysApply: true
 - `research/<slug>/` - прототипы research
 - `playwright-videos/` - демо-видео e2e
 - `pr-screenshots/` - скриншоты проверки UI и PR
-- `issues/` - тела GitHub Issues и `--body-file` для `gh issue create/edit`
+- `issues/` - тела GitHub Issues, комментарий сдачи implement и `--body-file` для `gh issue create/edit/comment`
 - `implement/` - тела PR и `--body-file` для `gh pr create`
 - `pr-review/` - diff, json и прочие артефакты ревью PR
 - `scratch/` - разовые вспомогательные скрипты, которые не относятся к процессу выше

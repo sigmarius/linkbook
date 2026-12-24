@@ -22,7 +22,7 @@
 | Принятые решения (ADR) | [`docs/decisions/`](../decisions/) (под git, навсегда) |
 | План реализации фичи | [`docs/plans/`](../plans/) (под git, скилл feature-plan) |
 | Задачи одной фазы | GitHub Issues, скилл [`issues`](../../.agents/skills/issues/) |
-| Реализация задачи | ветка `issue/<номер>-<slug>` и Pull Request, скилл [`implement`](../../.agents/skills/implement/) |
+| Реализация задачи | ветка `issue/<номер>-<slug>`, Pull Request, комментарий сдачи и close при полной сдаче, скилл [`implement`](../../.agents/skills/implement/) |
 | Операционный план задачи | `docs/tmp/plans/` (вне git, режим Plan Cursor) |
 
 Пишется скиллом [`.agents/skills/research/`](../../.agents/skills/research/) только по явному запросу. План по фазам - скилл [`.agents/skills/feature-plan/`](../../.agents/skills/feature-plan/). Нарезка фазы на GitHub Issues - скилл [`.agents/skills/issues/`](../../.agents/skills/issues/). Реализация issue - скилл [`.agents/skills/implement/`](../../.agents/skills/implement/). Цепочка этапов: [docs/guides/feature-delivery.md](../guides/feature-delivery.md).

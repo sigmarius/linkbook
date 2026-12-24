@@ -14,7 +14,7 @@
 | 2. Research | [`research`](../../.agents/skills/research/) | Как это можно сделать | отчет в [`docs/research/`](../research/), выбор в [`docs/decisions/`](../decisions/) |
 | 3. План | [`feature-plan`](../../.agents/skills/feature-plan/) | Как и по фазам | [`docs/plans/<slug>.md`](../plans/) |
 | 4. Задачи | [`issues`](../../.agents/skills/issues/) | Какие задачи на одну фазу | GitHub Issues |
-| 5. Реализация | [`implement`](../../.agents/skills/implement/) | Как довести одну issue до PR | ветка `issue/<номер>-<slug>` и Pull Request |
+| 5. Реализация | [`implement`](../../.agents/skills/implement/) | Как довести одну issue до PR | ветка `issue/<номер>-<slug>`, Pull Request, комментарий сдачи и close при полной сдаче |
 
 ```mermaid
 flowchart LR
@@ -91,5 +91,5 @@ flowchart LR
 | ADR | [`docs/decisions/`](../decisions/) |
 | План фичи | [`docs/plans/`](../plans/) |
 | Задачи фазы | GitHub Issues репозитория |
-| Реализация задачи | ветка `issue/<номер>-<slug>` и Pull Request |
+| Реализация задачи | ветка `issue/<номер>-<slug>`, Pull Request, комментарий сдачи и close при полной сдаче |
 | Операционный план текущего чата | `docs/tmp/plans/` (вне git, не эта цепочка) |
