@@ -6,6 +6,7 @@ type LinksRouteProps = {
   searchParams: Promise<{
     page?: string | string[];
     status?: string | string[];
+    unread?: string | string[];
   }>;
 };
 
@@ -21,9 +22,17 @@ async function Links({ searchParams }: LinksRouteProps) {
   const params = await searchParams;
   const rawPage = params.page;
   const rawStatus = params.status;
+  const rawUnread = params.unread;
   const pageParam = Array.isArray(rawPage) ? rawPage[0] : rawPage;
   const statusParam = Array.isArray(rawStatus) ? rawStatus[0] : rawStatus;
-  return <LinksPage pageParam={pageParam} statusParam={statusParam} />;
+  const unreadParam = Array.isArray(rawUnread) ? rawUnread[0] : rawUnread;
+  return (
+    <LinksPage
+      pageParam={pageParam}
+      statusParam={statusParam}
+      unreadParam={unreadParam}
+    />
+  );
 }
 
 function LinksFallback() {

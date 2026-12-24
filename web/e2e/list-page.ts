@@ -2,6 +2,7 @@ type ListedCard = {
   status?: string;
   created_at?: string;
   view_count?: number;
+  read?: boolean;
 };
 
 const uiPageSize = 10;
@@ -63,10 +64,14 @@ export function listPageFromRequest(
   const page = Number(url.searchParams.get("page") ?? "1");
   const safePage = Number.isInteger(page) && page > 0 ? page : 1;
   const status = url.searchParams.get("status");
-  const filtered = status
+  const unread = url.searchParams.get("unread") === "1";
+  const byStatus = status
     ? listed.filter((card) => card.status === status)
     : listed;
-  const filteredTotal = status ? filtered.length : total;
+  const filtered = unread
+    ? byStatus.filter((card) => card.read !== true)
+    : byStatus;
+  const filteredTotal = status || unread ? filtered.length : total;
   const start = (safePage - 1) * uiPageSize;
   return listPageBody(
     filtered.slice(start, start + uiPageSize),

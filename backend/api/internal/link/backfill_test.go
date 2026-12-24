@@ -33,7 +33,7 @@ func TestListByUserPageDoesNotLoadHTML(t *testing.T) {
 	}
 
 	repo := link.NewRepository(gdb)
-	items, err := repo.ListByUserPage(userID, "", 10, 0)
+	items, err := repo.ListByUserPage(userID, "", false, 10, 0)
 	if err != nil {
 		t.Fatalf("ListByUserPage: %v", err)
 	}

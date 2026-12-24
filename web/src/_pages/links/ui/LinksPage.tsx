@@ -16,7 +16,9 @@ import {
   linksListHref,
   parseListPage,
   parseListStatus,
+  parseListUnread,
   rememberLinksListHref,
+  unreadAllowedForStatus,
   type LinkCard,
   type ListStatusFilter,
 } from "../model";
@@ -26,6 +28,7 @@ import { SaveLinkForm } from "./SaveLinkForm";
 type LinksPageProps = {
   pageParam?: string;
   statusParam?: string;
+  unreadParam?: string;
 };
 
 const statusFilters: Array<{
@@ -38,28 +41,48 @@ const statusFilters: Array<{
   { label: "обрабатывается", status: "processing" },
 ];
 
-export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
+export function LinksPage({
+  pageParam,
+  statusParam,
+  unreadParam,
+}: LinksPageProps) {
   const router = useRouter();
   const { user: session, ready: hydrated } = useCurrentUser();
   const parsedPage = parseListPage(pageParam);
   const parsedStatus = parseListStatus(statusParam);
-  const listAddressValid = parsedPage !== undefined && parsedStatus.ok;
-  const page = parsedPage ?? 1;
+  const parsedUnread = parseListUnread(unreadParam);
   const statusFilter = parsedStatus.ok ? parsedStatus.status : undefined;
+  const unreadFilter = parsedUnread.ok ? parsedUnread.unread : false;
+  const listAddressValid =
+    parsedPage !== undefined &&
+    parsedStatus.ok &&
+    parsedUnread.ok &&
+    (!unreadFilter || unreadAllowedForStatus(statusFilter));
+  const page = parsedPage ?? 1;
   const requestedPage = parsedPage ?? 1;
   const requestedStatus = parsedStatus.ok ? parsedStatus.status : undefined;
+  const requestedUnread = parsedUnread.ok ? parsedUnread.unread : false;
   const [links, setLinks] = useState<LinkCard[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [ownerHasProcessing, setOwnerHasProcessing] = useState(false);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [highlight, setHighlight] = useState<
-    { id: string; page: number; status?: ListStatusFilter } | undefined
+    | {
+        id: string;
+        page: number;
+        status?: ListStatusFilter;
+        unread: boolean;
+      }
+    | undefined
   >();
   const [reloadToken, setReloadToken] = useState(0);
-  const listRequestKey = `${page}:${statusFilter ?? ""}:${reloadToken}`;
+  const listRequestKey = `${page}:${statusFilter ?? ""}:${unreadFilter ? "1" : ""}:${reloadToken}`;
   const highlightedId =
-    highlight && highlight.page === page && highlight.status === statusFilter
+    highlight &&
+    highlight.page === page &&
+    highlight.status === statusFilter &&
+    highlight.unread === unreadFilter
       ? highlight.id
       : undefined;
   const [settledKey, setSettledKey] = useState<string | undefined>();
@@ -122,11 +145,11 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
           Math.ceil(result.total / result.page_size),
         );
         if (result.page > lastPage) {
-          router.replace(linksListHref(lastPage, statusFilter));
+          router.replace(linksListHref(lastPage, statusFilter, unreadFilter));
         }
       }
     },
-    [mergeProcessingFields, router, statusFilter],
+    [mergeProcessingFields, router, statusFilter, unreadFilter],
   );
 
   useEffect(() => {
@@ -146,8 +169,16 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
       router.replace("/links");
       return;
     }
-    rememberLinksListHref(linksListHref(page, statusFilter));
-  }, [hydrated, session, listAddressValid, page, statusFilter, router]);
+    rememberLinksListHref(linksListHref(page, statusFilter, unreadFilter));
+  }, [
+    hydrated,
+    session,
+    listAddressValid,
+    page,
+    statusFilter,
+    unreadFilter,
+    router,
+  ]);
 
   useEffect(() => {
     if (!hydrated || !session || !listAddressValid) {
@@ -158,7 +189,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     const epoch = listEpochRef.current;
 
     Promise.all([
-      listLinks(requestedPage, requestedStatus),
+      listLinks(requestedPage, requestedStatus, requestedUnread),
       pollProcessingLinks(),
     ])
       .then(([result, processing]) => {
@@ -192,6 +223,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     listRequestKey,
     requestedPage,
     requestedStatus,
+    requestedUnread,
     reloadToken,
     applyProcessingPoll,
     applyServerPage,
@@ -209,7 +241,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     const timer = window.setInterval(() => {
       const epoch = listEpochRef.current;
       Promise.all([
-        listLinks(requestedPage, requestedStatus),
+        listLinks(requestedPage, requestedStatus, requestedUnread),
         pollProcessingLinks(),
       ])
         .then(([result, processing]) => {
@@ -239,6 +271,7 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
     listAddressValid,
     requestedPage,
     requestedStatus,
+    requestedUnread,
     router,
     applyProcessingPoll,
     applyServerPage,
@@ -252,7 +285,9 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
 
   function onDuplicate(highlightId: string | undefined) {
     setHighlight(
-      highlightId ? { id: highlightId, page, status: statusFilter } : undefined,
+      highlightId
+        ? { id: highlightId, page, status: statusFilter, unread: unreadFilter }
+        : undefined,
     );
   }
 
@@ -297,8 +332,11 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
   }
 
   const listReady = !loading && !loadError;
-  const libraryEmpty = listReady && statusFilter === undefined && total === 0;
-  const filterEmpty = listReady && statusFilter !== undefined && total === 0;
+  const libraryEmpty =
+    listReady && statusFilter === undefined && !unreadFilter && total === 0;
+  const filterEmpty =
+    listReady && (statusFilter !== undefined || unreadFilter) && total === 0;
+  const unreadAllowed = unreadAllowedForStatus(statusFilter);
   const showPager = listReady && total > pageSize;
   const canGoBack = page > 1;
   const canGoForward = page * pageSize < total;
@@ -362,13 +400,37 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
                 variant={selected ? "primary" : "ghost"}
                 aria-pressed={selected}
                 onClick={() => {
-                  router.push(linksListHref(1, item.status));
+                  router.push(
+                    linksListHref(
+                      1,
+                      item.status,
+                      unreadFilter && unreadAllowedForStatus(item.status),
+                    ),
+                  );
                 }}
               >
                 {item.label}
               </Button>
             );
           })}
+        </div>
+
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Фильтр по прочтению"
+        >
+          <Button
+            type="button"
+            variant={unreadFilter ? "primary" : "ghost"}
+            aria-pressed={unreadFilter}
+            disabled={!unreadAllowed}
+            onClick={() => {
+              router.push(linksListHref(1, statusFilter, !unreadFilter));
+            }}
+          >
+            непрочитанные
+          </Button>
         </div>
 
         {!loading && loadError ? (
@@ -412,7 +474,9 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
               variant="ghost"
               disabled={!canGoBack}
               onClick={() => {
-                router.push(linksListHref(page - 1, statusFilter));
+                router.push(
+                  linksListHref(page - 1, statusFilter, unreadFilter),
+                );
               }}
             >
               Назад
@@ -423,7 +487,9 @@ export function LinksPage({ pageParam, statusParam }: LinksPageProps) {
               variant="ghost"
               disabled={!canGoForward}
               onClick={() => {
-                router.push(linksListHref(page + 1, statusFilter));
+                router.push(
+                  linksListHref(page + 1, statusFilter, unreadFilter),
+                );
               }}
             >
               Вперед

@@ -6,6 +6,7 @@ import {
   listLinksQuery,
   parseListPage,
   parseListStatus,
+  parseListUnread,
   processingPollQuery,
 } from "./list-page.ts";
 
@@ -74,6 +75,18 @@ describe("linksListHref", () => {
     assert.equal(linksListHref(1, "ready"), "/links?status=ready");
     assert.equal(linksListHref(1), "/links");
   });
+
+  it("keeps the unread filter in the address with status and page", () => {
+    assert.equal(linksListHref(1, undefined, true), "/links?unread=1");
+    assert.equal(
+      linksListHref(1, "ready", true),
+      "/links?status=ready&unread=1",
+    );
+    assert.equal(
+      linksListHref(2, "ready", true),
+      "/links?status=ready&unread=1&page=2",
+    );
+  });
 });
 
 describe("listLinksQuery", () => {
@@ -82,11 +95,35 @@ describe("listLinksQuery", () => {
     assert.equal(listLinksQuery(2, "error"), "page=2&status=error");
     assert.equal(listLinksQuery("3", "processing"), "page=3&status=processing");
   });
+
+  it("sends unread=1 with the same page and status as the UI", () => {
+    assert.equal(listLinksQuery(1, undefined, true), "page=1&unread=1");
+    assert.equal(
+      listLinksQuery(2, "ready", true),
+      "page=2&status=ready&unread=1",
+    );
+  });
 });
 
 describe("processingPollQuery", () => {
   it("asks for owner processing cards with poll=1 and a page param", () => {
     assert.equal(processingPollQuery(), "page=1&status=processing&poll=1");
+  });
+});
+
+describe("parseListUnread", () => {
+  it("treats a missing unread as the whole current status set", () => {
+    assert.deepEqual(parseListUnread(undefined), { ok: true, unread: false });
+  });
+
+  it("reads unread=1", () => {
+    assert.deepEqual(parseListUnread("1"), { ok: true, unread: true });
+  });
+
+  it("rejects an unread value that is not 1", () => {
+    assert.deepEqual(parseListUnread(""), { ok: false });
+    assert.deepEqual(parseListUnread("0"), { ok: false });
+    assert.deepEqual(parseListUnread("true"), { ok: false });
   });
 });
 
