@@ -87,7 +87,7 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
+// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. В карточке есть признак read: true если владелец отметил карточку прочитанной. Пустой момент прочтения значит read false. Прочитанная карточка из списка не пропадает. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
@@ -232,7 +232,7 @@ func parseListPage(raw string) (int, error) {
 // getLinkHandler serves GET /api/links/{id} for the authenticated owner.
 //
 // @Summary		Get link
-// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок, очищенный HTML статьи и reading_minutes: целые минуты чтения из очищенного текста. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения и без reading_minutes. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Description	Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок, очищенный HTML статьи и reading_minutes: целые минуты чтения из очищенного текста. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения и без reading_minutes. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает. На всех статусах есть признак read: true если владелец отметил карточку прочитанной. Пустой момент прочтения значит read false. Этот GET пометку не ставит. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
 // @Tags			Links
 // @ID				getLink
 // @Produce		json
@@ -290,10 +290,67 @@ func viewLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request,
 	}
 }
 
+// readLinkHandler serves POST /api/links/{id}/read for the authenticated owner.
+//
+// @Summary		Set link read mark
+// @Description	Ставит или снимает пометку "прочитано" на своей карточке. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Тело JSON: read true ставит момент прочтения, read false очищает его. Пустой момент значит "непрочитано". Открытие статьи, прокрутка и время на экране этот метод не вызывают. Успех возвращает 200 и карточку списка с признаком read. Повтор обработки пометку сохраняет. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Нет поля read или битый JSON - 400 invalid_body.
+// @Tags			Links
+// @ID				setLinkRead
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Security		CookieAuth
+// @Param			id		path		string			true	"Link id"
+// @Param			body	body		SetReadRequest	true	"Desired read mark"
+// @Success		200		{object}	LinkCard
+// @Failure		400		{object}	ErrorBody	"invalid_body"
+// @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403		{object}	ErrorBody	"csrf_rejected"
+// @Failure		404		{object}	ErrorBody	"not_found"
+// @Failure		500		{object}	ErrorBody	"internal_error"
+// @Router			/api/links/{id}/read [post]
+func readLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxLinkBodyBytes)
+
+		var req struct {
+			Read *bool `json:"read"`
+		}
+		dec := json.NewDecoder(r.Body)
+		if err := dec.Decode(&req); err != nil {
+			var maxBytesErr *http.MaxBytesError
+			switch {
+			case errors.Is(err, io.EOF):
+				writeError(w, http.StatusBadRequest, "invalid_body", "request body is required")
+			case errors.As(err, &maxBytesErr):
+				writeError(w, http.StatusRequestEntityTooLarge, "invalid_body", "request body is too large")
+			default:
+				writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+			}
+			return
+		}
+		if req.Read == nil {
+			writeError(w, http.StatusBadRequest, "invalid_body", "read is required")
+			return
+		}
+
+		item, err := svc.SetRead(userID, r.PathValue("id"), *req.Read)
+		if err != nil {
+			if errors.Is(err, link.ErrNotFound) {
+				writeError(w, http.StatusNotFound, "not_found", "link not found")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+		writeJSON(w, http.StatusOK, linkCardFromModel(item))
+	}
+}
+
 // retryLinkHandler serves POST /api/links/{id}/retry for the authenticated owner.
 //
 // @Summary		Retry link processing
-// @Description	Снова ставит свою карточку в обработку, если она в статусе error, в том числе после таймаута. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку в статусе processing: новый deadline около 2 минут, пустой claimed_at, очищенные заголовок, HTML и домен. Повторный retry, пока карточка уже processing после успешного повтора, возвращает текущую карточку и не сдвигает deadline. Retry из ready или из еще не истекшей обработки без успешного retry дает 409 retry_not_allowed. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Лимита попыток нет.
+// @Description	Снова ставит свою карточку в обработку, если она в статусе error, в том числе после таймаута. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку в статусе processing: новый deadline около 2 минут, пустой claimed_at, очищенные заголовок, HTML и домен. Просмотры и пометка "прочитано" при retry сохраняются. Повторный retry, пока карточка уже processing после успешного повтора, возвращает текущую карточку и не сдвигает deadline. Retry из ready или из еще не истекшей обработки без успешного retry дает 409 retry_not_allowed. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Лимита попыток нет.
 // @Tags			Links
 // @ID				retryLink
 // @Produce		json
@@ -368,6 +425,7 @@ func linkCardFromModel(item *link.Link) LinkCard {
 		Domain:    item.Domain,
 		CreatedAt: item.CreatedAt.UTC().Format(time.RFC3339Nano),
 		ViewCount: item.ViewCount,
+		Read:      item.ReadAt != nil,
 	}
 	if item.Status == link.StatusReady && item.ReadingMinutes > 0 {
 		card.ReadingMinutes = item.ReadingMinutes
@@ -385,6 +443,7 @@ func linkReadFromModel(item *link.Link) LinkRead {
 		Domain:    card.Domain,
 		CreatedAt: card.CreatedAt,
 		ViewCount: card.ViewCount,
+		Read:      card.Read,
 	}
 	if item.Status == link.StatusReady {
 		out.ContentHTML = item.ContentHTML

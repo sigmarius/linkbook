@@ -2624,4 +2624,197 @@ test.describe("links", () => {
     ).toBeVisible({ timeout: 10000 });
     await expect(readingMain.getByText("2 мин")).toBeVisible();
   });
+
+  test("marks a ready article read, shows the mark in the list and unmarks it", async ({
+    page,
+  }) => {
+    const email = `e2e-read-mark-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440101",
+      url: "https://example.com/read-mark-ready",
+      status: "ready",
+      title: "Read mark article",
+      domain: "example.com",
+      content_html: "<p>Read mark body.</p>",
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 1,
+      read: false,
+    };
+    let readCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([{ ...card }]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/read`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      readCalls += 1;
+      const payload = route.request().postDataJSON() as { read?: boolean };
+      card.read = payload.read === true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: card.id,
+          url: card.url,
+          status: card.status,
+          title: card.title,
+          domain: card.domain,
+          created_at: card.created_at,
+          view_count: card.view_count,
+          read: card.read,
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await expect(
+      page.getByRole("link", { name: /Read mark article/ }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("link", { name: /Read mark article/ })
+        .getByText("Прочитано"),
+    ).toHaveCount(0);
+
+    await page.getByRole("link", { name: /Read mark article/ }).click();
+    await expect(page).toHaveURL(`/links/${card.id}`);
+    const mark = page.getByRole("checkbox", { name: "Прочитано" });
+    await expect(mark).toBeVisible();
+    await expect(mark).not.toBeChecked();
+    await mark.click();
+    await expect(mark).toBeChecked();
+    await expect.poll(() => readCalls).toBe(1);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+    await expect(
+      page
+        .getByRole("link", { name: /Read mark article/ })
+        .getByText("Прочитано"),
+    ).toBeVisible();
+    await expect(page.getByRole("list").getByRole("listitem")).toHaveCount(1);
+
+    await page.getByRole("link", { name: /Read mark article/ }).click();
+    await expect(
+      page.getByRole("checkbox", { name: "Прочитано" }),
+    ).toBeChecked();
+    await page.getByRole("checkbox", { name: "Прочитано" }).click();
+    await expect(
+      page.getByRole("checkbox", { name: "Прочитано" }),
+    ).not.toBeChecked();
+    await expect.poll(() => readCalls).toBe(2);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(
+      page
+        .getByRole("link", { name: /Read mark article/ })
+        .getByText("Прочитано"),
+    ).toHaveCount(0);
+    await expect(page.getByRole("list").getByRole("listitem")).toHaveCount(1);
+  });
+
+  test("opening, scrolling and waiting do not mark the article read", async ({
+    page,
+  }) => {
+    const email = `e2e-read-auto-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440102",
+      url: "https://example.com/read-auto-ready",
+      status: "ready",
+      title: "Auto read article",
+      domain: "example.com",
+      content_html: `<p>${"Long paragraph. ".repeat(80)}</p>`,
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 0,
+      read: false,
+    };
+    let readCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([{ ...card }]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      card.view_count += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/read`, async (route) => {
+      readCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card, read: true }),
+      });
+    });
+
+    await page.goto(`/links/${card.id}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Auto read article" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: "Прочитано" }),
+    ).not.toBeChecked();
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(1500);
+    await expect(
+      page.getByRole("checkbox", { name: "Прочитано" }),
+    ).not.toBeChecked();
+    expect(readCalls).toBe(0);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(
+      page
+        .getByRole("link", { name: /Auto read article/ })
+        .getByText("Прочитано"),
+    ).toHaveCount(0);
+  });
 });

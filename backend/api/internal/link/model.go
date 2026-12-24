@@ -42,7 +42,9 @@ type Link struct {
 	ViewCount int `gorm:"not null;default:0"`
 	// ReadingMinutes is the cleaned-text estimate written when the card becomes ready.
 	// Processing and error keep 0; the API omits the field unless status is ready.
-	ReadingMinutes int       `gorm:"not null;default:0"`
-	CreatedAt      time.Time `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
-	UpdatedAt      time.Time `gorm:"not null"`
+	ReadingMinutes int `gorm:"not null;default:0"`
+	// ReadAt is when the owner marked the card read. Empty means unread.
+	ReadAt    *time.Time `gorm:"column:read_at"`
+	CreatedAt time.Time  `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
+	UpdatedAt time.Time  `gorm:"not null"`
 }

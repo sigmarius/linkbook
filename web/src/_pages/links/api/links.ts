@@ -52,3 +52,11 @@ export function recordLinkView(id: string): Promise<LinkCard> {
     method: "POST",
   });
 }
+
+/** Sets or clears the owner's read mark and returns the updated card. */
+export function setLinkRead(id: string, read: boolean): Promise<LinkCard> {
+  return apiFetch<LinkCard>(`/api/links/${id}/read`, {
+    method: "POST",
+    body: JSON.stringify({ read }),
+  });
+}

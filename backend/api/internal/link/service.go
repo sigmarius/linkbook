@@ -167,6 +167,29 @@ func (s *Service) Get(userID, id string) (*Link, error) {
 	return s.repo.GetByIDForUser(id, userID)
 }
 
+// SetRead marks or unmarks the owner's card as read.
+// Opening, scrolling and time on the reading screen do not call this.
+// Unknown ids, malformed ids and other users' cards return ErrNotFound without
+// revealing whether the row exists.
+func (s *Service) SetRead(userID, id string, read bool) (*Link, error) {
+	if !linkIDPattern.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	now := time.Now().UTC()
+	var readAt *time.Time
+	if read {
+		readAt = &now
+	}
+	updated, err := s.repo.SetReadAt(id, userID, readAt, now)
+	if err != nil {
+		return nil, err
+	}
+	if !updated {
+		return nil, ErrNotFound
+	}
+	return s.repo.GetByIDForUser(id, userID)
+}
+
 // RecordView counts one owner opening of the reading screen.
 // Repeat calls increment again: this is openings, not unique readers.
 // GET of the same card does not call this. Unknown ids, malformed ids and

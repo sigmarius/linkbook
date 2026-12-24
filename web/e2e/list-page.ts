@@ -16,10 +16,14 @@ function withSavedAt(card: unknown): unknown {
   const withDate = listed.created_at
     ? listed
     : { ...listed, created_at: defaultCreatedAt };
-  if (typeof withDate.view_count === "number") {
-    return withDate;
+  const withViews =
+    typeof withDate.view_count === "number"
+      ? withDate
+      : { ...withDate, view_count: 0 };
+  if (typeof (withViews as { read?: unknown }).read === "boolean") {
+    return withViews;
   }
-  return { ...withDate, view_count: 0 };
+  return { ...withViews, read: false };
 }
 
 /** Playwright glob for GET/POST /api/links, including `?page=` and other query strings. */

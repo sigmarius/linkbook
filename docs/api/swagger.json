@@ -102,6 +102,10 @@
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
                     },
+                    "read": {
+                        "example": false,
+                        "type": "boolean"
+                    },
                     "reading_minutes": {
                         "example": 4,
                         "type": "integer"
@@ -142,6 +146,10 @@
                     "id": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
+                    },
+                    "read": {
+                        "example": false,
+                        "type": "boolean"
                     },
                     "reading_minutes": {
                         "example": 4,
@@ -274,6 +282,15 @@
                     }
                 },
                 "type": "object"
+            },
+            "httpapi.SetReadRequest": {
+                "properties": {
+                    "read": {
+                        "example": true,
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
             }
         },
         "securitySchemes": {
@@ -305,7 +322,7 @@
     "paths": {
         "/api/links": {
             "get": {
-                "description": "Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.",
+                "description": "Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. В карточке есть признак read: true если владелец отметил карточку прочитанной. Пустой момент прочтения значит read false. Прочитанная карточка из списка не пропадает. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.",
                 "operationId": "listLinks",
                 "parameters": [
                     {
@@ -569,7 +586,7 @@
                 ]
             },
             "get": {
-                "description": "Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок, очищенный HTML статьи и reading_minutes: целые минуты чтения из очищенного текста. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения и без reading_minutes. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает. Чужая или несуществующая карточка дает 404 not_found без данных владельца.",
+                "description": "Возвращает карточку текущего пользователя по id. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. При статусе ready в ответе есть заголовок, очищенный HTML статьи и reading_minutes: целые минуты чтения из очищенного текста. При processing или error карточка возвращается со статусом и URL, без очищенного HTML для чтения и без reading_minutes. На всех статусах в карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает. На всех статусах есть признак read: true если владелец отметил карточку прочитанной. Пустой момент прочтения значит read false. Этот GET пометку не ставит. Чужая или несуществующая карточка дает 404 not_found без данных владельца.",
                 "operationId": "getLink",
                 "parameters": [
                     {
@@ -638,9 +655,113 @@
                 ]
             }
         },
+        "/api/links/{id}/read": {
+            "post": {
+                "description": "Ставит или снимает пометку \"прочитано\" на своей карточке. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Тело JSON: read true ставит момент прочтения, read false очищает его. Пустой момент значит \"непрочитано\". Открытие статьи, прокрутка и время на экране этот метод не вызывают. Успех возвращает 200 и карточку списка с признаком read. Повтор обработки пометку сохраняет. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Нет поля read или битый JSON - 400 invalid_body.",
+                "operationId": "setLinkRead",
+                "parameters": [
+                    {
+                        "description": "Link id",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/httpapi.SetReadRequest",
+                                "summary": "body",
+                                "description": "Desired read mark"
+                            }
+                        }
+                    },
+                    "description": "Desired read mark",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.LinkCard"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "invalid_body"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "unauthorized or session_expired"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "csrf_rejected"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "internal_error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "summary": "Set link read mark",
+                "tags": [
+                    "Links"
+                ]
+            }
+        },
         "/api/links/{id}/retry": {
             "post": {
-                "description": "Снова ставит свою карточку в обработку, если она в статусе error, в том числе после таймаута. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку в статусе processing: новый deadline около 2 минут, пустой claimed_at, очищенные заголовок, HTML и домен. Повторный retry, пока карточка уже processing после успешного повтора, возвращает текущую карточку и не сдвигает deadline. Retry из ready или из еще не истекшей обработки без успешного retry дает 409 retry_not_allowed. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Лимита попыток нет.",
+                "description": "Снова ставит свою карточку в обработку, если она в статусе error, в том числе после таймаута. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку в статусе processing: новый deadline около 2 минут, пустой claimed_at, очищенные заголовок, HTML и домен. Просмотры и пометка \"прочитано\" при retry сохраняются. Повторный retry, пока карточка уже processing после успешного повтора, возвращает текущую карточку и не сдвигает deadline. Retry из ready или из еще не истекшей обработки без успешного retry дает 409 retry_not_allowed. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Лимита попыток нет.",
                 "operationId": "retryLink",
                 "parameters": [
                     {
@@ -1199,7 +1320,7 @@
             "name": "Users"
         },
         {
-            "description": "Сохранение, список, чтение и удаление карточек текущего пользователя. Все методы требуют cookie или Bearer серверной сессии.",
+            "description": "Сохранение, список, чтение, пометка \"прочитано\" и удаление карточек текущего пользователя. Все методы требуют cookie или Bearer серверной сессии.",
             "name": "Links"
         },
         {

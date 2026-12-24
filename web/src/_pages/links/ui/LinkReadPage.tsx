@@ -30,6 +30,7 @@ import {
   type LinkRead,
 } from "../model";
 import { DeleteLinkButton } from "./DeleteLinkButton";
+import { ReadMarkToggle } from "./ReadMarkToggle";
 import { RetryLinkButton } from "./RetryLinkButton";
 
 type LinkReadPageProps = {
@@ -292,6 +293,24 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             </p>
             {readingTime ? (
               <p className="text-sm text-muted">{readingTime}</p>
+            ) : null}
+            {readingReady ? (
+              <ReadMarkToggle
+                id={card.id}
+                read={card.read}
+                className="text-sm font-medium text-foreground"
+                onChanged={(updated) => {
+                  setCard((current) =>
+                    current && current.id === updated.id
+                      ? { ...current, read: updated.read }
+                      : current,
+                  );
+                }}
+                onMissing={() => {
+                  setCard(null);
+                  setLoadError("Карточка недоступна.");
+                }}
+              />
             ) : null}
           </div>
         ) : null}
