@@ -75,6 +75,26 @@ describe("readingCardAfterRetry", () => {
     assert.equal(got.created_at, "2026-12-19T10:30:00.000Z");
   });
 
+  it("keeps the read mark when retry omits read", () => {
+    const got = readingCardAfterRetry(
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "error",
+        created_at: "2026-12-19T10:30:00.000Z",
+        view_count: 1,
+        read: true,
+      },
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "processing",
+      },
+    );
+
+    assert.equal(got.read, true);
+  });
+
   it("keeps retry hidden after the card becomes ready", () => {
     assert.equal(cardCanRetry("ready"), false);
     assert.equal(cardCanRetry("processing"), false);

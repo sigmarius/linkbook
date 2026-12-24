@@ -30,6 +30,7 @@ type Link struct {
 	RetryCount           int        `gorm:"not null;default:0"`
 	ViewCount            int        `gorm:"not null;default:0"`
 	ReadingMinutes       int        `gorm:"not null;default:0"`
+	ReadAt               *time.Time `gorm:"column:read_at"`
 	CreatedAt            time.Time  `gorm:"not null"`
 	UpdatedAt            time.Time  `gorm:"not null"`
 }

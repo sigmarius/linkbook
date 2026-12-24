@@ -9,6 +9,7 @@ export function readingCardAfterRetry(
   retried: Pick<LinkCard, "id" | "url" | "status" | "title" | "domain"> & {
     created_at?: string;
     view_count?: number;
+    read?: boolean;
   },
 ): LinkRead {
   return {
@@ -22,5 +23,6 @@ export function readingCardAfterRetry(
       typeof retried.view_count === "number"
         ? retried.view_count
         : current.view_count,
+    read: typeof retried.read === "boolean" ? retried.read : current.read,
   };
 }

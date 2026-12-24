@@ -9,6 +9,7 @@ export type LinkCard = {
   created_at: string;
   view_count: number;
   reading_minutes?: number;
+  read?: boolean;
 };
 
 export type ListLinksResponse = {
@@ -32,4 +33,5 @@ export type LinkRead = {
   created_at: string;
   view_count: number;
   reading_minutes?: number;
+  read?: boolean;
 };
