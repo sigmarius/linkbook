@@ -13,7 +13,7 @@
 | [guides/lefthook.md](guides/lefthook.md) | Lefthook: git hooks, установка и настройка |
 | [guides/ralph-loop.md](guides/ralph-loop.md) | Ralph Loop: запуск автономного цикла по задачам фазы |
 | [guides/ralph-and-goal.md](guides/ralph-and-goal.md) | Ralph и Goal Cursor: вход, запуск, когда что использовать |
-| [guides/cursor-orchestration.md](guides/cursor-orchestration.md) | Оркестрация в Cursor: запуск субагентов, worktree, best-of-n, Multitask, Goal |
+| [guides/cursor-orchestration.md](guides/cursor-orchestration.md) | Оркестрация в Cursor: субагенты, worktree, best-of-n, Multitask, Goal, Custom Mode, loop, облако и фаза issues без Ralph |
 | [ralph/](ralph/) | Что такое Ralph Loop, журнал итераций |
 | [prd/](prd/) | PRD фич: что и зачем (вход для research, feature-plan, issues и implement) |
 | [research/](research/) | Отчеты research: варианты, сравнение, источники (под git) |
