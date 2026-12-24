@@ -13,3 +13,4 @@
 | [cursor-orchestration.md](cursor-orchestration.md) | Оркестрация в Cursor: субагенты, worktree, best-of-n, Multitask, Goal, Custom Mode, loop, облако и фаза issues без Ralph |
 | [cursor-cli.md](cursor-cli.md) | CLI Cursor / Grok Build: установка, вход, TUI, headless, ACP |
 | [cursor-sdk.md](cursor-sdk.md) | Cursor SDK: когда CLI уже мало, ключ, первый запуск, local и cloud |
+| [linkbook-mcp.md](linkbook-mcp.md) | Черновик MCP Linkbook: зачем агенту библиотека, какие tools и методы протокола |
