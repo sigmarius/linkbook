@@ -2817,4 +2817,340 @@ test.describe("links", () => {
         .getByText("Прочитано"),
     ).toHaveCount(0);
   });
+
+  test("saves reading font and column width for the next visit in this browser", async ({
+    page,
+    browser,
+  }) => {
+    const email = `e2e-reading-prefs-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440103",
+      url: "https://example.com/reading-prefs-ready",
+      status: "ready",
+      title: "Reading prefs article",
+      domain: "example.com",
+      content_html: "<p>Reading prefs body.</p>",
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 1,
+      read: false,
+    };
+    const apiCalls: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([{ ...card }]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.startsWith("/api/")) {
+        apiCalls.push(`${request.method()} ${url.pathname}${url.search}`);
+      }
+    });
+
+    await page.goto(`/links/${card.id}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Reading prefs article" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Увеличить шрифт" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("group", { name: "Ширина колонки" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /тема|сепия|межстроч/i }),
+    ).toHaveCount(0);
+
+    const readingColumn = page.locator("main").filter({
+      has: page.getByRole("heading", {
+        level: 1,
+        name: "Reading prefs article",
+      }),
+    });
+    const defaultFont = await page
+      .locator(".article-body")
+      .evaluate((el) => getComputedStyle(el).fontSize);
+    const defaultWidth = await readingColumn.evaluate(
+      (el) => getComputedStyle(el).maxWidth,
+    );
+
+    apiCalls.length = 0;
+    await page.getByRole("button", { name: "Увеличить шрифт" }).click();
+    await page.getByRole("button", { name: "Широкая" }).click();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .not.toBe(defaultFont);
+    await expect
+      .poll(async () =>
+        readingColumn.evaluate((el) => getComputedStyle(el).maxWidth),
+      )
+      .not.toBe(defaultWidth);
+
+    const largerFont = await page
+      .locator(".article-body")
+      .evaluate((el) => getComputedStyle(el).fontSize);
+    const widerColumn = await readingColumn.evaluate(
+      (el) => getComputedStyle(el).maxWidth,
+    );
+    expect(Number.parseFloat(largerFont)).toBeGreaterThan(
+      Number.parseFloat(defaultFont),
+    );
+    expect(Number.parseFloat(widerColumn)).toBeGreaterThan(
+      Number.parseFloat(defaultWidth),
+    );
+
+    await page.getByRole("button", { name: "Уменьшить шрифт" }).click();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(defaultFont);
+    await page.getByRole("button", { name: "Увеличить шрифт" }).click();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(largerFont);
+
+    const stored = await page.evaluate(() => ({
+      font: window.localStorage.getItem("linkbook.reading.font"),
+      width: window.localStorage.getItem("linkbook.reading.width"),
+      keys: Object.keys(window.localStorage),
+    }));
+    expect(stored.font).toBeTruthy();
+    expect(stored.width).toBe("wide");
+    expect(
+      stored.keys.some((key) => key.toLowerCase().includes("session")),
+    ).toBe(false);
+    expect(
+      apiCalls.filter(
+        (call) =>
+          call.includes("font") ||
+          call.includes("width") ||
+          call.includes("reading") ||
+          call.startsWith("PUT ") ||
+          call.startsWith("PATCH "),
+      ),
+    ).toEqual([]);
+
+    await page.getByRole("link", { name: "К списку" }).click();
+    await expect(page).toHaveURL("/links");
+    await page.getByRole("link", { name: /Reading prefs article/ }).click();
+    await expect(page).toHaveURL(`/links/${card.id}`);
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(largerFont);
+    await expect
+      .poll(async () =>
+        readingColumn.evaluate((el) => getComputedStyle(el).maxWidth),
+      )
+      .toBe(widerColumn);
+
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Reading prefs article" }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(largerFont);
+    await expect
+      .poll(async () =>
+        readingColumn.evaluate((el) => getComputedStyle(el).maxWidth),
+      )
+      .toBe(widerColumn);
+
+    const other = await browser.newContext();
+    const otherPage = await other.newPage();
+    await registerAndLogin(otherPage, {
+      email: `e2e-reading-prefs-other-${Date.now()}@example.com`,
+      password,
+    });
+    await otherPage.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([{ ...card }]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await otherPage.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await otherPage.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await otherPage.goto(`/links/${card.id}`);
+    await expect(
+      otherPage.getByRole("heading", {
+        level: 1,
+        name: "Reading prefs article",
+      }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        otherPage
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe(defaultFont);
+    await other.close();
+  });
+
+  test("keeps a ready article readable with default prefs when storage is blocked", async ({
+    page,
+  }) => {
+    const email = `e2e-reading-prefs-blocked-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440104",
+      url: "https://example.com/reading-prefs-blocked",
+      status: "ready",
+      title: "Blocked storage article",
+      domain: "example.com",
+      content_html: "<p>Blocked storage body.</p>",
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 1,
+      read: false,
+    };
+
+    await registerAndLogin(page, { email, password });
+    await page.addInitScript(() => {
+      const originalGet = Storage.prototype.getItem;
+      const originalSet = Storage.prototype.setItem;
+      Storage.prototype.getItem = function getItem(key: string) {
+        if (String(key).startsWith("linkbook.reading")) {
+          throw new DOMException("blocked", "SecurityError");
+        }
+        return originalGet.call(this, key);
+      };
+      Storage.prototype.setItem = function setItem(key: string, value: string) {
+        if (String(key).startsWith("linkbook.reading")) {
+          throw new DOMException("blocked", "SecurityError");
+        }
+        return originalSet.call(this, key, value);
+      };
+    });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+
+    await page.goto(`/links/${card.id}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Blocked storage article" }),
+    ).toBeVisible();
+    await expect(page.getByText("Blocked storage body.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Увеличить шрифт" }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        page
+          .locator(".article-body")
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      )
+      .toBe("17px");
+  });
+
+  test("does not show reading font and width controls on a processing card", async ({
+    page,
+  }) => {
+    const email = `e2e-reading-prefs-processing-${Date.now()}@example.com`;
+    const password = "password1";
+    const card = {
+      id: "550e8400-e29b-41d4-a716-446655440105",
+      url: "https://example.com/reading-prefs-processing",
+      status: "processing",
+      created_at: "2026-12-22T12:00:00.000Z",
+      view_count: 0,
+    };
+
+    await registerAndLogin(page, { email, password });
+    await page.route(`**/api/links/${card.id}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+    await page.route(`**/api/links/${card.id}/view`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...card }),
+      });
+    });
+
+    await page.goto(`/links/${card.id}`);
+    await expect(page.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Увеличить шрифт" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("group", { name: "Ширина колонки" }),
+    ).toHaveCount(0);
+  });
 });

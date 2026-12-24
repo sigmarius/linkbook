@@ -57,11 +57,11 @@ body {
 }
 
 .article-body h2 {
-  font-size: 1.5rem;
+  font-size: 1.412em;
 }
 
 .article-body h3 {
-  font-size: 1.25rem;
+  font-size: 1.176em;
 }
 
 .article-body ul,
@@ -117,6 +117,6 @@ body {
 
 .article-body figcaption {
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: 0.824em;
   margin-top: 0.5rem;
 }
