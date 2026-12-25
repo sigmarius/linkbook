@@ -9,7 +9,7 @@ import {
   pathAfterClosedScreenLostSession,
   useCurrentUser,
 } from "@/shared/auth";
-import { BrandMark, Button } from "@/shared/ui";
+import { Button, Eyebrow, FieldMessage, PageHeader } from "@/shared/ui";
 import { listLinks, pollProcessingLinks } from "../api/links";
 import {
   linksListHref,
@@ -319,12 +319,9 @@ export function LinksPage({
   if (!hydrated || !session) {
     return (
       <div className="flex min-h-full flex-1 flex-col">
-        <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-          <BrandMark />
-          <p className="text-sm text-muted">Личная библиотека ссылок</p>
-        </header>
+        <PageHeader />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-16">
-          <p className="text-sm text-muted">Загружаю список...</p>
+          <FieldMessage>Загружаю список...</FieldMessage>
         </main>
       </div>
     );
@@ -343,30 +340,29 @@ export function LinksPage({
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-        <BrandMark />
-        <div className="flex min-w-0 items-center gap-3">
-          <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
-            {session.email}
-          </p>
-          <SignedInAccountLinks />
-        </div>
-      </header>
+      <PageHeader
+        aside={
+          <div className="flex min-w-0 items-center gap-3">
+            <p className="max-w-[40%] truncate text-sm text-text-muted sm:max-w-none">
+              {session.email}
+            </p>
+            <SignedInAccountLinks />
+          </div>
+        }
+      />
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10 sm:py-14">
         <div className="flex flex-col gap-3">
-          <p className="text-xs font-medium tracking-[0.18em] text-muted uppercase">
-            Библиотека
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          <Eyebrow>Библиотека</Eyebrow>
+          <h1 className="text-3xl font-semibold tracking-tight text-text sm:text-4xl">
             Мои ссылки
           </h1>
           {libraryEmpty ? (
-            <p className="max-w-xl text-base leading-7 text-muted">
+            <p className="max-w-xl text-base leading-7 text-text-muted">
               Пока пусто. Сохрани первую ссылку - карточка появится здесь.
             </p>
           ) : (
-            <p className="max-w-xl text-base leading-7 text-muted">
+            <p className="max-w-xl text-base leading-7 text-text-muted">
               Сохрани новую статью или вернись к уже добавленным.
             </p>
           )}
@@ -427,17 +423,15 @@ export function LinksPage({
         </div>
 
         {!loading && loadError ? (
-          <p role="alert" className="text-sm text-danger">
+          <FieldMessage tone="error" role="alert">
             {loadError}
-          </p>
+          </FieldMessage>
         ) : null}
 
-        {loading ? (
-          <p className="text-sm text-muted">Загружаю список...</p>
-        ) : null}
+        {loading ? <FieldMessage>Загружаю список...</FieldMessage> : null}
 
         {filterEmpty ? (
-          <p className="max-w-xl text-base leading-7 text-muted">
+          <p className="max-w-xl text-base leading-7 text-text-muted">
             По этому фильтру ссылок нет.
           </p>
         ) : null}
@@ -474,7 +468,7 @@ export function LinksPage({
             >
               Назад
             </Button>
-            <p className="text-sm text-muted">Страница {page}</p>
+            <FieldMessage>Страница {page}</FieldMessage>
             <Button
               type="button"
               variant="ghost"

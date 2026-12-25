@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/shared/ui";
+import { Button, FieldMessage } from "@/shared/ui";
 import { logoutCurrentSession } from "./session";
 
 /** Ends the current browser session and sends the guest to the public home page. */
@@ -38,9 +38,9 @@ export function LogoutButton() {
         {pending ? "Выхожу..." : "Выйти"}
       </Button>
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <FieldMessage tone="error" role="alert">
           {error}
-        </p>
+        </FieldMessage>
       ) : null}
     </div>
   );

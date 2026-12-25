@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@/shared/api";
 import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
+import { FieldMessage } from "@/shared/ui";
 import { setLinkRead } from "../api/links";
 import { cardIsRead, type LinkCard } from "../model";
 
@@ -79,9 +80,9 @@ export function ReadMarkToggle({
         Прочитано
       </label>
       {error ? (
-        <span role="alert" className="text-sm text-danger">
+        <FieldMessage tone="error" role="alert">
           {error}
-        </span>
+        </FieldMessage>
       ) : null}
     </span>
   );
