@@ -1,6 +1,6 @@
 # Agent notes (web)
 
-Шпаргалка по фронтенду Linkbook. Корневой [AGENTS.md](../AGENTS.md) - правила, которые действуют всегда, и запуск стека. Детали проверки UI: [docs/rules/frontend-verification.md](../docs/rules/frontend-verification.md).
+Шпаргалка по фронтенду Linkbook. Корневой [AGENTS.md](../AGENTS.md) - правила, которые действуют всегда, и запуск стека. Детали проверки UI: [docs/rules/frontend-verification.md](../docs/rules/frontend-verification.md). Визуальный язык и правила токенов: [DESIGN.md](../DESIGN.md). Значения - в [`src/_app/styles/globals.css`](src/_app/styles/globals.css).
 
 ## Проверка фронтенда
 
