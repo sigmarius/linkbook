@@ -26,19 +26,19 @@ export function RegisterPage() {
             </p>
           </div>
 
-          <article className="overflow-hidden rounded-[var(--radius-lg)] bg-text text-canvas">
+          <article className="overflow-hidden rounded-[var(--radius-lg)] bg-accent-soft text-text">
             <div className="flex items-start justify-between gap-4 p-5">
               <div className="flex flex-col gap-4">
-                <p className="text-xs font-medium tracking-[0.16em] text-white/55 uppercase">
+                <p className="text-xs font-medium tracking-[0.16em] text-text-muted uppercase">
                   01 / Сохранить на потом
                 </p>
                 <p className="max-w-xs text-2xl font-semibold tracking-tight">
                   Меньше открытых вкладок. Больше хороших идей.
                 </p>
               </div>
-              <ArrowUpRight className="mt-1 size-5 shrink-0 text-white/80" />
+              <ArrowUpRight className="mt-1 size-5 shrink-0 text-text-muted" />
             </div>
-            <div className="flex items-center justify-between bg-surface-muted px-5 py-3 text-text">
+            <div className="flex items-center justify-between bg-surface px-5 py-3 text-text">
               <span className="text-xs font-medium tracking-[0.14em] uppercase">
                 Ваша библиотека
               </span>
