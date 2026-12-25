@@ -1,1 +1,5 @@
-export { PasswordChangePage as default } from "@/_pages/password";
+import { redirect } from "next/navigation";
+
+export default function PasswordRedirectPage() {
+  redirect("/profile");
+}

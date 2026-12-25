@@ -2,10 +2,13 @@
 package mcpserver
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"strings"
 
 	"linkbook/api/internal/link"
+	"linkbook/api/internal/mcptoken"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -15,20 +18,21 @@ const (
 	serverVersion = "v1.0.0"
 )
 
-// NewHandler serves MCP on the caller mux path for one library owner.
-// userID is the temporary development owner from MCP_DEV_USER_EMAIL; replace with token auth later.
-func NewHandler(links *link.Service, userID string) http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: serverName, Version: serverVersion}, nil)
-	registerTools(server, links, userID)
-	registerResources(server, links, userID)
+type mcpUserKey struct{}
 
-	inner := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
+// NewHandler serves MCP on the caller mux path for the owner of a live personal token.
+func NewHandler(links *link.Service, tokens *mcptoken.Store) http.Handler {
+	inner := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		userID, _ := r.Context().Value(mcpUserKey{}).(string)
+		server := mcp.NewServer(&mcp.Implementation{Name: serverName, Version: serverVersion}, nil)
+		registerTools(server, links, userID)
+		registerResources(server, links, userID)
 		return server
 	}, &mcp.StreamableHTTPOptions{
 		Stateless:    true,
 		JSONResponse: true,
 	})
-	return rejectBrowserOrigin(inner)
+	return rejectBrowserOrigin(requireMCPToken(tokens, inner))
 }
 
 func registerTools(server *mcp.Server, links *link.Service, userID string) {
@@ -91,7 +95,7 @@ func registerResources(server *mcp.Server, links *link.Service, userID string) {
 }
 
 // rejectBrowserOrigin blocks requests that carry Origin.
-// Browser pages send Origin; curl and MCP clients used for this temporary endpoint do not.
+// Browser pages send Origin; curl and MCP clients used for this endpoint do not.
 func rejectBrowserOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(r.Header.Get("Origin")) != "" {
@@ -100,4 +104,28 @@ func rejectBrowserOrigin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// requireMCPToken accepts only a live personal MCP token in Authorization: Bearer.
+// Missing, unknown, expired, revoked, and session secrets all get the same 401.
+func requireMCPToken(tokens *mcptoken.Store, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw := mcpBearerToken(r.Header.Get("Authorization"))
+		userID, tokenID, err := tokens.Authenticate(raw)
+		if err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		log.Printf("mcp: token %s", tokenID)
+		ctx := context.WithValue(r.Context(), mcpUserKey{}, userID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func mcpBearerToken(header string) string {
+	const prefix = "Bearer "
+	if len(header) < len(prefix) || !strings.EqualFold(header[:len(prefix)], prefix) {
+		return ""
+	}
+	return strings.TrimSpace(header[len(prefix):])
 }

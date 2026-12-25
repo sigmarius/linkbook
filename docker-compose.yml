@@ -28,8 +28,6 @@ services:
       API_DOCS_DIR: ${API_DOCS_DIR:-/docs-api}
       # No default: a shared published secret would let anyone forge access tokens.
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      # Temporary MCP owner. Empty disables /mcp; replace with token auth later.
-      MCP_DEV_USER_EMAIL: ${MCP_DEV_USER_EMAIL:-}
     ports:
       - "${API_PORT:-8080}:8080"
     volumes:

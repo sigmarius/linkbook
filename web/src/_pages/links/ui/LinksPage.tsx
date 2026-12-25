@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api";
 import {
-  LogoutButton,
+  SignedInAccountLinks,
   dropBrowserSessionAfterAuthFailure,
   pathAfterClosedScreenLostSession,
   useCurrentUser,
@@ -350,13 +349,7 @@ export function LinksPage({
           <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
             {session.email}
           </p>
-          <Link
-            href="/password"
-            className="text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
-            Смена пароля
-          </Link>
-          <LogoutButton />
+          <SignedInAccountLinks />
         </div>
       </header>
 

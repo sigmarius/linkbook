@@ -125,3 +125,24 @@ type LinkRead struct {
 	ReadingMinutes int    `json:"reading_minutes,omitempty" example:"4"`
 	Read           bool   `json:"read" example:"false"`
 }
+
+// MCPToken is an active personal token without the raw secret.
+type MCPToken struct {
+	ID         string `json:"id" example:"882601b4-7c1a-4e2b-9f10-2d3e4f5a6b7c"`
+	Prefix     string `json:"prefix" example:"882601b4"`
+	CreatedAt  string `json:"created_at" example:"2026-12-25T08:59:17Z"`
+	ExpiresAt  string `json:"expires_at" example:"2027-03-25T08:59:17Z"`
+	LastUsedAt string `json:"last_used_at,omitempty" example:"2026-12-25T09:10:00Z"`
+}
+
+// MCPTokenListResponse is returned by GET /api/mcp-tokens.
+type MCPTokenListResponse struct {
+	Tokens []MCPToken `json:"tokens"`
+}
+
+// MCPTokenCreatedResponse is returned once by POST /api/mcp-tokens.
+// Token is the raw secret; later list calls never include it.
+type MCPTokenCreatedResponse struct {
+	MCPToken
+	Token string `json:"token" example:"lb_7KqexampleTokenValue"`
+}
