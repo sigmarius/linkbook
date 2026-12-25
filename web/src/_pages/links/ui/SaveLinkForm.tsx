@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "@/shared/api";
 import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
-import { ArrowUpRight, Button, Input, Label } from "@/shared/ui";
+import { ArrowUpRight, Button, FieldMessage, Input, Label } from "@/shared/ui";
 import { createLink } from "../api/links";
 import {
   duplicateSaveNotice,
@@ -124,17 +124,17 @@ export function SaveLinkForm({
         </Button>
       </div>
       {error ? (
-        <p id={errorId} role="alert" className="text-sm text-danger">
+        <FieldMessage id={errorId} tone="error" role="alert">
           {error}
-        </p>
+        </FieldMessage>
       ) : notice ? (
-        <p id={noticeId} role="status" className="text-sm text-muted">
+        <FieldMessage id={noticeId} role="status">
           {notice}
-        </p>
+        </FieldMessage>
       ) : (
-        <p className="text-sm text-muted">
+        <FieldMessage>
           Вставь адрес статьи. Карточка появится сразу, обработка идет в фоне.
-        </p>
+        </FieldMessage>
       )}
     </form>
   );

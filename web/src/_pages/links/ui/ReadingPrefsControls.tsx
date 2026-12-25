@@ -29,7 +29,7 @@ export function ReadingPrefsControls({
   const atMinFont = fontIndex <= 0;
   const atMaxFont = fontIndex >= READING_FONT_STEPS.length - 1;
   const buttonClassName =
-    "text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:text-muted disabled:no-underline";
+    "text-sm font-medium text-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-text-muted disabled:no-underline";
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

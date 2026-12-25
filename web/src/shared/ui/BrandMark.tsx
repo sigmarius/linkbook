@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/shared/lib";
 import { ArrowUpRight } from "./ArrowUpRight";
+import { focusRingClass } from "./focus";
 
 type BrandMarkProps = {
   className?: string;
@@ -18,7 +19,7 @@ export function BrandMark({
 }: BrandMarkProps) {
   const content = (
     <>
-      <span className="inline-flex size-7 items-center justify-center bg-foreground text-background">
+      <span className="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-on-accent">
         <ArrowUpRight className="size-3.5" />
       </span>
       <span className="text-lg font-semibold tracking-tight lowercase">
@@ -29,7 +30,9 @@ export function BrandMark({
 
   if (!asLink) {
     return (
-      <span className={cn("inline-flex items-center gap-2.5", className)}>
+      <span
+        className={cn("inline-flex items-center gap-2.5 text-text", className)}
+      >
         {content}
       </span>
     );
@@ -39,7 +42,8 @@ export function BrandMark({
     <Link
       href={href}
       className={cn(
-        "inline-flex items-center gap-2.5 text-foreground transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
+        "inline-flex items-center gap-2.5 text-text transition-opacity hover:opacity-80",
+        focusRingClass,
         className,
       )}
     >

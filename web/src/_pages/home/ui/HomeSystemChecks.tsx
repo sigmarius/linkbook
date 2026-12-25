@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "@/shared/ui";
+import { ArrowUpRight, Card, Eyebrow } from "@/shared/ui";
 
 const DEFAULT_API_URL = "http://localhost:8080";
 
@@ -26,15 +26,12 @@ export function HomeSystemChecks() {
   return (
     <section
       aria-labelledby="system-checks-heading"
-      className="border-t border-border px-6 py-6 sm:px-10"
+      className="border-t border-line px-6 py-6 sm:px-10"
     >
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-        <h2
-          id="system-checks-heading"
-          className="text-xs font-medium tracking-[0.18em] text-muted uppercase"
-        >
+        <Eyebrow as="h2" id="system-checks-heading">
           Системные проверки
-        </h2>
+        </Eyebrow>
         <ul className="grid gap-3 sm:grid-cols-2">
           {checks.map((check) => (
             <li key={check.href}>
@@ -42,17 +39,19 @@ export function HomeSystemChecks() {
                 href={check.href}
                 target="_blank"
                 rel="noreferrer"
-                className="group flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius)] border border-border bg-card px-4 py-3 transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                className="group block rounded-[var(--radius-lg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               >
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span className="text-sm font-medium text-foreground">
-                    {check.title}
+                <Card className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-3 transition-colors group-hover:border-accent/40">
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className="text-sm font-medium text-text">
+                      {check.title}
+                    </span>
+                    <span className="break-all text-xs leading-5 text-text-muted">
+                      {check.description}
+                    </span>
                   </span>
-                  <span className="break-all text-xs leading-5 text-muted">
-                    {check.description}
-                  </span>
-                </span>
-                <ArrowUpRight className="size-4 shrink-0 text-muted transition-colors group-hover:text-foreground" />
+                  <ArrowUpRight className="size-4 shrink-0 text-text-muted transition-colors group-hover:text-text" />
+                </Card>
               </a>
             </li>
           ))}

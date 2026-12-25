@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@/shared/api";
 import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
+import { FieldMessage } from "@/shared/ui";
 import { retryLink } from "../api/links";
 import type { LinkCard } from "../model";
 
@@ -58,9 +59,9 @@ export function RetryLinkButton({
         {pending ? "Повторяю..." : "Попробовать снова"}
       </button>
       {error ? (
-        <span role="alert" className="text-sm text-danger">
+        <FieldMessage tone="error" role="alert">
           {error}
-        </span>
+        </FieldMessage>
       ) : null}
     </span>
   );

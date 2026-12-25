@@ -1,15 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type MouseEvent,
-} from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/shared/api";
 import {
   PASSWORD_CHANGED_LOGIN_NOTICE,
@@ -18,7 +10,17 @@ import {
   shouldShowPasswordChangedNotice,
   shouldShowSessionExpiredNotice,
 } from "@/shared/auth";
-import { ArrowUpRight, Button, Input, Label } from "@/shared/ui";
+import {
+  ArrowUpRight,
+  Button,
+  Eyebrow,
+  FieldMessage,
+  FormAlert,
+  Input,
+  Label,
+  PasswordInput,
+  TextLink,
+} from "@/shared/ui";
 import { loginUser } from "../api/login";
 import {
   validateLoginField,
@@ -136,10 +138,6 @@ export function LoginForm({ reason }: LoginFormProps) {
     });
   }
 
-  function onPasswordToggleMouseDown(event: MouseEvent<HTMLButtonElement>) {
-    event.preventDefault();
-  }
-
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -176,37 +174,29 @@ export function LoginForm({ reason }: LoginFormProps) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-6" noValidate>
       <div className="flex flex-col gap-2">
-        <p className="text-xs font-medium tracking-[0.18em] text-muted uppercase">
-          Снова здесь
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+        <Eyebrow>Снова здесь</Eyebrow>
+        <h1 className="text-3xl font-semibold tracking-tight text-text sm:text-4xl">
           Вход
         </h1>
-        <p className="text-sm leading-6 text-muted">
+        <FieldMessage className="leading-6">
           Email и пароль - и вы в своей библиотеке.
-        </p>
+        </FieldMessage>
       </div>
 
       {sessionExpired ? (
-        <p role="status" className="text-sm leading-6 text-foreground">
+        <FieldMessage tone="status" role="status" className="leading-6">
           {SESSION_EXPIRED_LOGIN_NOTICE}
-        </p>
+        </FieldMessage>
       ) : null}
 
       {passwordChanged ? (
-        <p role="status" className="text-sm leading-6 text-foreground">
+        <FieldMessage tone="status" role="status" className="leading-6">
           {PASSWORD_CHANGED_LOGIN_NOTICE}
-        </p>
+        </FieldMessage>
       ) : null}
 
       {showSummary ? (
-        <div
-          ref={errorSummaryRef}
-          tabIndex={-1}
-          role="alert"
-          aria-labelledby={errorTitleId}
-          className="rounded-[var(--radius)] border border-danger/40 bg-danger/5 px-4 py-3 outline-none"
-        >
+        <FormAlert ref={errorSummaryRef} aria-labelledby={errorTitleId}>
           <p id={errorTitleId} className="text-sm font-medium text-danger">
             Исправь ошибки в форме
           </p>
@@ -230,7 +220,7 @@ export function LoginForm({ reason }: LoginFormProps) {
             ) : null}
             {errors.form ? <li id={formErrorId}>{errors.form}</li> : null}
           </ul>
-        </div>
+        </FormAlert>
       ) : null}
 
       <div className="flex flex-col gap-2">
@@ -248,49 +238,33 @@ export function LoginForm({ reason }: LoginFormProps) {
           onBlur={() => onBlurField("email")}
         />
         {errors.email ? (
-          <p id={emailErrorId} className="text-sm text-danger">
+          <FieldMessage id={emailErrorId} tone="error">
             {errors.email}
-          </p>
+          </FieldMessage>
         ) : null}
       </div>
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="password">Пароль</Label>
-        <div className="relative">
-          <Input
-            id="password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            placeholder="Ваш пароль"
-            value={values.password}
-            invalid={Boolean(errors.password)}
-            className="pr-28"
-            aria-describedby={
-              errors.password ? passwordErrorId : passwordHintId
-            }
-            onChange={(event) => updateField("password", event.target.value)}
-            onBlur={() => onBlurField("password")}
-          />
-          <button
-            type="button"
-            className="absolute top-1/2 right-2 inline-flex min-h-11 -translate-y-1/2 items-center rounded-[var(--radius)] px-2.5 text-sm text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-            onMouseDown={onPasswordToggleMouseDown}
-            onClick={() => setShowPassword((prev) => !prev)}
-            aria-pressed={showPassword}
-            aria-controls="password"
-          >
-            {showPassword ? "Скрыть" : "Показать"}
-          </button>
-        </div>
+        <PasswordInput
+          id="password"
+          name="password"
+          autoComplete="current-password"
+          placeholder="Ваш пароль"
+          value={values.password}
+          invalid={Boolean(errors.password)}
+          visible={showPassword}
+          onVisibleChange={setShowPassword}
+          aria-describedby={errors.password ? passwordErrorId : passwordHintId}
+          onChange={(event) => updateField("password", event.target.value)}
+          onBlur={() => onBlurField("password")}
+        />
         {errors.password ? (
-          <p id={passwordErrorId} className="text-sm text-danger">
+          <FieldMessage id={passwordErrorId} tone="error">
             {errors.password}
-          </p>
+          </FieldMessage>
         ) : (
-          <p id={passwordHintId} className="text-sm text-muted">
-            Минимум 8 символов.
-          </p>
+          <FieldMessage id={passwordHintId}>Минимум 8 символов.</FieldMessage>
         )}
       </div>
 
@@ -303,14 +277,8 @@ export function LoginForm({ reason }: LoginFormProps) {
         <ArrowUpRight className="size-4" />
       </Button>
 
-      <p className="text-sm leading-6 text-muted">
-        Нет аккаунта?{" "}
-        <Link
-          href="/register"
-          className="font-medium text-foreground underline-offset-4 hover:underline"
-        >
-          Регистрация
-        </Link>
+      <p className="text-sm leading-6 text-text-muted">
+        Нет аккаунта? <TextLink href="/register">Регистрация</TextLink>
       </p>
     </form>
   );

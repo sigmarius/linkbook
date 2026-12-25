@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "@/shared/api";
 import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
-import { Button } from "@/shared/ui";
+import { Button, Card, FieldMessage, Input, Label } from "@/shared/ui";
 import { createMCPToken, listMCPTokens, revokeMCPToken } from "../api/tokens";
 import { formatTokenDate, type MCPToken } from "../model";
 
@@ -118,17 +118,17 @@ export function MCPTokensPanel({ onAuthLost }: MCPTokensPanelProps) {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
-        <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+        <h2 className="text-2xl font-semibold tracking-tight text-text">
           MCP-токены
         </h2>
-        <p className="max-w-xl text-sm leading-6 text-muted">
+        <FieldMessage className="max-w-xl leading-6">
           Подключи агента к своей библиотеке. Токен дает доступ к чтению,
           сохранению и удалению ссылок до отзыва.
-        </p>
-        <p className="max-w-xl text-sm leading-6 text-muted">
+        </FieldMessage>
+        <FieldMessage className="max-w-xl leading-6">
           Адрес сервера: {mcpServerURL}. Передавай токен в заголовке
           Authorization: Bearer &lt;токен&gt;.
-        </p>
+        </FieldMessage>
       </div>
 
       <div>
@@ -142,74 +142,76 @@ export function MCPTokensPanel({ onAuthLost }: MCPTokensPanelProps) {
       </div>
 
       {issuedToken ? (
-        <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-foreground/15 bg-white px-4 py-4">
-          <h3 className="text-base font-semibold text-foreground">
+        <Card className="flex flex-col gap-3">
+          <h3 className="text-base font-semibold text-text">
             Сохрани токен - он показывается один раз
           </h3>
-          <p className="text-sm leading-6 text-muted">
+          <FieldMessage className="leading-6">
             После закрытия или обновления страницы посмотреть его снова нельзя.
             Не передавай токен другим людям.
-          </p>
-          <label className="flex flex-col gap-2 text-sm font-medium text-foreground">
-            Новый MCP-токен
-            <input
+          </FieldMessage>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="issued-mcp-token">Новый MCP-токен</Label>
+            <Input
+              id="issued-mcp-token"
               readOnly
               value={issuedToken}
-              className="h-12 w-full min-w-0 rounded-[var(--radius)] border border-foreground/20 bg-background px-3 font-mono text-sm text-foreground [overflow-wrap:anywhere]"
+              className="min-w-0 bg-canvas px-3 font-mono [overflow-wrap:anywhere]"
             />
-          </label>
+          </div>
           <div className="flex flex-wrap gap-3">
             <Button type="button" onClick={onCopy}>
               {copied ? "Скопировано" : "Скопировать"}
             </Button>
-            <Button type="button" onClick={onSaved}>
+            <Button type="button" variant="secondary" onClick={onSaved}>
               Я сохранил токен
             </Button>
           </div>
-        </div>
+        </Card>
       ) : null}
 
       {actionError ? (
-        <p className="text-sm text-danger" role="alert">
+        <FieldMessage tone="error" role="alert">
           {actionError}
-        </p>
+        </FieldMessage>
       ) : null}
-      {status ? <p className="text-sm text-muted">{status}</p> : null}
+      {status ? <FieldMessage>{status}</FieldMessage> : null}
 
       <div className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold text-foreground">
-          Активные токены
-        </h3>
+        <h3 className="text-base font-semibold text-text">Активные токены</h3>
         {!ready ? (
-          <p className="text-sm text-muted">Загружаю токены...</p>
+          <FieldMessage>Загружаю токены...</FieldMessage>
         ) : loadError ? (
-          <p className="text-sm text-danger" role="alert">
+          <FieldMessage tone="error" role="alert">
             {loadError}
-          </p>
+          </FieldMessage>
         ) : tokens.length === 0 ? (
-          <p className="text-sm text-muted">Активных токенов пока нет.</p>
+          <FieldMessage>Активных токенов пока нет.</FieldMessage>
         ) : (
           <ul className="flex flex-col gap-4">
             {tokens.map((token) => (
-              <li key={token.id} className="flex flex-col gap-2">
-                <p className="text-sm font-medium text-foreground">
-                  Токен {token.prefix}
-                </p>
-                <p className="text-sm text-muted">
-                  Создан: {formatTokenDate(token.created_at)}
-                </p>
-                <p className="text-sm text-muted">
-                  Действует до: {formatTokenDate(token.expires_at)}
-                </p>
-                <div>
-                  <Button
-                    type="button"
-                    onClick={() => onRevoke(token.id)}
-                    disabled={pending}
-                  >
-                    Отозвать
-                  </Button>
-                </div>
+              <li key={token.id}>
+                <Card className="flex flex-col gap-2">
+                  <p className="text-sm font-medium text-text">
+                    Токен {token.prefix}
+                  </p>
+                  <FieldMessage>
+                    Создан: {formatTokenDate(token.created_at)}
+                  </FieldMessage>
+                  <FieldMessage>
+                    Действует до: {formatTokenDate(token.expires_at)}
+                  </FieldMessage>
+                  <div>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      onClick={() => onRevoke(token.id)}
+                      disabled={pending}
+                    >
+                      Отозвать
+                    </Button>
+                  </div>
+                </Card>
               </li>
             ))}
           </ul>
