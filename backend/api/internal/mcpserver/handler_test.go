@@ -3,11 +3,13 @@ package mcpserver_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"linkbook/api/internal/httpapi"
 	"linkbook/api/internal/link"
@@ -18,7 +20,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestMCPSaveLink(t *testing.T) {
+func TestMCPToolsAndResource(t *testing.T) {
 	gdb := testutil.OpenDB(t)
 	users := user.NewService(user.NewRepository(gdb))
 	links := link.NewService(link.NewRepository(gdb))
@@ -34,16 +36,41 @@ func TestMCPSaveLink(t *testing.T) {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 
-		var got mcpResponse
+		var got toolsListResponse
 		decodeJSON(t, rec.Body, &got)
 		if got.Error != nil {
 			t.Fatalf("unexpected error: %+v", got.Error)
 		}
-		if len(got.Result.Tools) != 1 {
-			t.Fatalf("tools len = %d, want 1", len(got.Result.Tools))
+		want := map[string]toolAnnotations{
+			"save_link":   {DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
+			"list_links":  {ReadOnlyHint: true},
+			"get_link":    {ReadOnlyHint: true},
+			"retry_link":  {DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
+			"delete_link": {DestructiveHint: boolPtr(true), OpenWorldHint: boolPtr(false)},
 		}
-		if got.Result.Tools[0].Name != "save_link" {
-			t.Fatalf("tool name = %q, want save_link", got.Result.Tools[0].Name)
+		if len(got.Result.Tools) != len(want) {
+			t.Fatalf("tools len = %d, want %d, body = %s", len(got.Result.Tools), len(want), rec.Body.String())
+		}
+		for _, tool := range got.Result.Tools {
+			ann, ok := want[tool.Name]
+			if !ok {
+				t.Fatalf("unexpected tool %q", tool.Name)
+			}
+			if strings.TrimSpace(tool.Description) == "" {
+				t.Fatalf("%s missing description", tool.Name)
+			}
+			if tool.OutputSchema == nil {
+				t.Fatalf("%s missing outputSchema", tool.Name)
+			}
+			if tool.Annotations.ReadOnlyHint != ann.ReadOnlyHint {
+				t.Fatalf("%s readOnlyHint = %v, want %v", tool.Name, tool.Annotations.ReadOnlyHint, ann.ReadOnlyHint)
+			}
+			if ann.DestructiveHint != nil && (tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint != *ann.DestructiveHint) {
+				t.Fatalf("%s destructiveHint = %v, want %v", tool.Name, tool.Annotations.DestructiveHint, *ann.DestructiveHint)
+			}
+			if ann.OpenWorldHint != nil && (tool.Annotations.OpenWorldHint == nil || *tool.Annotations.OpenWorldHint != *ann.OpenWorldHint) {
+				t.Fatalf("%s openWorldHint = %v, want %v", tool.Name, tool.Annotations.OpenWorldHint, *ann.OpenWorldHint)
+			}
 		}
 	})
 
@@ -53,29 +80,23 @@ func TestMCPSaveLink(t *testing.T) {
 		handler := mcpserver.NewHandler(links, owner.ID)
 
 		rec := postMCP(t, handler, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"save_link","arguments":{"url":"https://example.com/mcp-article"}}}`, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-		}
-
-		var got mcpResponse
-		decodeJSON(t, rec.Body, &got)
-		if got.Error != nil {
-			t.Fatalf("unexpected error: %+v", got.Error)
-		}
+		got := decodeCall(t, rec)
 		if got.Result.IsError {
 			t.Fatalf("unexpected tool error: %s", rec.Body.String())
 		}
-		if got.Result.StructuredContent.ID == "" {
+		var out saveLinkResult
+		decodeRaw(t, got.Result.StructuredContent, &out)
+		if out.ID == "" {
 			t.Fatal("expected card id")
 		}
-		if got.Result.StructuredContent.URL != "https://example.com/mcp-article" {
-			t.Fatalf("url = %q, want https://example.com/mcp-article", got.Result.StructuredContent.URL)
+		if out.URL != "https://example.com/mcp-article" {
+			t.Fatalf("url = %q, want https://example.com/mcp-article", out.URL)
 		}
-		if got.Result.StructuredContent.Status != "processing" {
-			t.Fatalf("status = %q, want processing", got.Result.StructuredContent.Status)
+		if out.Status != "processing" {
+			t.Fatalf("status = %q, want processing", out.Status)
 		}
 
-		stored, err := links.Get(owner.ID, got.Result.StructuredContent.ID)
+		stored, err := links.Get(owner.ID, out.ID)
 		if err != nil {
 			t.Fatalf("load saved card: %v", err)
 		}
@@ -90,12 +111,7 @@ func TestMCPSaveLink(t *testing.T) {
 		handler := mcpserver.NewHandler(links, owner.ID)
 
 		rec := postMCP(t, handler, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"save_link","arguments":{"url":"not a url"}}}`, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-		}
-
-		var got mcpResponse
-		decodeJSON(t, rec.Body, &got)
+		got := decodeCall(t, rec)
 		if got.Error != nil {
 			t.Fatalf("invalid url must be a tool error, got protocol error: %+v", got.Error)
 		}
@@ -107,34 +123,247 @@ func TestMCPSaveLink(t *testing.T) {
 		}
 	})
 
+	t.Run("list_get_pagination_and_resource_uri", func(t *testing.T) {
+		resetMCPFixtures(t, gdb)
+		owner := registerMCPUser(t, api, users, "mcp-page@example.com")
+		handler := mcpserver.NewHandler(links, owner.ID)
+		base := time.Now().UTC().Add(-time.Hour)
+		var newestID string
+		for i := 0; i < 11; i++ {
+			id := fmt.Sprintf("550e8400-e29b-41d4-a716-44665544%04d", i)
+			plantCard(t, gdb, owner.ID, id, fmt.Sprintf("https://example.com/page-%d", i), link.StatusProcessing, "", "", 0, base.Add(time.Duration(i)*time.Minute))
+			newestID = id
+		}
+
+		first := decodeCall(t, postMCP(t, handler, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_links","arguments":{}}}`, ""))
+		if first.Result.IsError {
+			t.Fatalf("list error: %s", toolText(first.Result.Content))
+		}
+		var page1 listLinksResult
+		decodeRaw(t, first.Result.StructuredContent, &page1)
+		if len(page1.Links) != 10 {
+			t.Fatalf("first page len = %d, want 10", len(page1.Links))
+		}
+		if page1.NextCursor != "2" {
+			t.Fatalf("next_cursor = %q, want 2", page1.NextCursor)
+		}
+		if page1.Links[0].ID != newestID {
+			t.Fatalf("newest id = %q, want %q", page1.Links[0].ID, newestID)
+		}
+		if page1.Links[0].ResourceURI != "linkbook://links/"+newestID {
+			t.Fatalf("resource_uri = %q", page1.Links[0].ResourceURI)
+		}
+
+		second := decodeCall(t, postMCP(t, handler, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_links","arguments":{"cursor":"2","limit":10}}}`, ""))
+		var page2 listLinksResult
+		decodeRaw(t, second.Result.StructuredContent, &page2)
+		if len(page2.Links) != 1 {
+			t.Fatalf("second page len = %d, want 1", len(page2.Links))
+		}
+		if page2.NextCursor != "" {
+			t.Fatalf("last page next_cursor = %q, want empty", page2.NextCursor)
+		}
+
+		badLimit := decodeCall(t, postMCP(t, handler, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_links","arguments":{"limit":3}}}`, ""))
+		if !badLimit.Result.IsError || !strings.Contains(toolText(badLimit.Result.Content), "limit is invalid") {
+			t.Fatalf("limit error = %s", recBody(badLimit, t))
+		}
+
+		cardRec := decodeCall(t, postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_link","arguments":{"id":"%s"}}}`, newestID), ""))
+		if cardRec.Result.IsError {
+			t.Fatalf("get_link error: %s", toolText(cardRec.Result.Content))
+		}
+		var card linkCardResult
+		decodeRaw(t, cardRec.Result.StructuredContent, &card)
+		if card.ID != newestID || card.Generation != 0 || card.ResourceURI != "linkbook://links/"+newestID {
+			t.Fatalf("card = %+v", card)
+		}
+	})
+
+	t.Run("missing_link_is_tool_error", func(t *testing.T) {
+		resetMCPFixtures(t, gdb)
+		owner := registerMCPUser(t, api, users, "mcp-missing@example.com")
+		handler := mcpserver.NewHandler(links, owner.ID)
+
+		got := decodeCall(t, postMCP(t, handler, `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"get_link","arguments":{"id":"550e8400-e29b-41d4-a716-446655440000"}}}`, ""))
+		if got.Error != nil {
+			t.Fatalf("missing link must be a tool error, got %+v", got.Error)
+		}
+		if !got.Result.IsError || !strings.Contains(toolText(got.Result.Content), "link not found") {
+			t.Fatalf("missing link error = %s", toolText(got.Result.Content))
+		}
+	})
+
+	t.Run("retry_generation_and_delete", func(t *testing.T) {
+		resetMCPFixtures(t, gdb)
+		owner := registerMCPUser(t, api, users, "mcp-retry@example.com")
+		handler := mcpserver.NewHandler(links, owner.ID)
+		id := "550e8400-e29b-41d4-a716-446655440201"
+		plantCard(t, gdb, owner.ID, id, "https://example.com/retry", link.StatusError, "", "", 0, time.Now().UTC())
+
+		wrong := decodeCall(t, postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"retry_link","arguments":{"id":"%s","generation":7}}}`, id), ""))
+		if !wrong.Result.IsError || !strings.Contains(toolText(wrong.Result.Content), "generation is invalid") {
+			t.Fatalf("wrong generation = %s", toolText(wrong.Result.Content))
+		}
+
+		ok := decodeCall(t, postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"retry_link","arguments":{"id":"%s","generation":0}}}`, id), ""))
+		if ok.Result.IsError {
+			t.Fatalf("retry error: %s", toolText(ok.Result.Content))
+		}
+		var retried linkCardResult
+		decodeRaw(t, ok.Result.StructuredContent, &retried)
+		if retried.Status != "processing" || retried.Generation != 1 {
+			t.Fatalf("retried card = %+v", retried)
+		}
+
+		notAllowed := decodeCall(t, postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"retry_link","arguments":{"id":"%s","generation":1}}}`, id), ""))
+		if notAllowed.Result.IsError {
+			t.Fatalf("retry while already processing after retry should be idempotent, got %s", toolText(notAllowed.Result.Content))
+		}
+
+		deleted := decodeCall(t, postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"delete_link","arguments":{"id":"%s"}}}`, id), ""))
+		if deleted.Result.IsError {
+			t.Fatalf("delete error: %s", toolText(deleted.Result.Content))
+		}
+		var del deleteLinkResult
+		decodeRaw(t, deleted.Result.StructuredContent, &del)
+		if !del.Deleted || del.ID != id {
+			t.Fatalf("delete result = %+v", del)
+		}
+
+		missing := decodeCall(t, postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"get_link","arguments":{"id":"%s"}}}`, id), ""))
+		if !missing.Result.IsError || !strings.Contains(toolText(missing.Result.Content), "link not found") {
+			t.Fatalf("deleted card still visible: %s", toolText(missing.Result.Content))
+		}
+	})
+
+	t.Run("resource_ready_processing_and_truncate", func(t *testing.T) {
+		resetMCPFixtures(t, gdb)
+		owner := registerMCPUser(t, api, users, "mcp-resource@example.com")
+		handler := mcpserver.NewHandler(links, owner.ID)
+
+		readyID := "550e8400-e29b-41d4-a716-446655440301"
+		plantCard(t, gdb, owner.ID, readyID, "https://example.com/ready", link.StatusReady, "Ready title", "<p>Saved article text for the resource.</p>", 0, time.Now().UTC())
+		processingID := "550e8400-e29b-41d4-a716-446655440302"
+		plantCard(t, gdb, owner.ID, processingID, "https://example.com/processing", link.StatusProcessing, "", "", 0, time.Now().UTC())
+		longID := "550e8400-e29b-41d4-a716-446655440303"
+		plantCard(t, gdb, owner.ID, longID, "https://example.com/long", link.StatusReady, "Long title", "<p>"+strings.Repeat("word ", 9000)+"</p>", 0, time.Now().UTC())
+
+		templates := postMCP(t, handler, `{"jsonrpc":"2.0","id":14,"method":"resources/templates/list","params":{}}`, "")
+		if templates.Code != http.StatusOK {
+			t.Fatalf("templates status = %d, body = %s", templates.Code, templates.Body.String())
+		}
+		if !strings.Contains(templates.Body.String(), "linkbook://links/{id}") {
+			t.Fatalf("templates body = %s", templates.Body.String())
+		}
+
+		ready := postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":15,"method":"resources/read","params":{"uri":"linkbook://links/%s"}}`, readyID), "")
+		var readyBody resourceReadResponse
+		decodeJSON(t, ready.Body, &readyBody)
+		if readyBody.Error != nil {
+			t.Fatalf("ready resource error: %+v body=%s", readyBody.Error, ready.Body.String())
+		}
+		if len(readyBody.Result.Contents) == 0 || !strings.Contains(readyBody.Result.Contents[0].Text, "Saved article text for the resource.") {
+			t.Fatalf("ready resource = %s", ready.Body.String())
+		}
+		if !strings.Contains(readyBody.Result.Contents[0].Text, "# Ready title") {
+			t.Fatalf("ready resource missing title: %s", readyBody.Result.Contents[0].Text)
+		}
+
+		processing := postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":16,"method":"resources/read","params":{"uri":"linkbook://links/%s"}}`, processingID), "")
+		var processingBody resourceReadResponse
+		decodeJSON(t, processing.Body, &processingBody)
+		if processingBody.Error == nil || !strings.Contains(processingBody.Error.Message, "not processed yet") {
+			t.Fatalf("processing resource = %s", processing.Body.String())
+		}
+
+		long := postMCP(t, handler, fmt.Sprintf(`{"jsonrpc":"2.0","id":17,"method":"resources/read","params":{"uri":"linkbook://links/%s"}}`, longID), "")
+		var longBody resourceReadResponse
+		decodeJSON(t, long.Body, &longBody)
+		if longBody.Error != nil {
+			t.Fatalf("long resource error: %+v", longBody.Error)
+		}
+		if len(longBody.Result.Contents) == 0 || !strings.Contains(longBody.Result.Contents[0].Text, "Article truncated") {
+			t.Fatalf("long resource missing truncate note: %s", long.Body.String())
+		}
+	})
+
 	t.Run("origin_forbidden", func(t *testing.T) {
 		resetMCPFixtures(t, gdb)
 		owner := registerMCPUser(t, api, users, "mcp-origin@example.com")
 		handler := mcpserver.NewHandler(links, owner.ID)
 
-		rec := postMCP(t, handler, `{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{}}`, "http://localhost:3000")
+		rec := postMCP(t, handler, `{"jsonrpc":"2.0","id":18,"method":"tools/list","params":{}}`, "http://localhost:3000")
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 	})
 }
 
-type mcpResponse struct {
+type toolsListResponse struct {
 	Error  *mcpError `json:"error"`
 	Result struct {
 		Tools []struct {
-			Name string `json:"name"`
+			Name         string          `json:"name"`
+			Description  string          `json:"description"`
+			OutputSchema json.RawMessage `json:"outputSchema"`
+			Annotations  toolAnnotations `json:"annotations"`
 		} `json:"tools"`
-		IsError           bool `json:"isError"`
-		StructuredContent struct {
-			ID     string `json:"id"`
-			URL    string `json:"url"`
-			Status string `json:"status"`
-		} `json:"structuredContent"`
-		Content []struct {
-			Type string `json:"type"`
+	} `json:"result"`
+}
+
+type toolAnnotations struct {
+	ReadOnlyHint    bool  `json:"readOnlyHint"`
+	DestructiveHint *bool `json:"destructiveHint"`
+	OpenWorldHint   *bool `json:"openWorldHint"`
+}
+
+type callResponse struct {
+	Error  *mcpError `json:"error"`
+	Result struct {
+		IsError           bool            `json:"isError"`
+		StructuredContent json.RawMessage `json:"structuredContent"`
+		Content           []contentItem   `json:"content"`
+	} `json:"result"`
+}
+
+type contentItem struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type saveLinkResult struct {
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Status string `json:"status"`
+}
+
+type listLinksResult struct {
+	Links []struct {
+		ID          string `json:"id"`
+		ResourceURI string `json:"resource_uri"`
+	} `json:"links"`
+	NextCursor string `json:"next_cursor"`
+}
+
+type linkCardResult struct {
+	ID          string `json:"id"`
+	Status      string `json:"status"`
+	Generation  int    `json:"generation"`
+	ResourceURI string `json:"resource_uri"`
+}
+
+type deleteLinkResult struct {
+	ID      string `json:"id"`
+	Deleted bool   `json:"deleted"`
+}
+
+type resourceReadResponse struct {
+	Error  *mcpError `json:"error"`
+	Result struct {
+		Contents []struct {
 			Text string `json:"text"`
-		} `json:"content"`
+		} `json:"contents"`
 	} `json:"result"`
 }
 
@@ -167,6 +396,27 @@ func registerMCPUser(t *testing.T, api http.Handler, users *user.Service, email 
 	return owner
 }
 
+func plantCard(t *testing.T, gdb *gorm.DB, userID, id, rawURL, status, title, html string, retryCount int, created time.Time) {
+	t.Helper()
+	row := link.Link{
+		ID:             id,
+		UserID:         userID,
+		URL:            rawURL,
+		NormalizedURL:  rawURL,
+		Status:         status,
+		Title:          title,
+		ContentHTML:    html,
+		Domain:         "example.com",
+		RetryCount:     retryCount,
+		ReadingMinutes: 1,
+		CreatedAt:      created,
+		UpdatedAt:      created,
+	}
+	if err := gdb.Create(&row).Error; err != nil {
+		t.Fatalf("plant card: %v", err)
+	}
+}
+
 func postMCP(t *testing.T, handler http.Handler, body, origin string) *httptest.ResponseRecorder {
 	t.Helper()
 
@@ -188,10 +438,24 @@ func decodeJSON(t *testing.T, body io.Reader, dest any) {
 	}
 }
 
-func toolText(content []struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-}) string {
+func decodeCall(t *testing.T, rec *httptest.ResponseRecorder) callResponse {
+	t.Helper()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var got callResponse
+	decodeJSON(t, rec.Body, &got)
+	return got
+}
+
+func decodeRaw(t *testing.T, raw json.RawMessage, dest any) {
+	t.Helper()
+	if err := json.Unmarshal(raw, dest); err != nil {
+		t.Fatalf("decode structured content: %v raw=%s", err, string(raw))
+	}
+}
+
+func toolText(content []contentItem) string {
 	parts := make([]string, 0, len(content))
 	for _, item := range content {
 		if item.Text != "" {
@@ -199,4 +463,17 @@ func toolText(content []struct {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+func recBody(got callResponse, t *testing.T) string {
+	t.Helper()
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal call: %v", err)
+	}
+	return string(raw)
+}
+
+func boolPtr(v bool) *bool {
+	return &v
 }

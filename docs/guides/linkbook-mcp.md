@@ -1,6 +1,6 @@
 # MCP Linkbook
 
-Первый контур MCP уже в API: маршрут `/mcp` и инструмент `save_link`. Остальной набор из презентаций еще черновик. После следующих заданий гайд дополним: авторизация токеном и схемы следующих tools.
+MCP в API отдает маршрут `/mcp`, пять инструментов библиотеки и ресурс статьи `linkbook://links/{id}`. Авторизация пока временная: все вызовы идут от пользователя из `MCP_DEV_USER_EMAIL`.
 
 Библиотека человеку доступна через UI и HTTP API. Агенту - `POST /mcp`. В беклоге полный доступ это [B-33](../backlog.md).
 
@@ -14,7 +14,7 @@ MCP-сервер и MCP-клиент - разные роли. Сервер в Li
 | curl, Postman, MCP Inspector | MCP-клиенты для ручной проверки | работают без конфига Grok/Cursor |
 | Grok / Cursor | MCP-клиент агента | проектный сервер `linkbook` в `.cursor/mcp.json` |
 
-`grok mcp list` показывает только клиентский конфиг агента. Пустой список не значит, что `/mcp` выключен: Inspector и Postman к серверу все равно подключатся. Чтобы агент сам вызвал `save_link`, сервер нужно явно добавить в конфиг клиента.
+`grok mcp list` показывает только клиентский конфиг агента. Пустой список не значит, что `/mcp` выключен: Inspector и Postman к серверу все равно подключатся. Чтобы агент сам вызвал инструменты Linkbook, сервер нужно явно добавить в конфиг клиента.
 
 ## Как включить `/mcp`
 
@@ -35,22 +35,38 @@ curl -s http://localhost:8080/mcp \
   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}"
 ```
 
-## `save_link`
+## Инструменты
 
-Пишущий инструмент, аналог `POST /api/links`. Сохраняет URL в библиотеку текущего MCP-пользователя через тот же `link.Service`.
+Все инструменты - тонкие обертки над тем же `link.Service`, что и HTTP API. Ошибки, которые модель может исправить, приходят как `isError: true` с понятным текстом.
 
-| Поле | Что значит |
-| --- | --- |
-| аргумент `url` | HTTP или HTTPS адрес. Обязательный |
-| успех | `id`, нормализованный `url`, `status` (`processing` сразу после сохранения) |
-| невалидный URL | ошибка инструмента: `isError: true` и текст, чтобы модель могла исправить адрес |
-| повтор того же нормализованного URL | тоже `isError`, в тексте id уже сохраненной карточки |
+| Инструмент | Вход | Успех | Аннотации |
+| --- | --- | --- | --- |
+| `save_link` | `url` | `id`, нормализованный `url`, `status` | пишет, не разрушает, не open world |
+| `list_links` | `cursor`, `limit` | `links` с `resource_uri`, `next_cursor` | только чтение |
+| `get_link` | `id` | карточка со `status`, `generation` и `resource_uri` | только чтение |
+| `retry_link` | `id`, `generation` из `get_link` | карточка снова в `processing` | пишет, не разрушает, не open world |
+| `delete_link` | `id` | `id`, `deleted: true` | разрушающий |
+
+`list_links` переиспользует страницу библиотеки: пустой `cursor` - первая страница, размер всегда 10. `limit`, если передан, тоже должен быть 10. `generation` - текущий цикл обработки карточки. HTML статьи инструмент не отдает: текст читается ресурсом.
+
+Типичные исправимые ошибки: невалидный URL, нет такой ссылки, неверный `generation`, retry не из `error`, статья еще не обработана.
 
 ```bash
 curl -s http://localhost:8080/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
   -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"save_link\",\"arguments\":{\"url\":\"https://example.com/article\"}}}"
+```
+
+## Ресурс статьи
+
+Шаблон URI: `linkbook://links/{id}`. `resources/read` возвращает markdown сохраненной статьи. Если карточка еще `processing` или `error`, чтение дает понятную ошибку. Текст длиннее 32768 байт обрезается, в конце будет пометка что статья длиннее.
+
+```bash
+curl -s http://localhost:8080/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/templates/list\",\"params\":{}}"
 ```
 
 ## Проверить руками в Postman
@@ -62,8 +78,9 @@ curl -s http://localhost:8080/mcp \
 1. Включи `/mcp`: зарегистрируй пользователя, пропиши его email в `MCP_DEV_USER_EMAIL`, перезапусти `api`.
 2. В Team Workspace открой коллекцию **Linkbook MCP** или создай новый MCP request.
 3. Транспорт - HTTP, URL - `http://localhost:8080/mcp`.
-4. Нажми **Load capabilities**, открой вкладку **Tools**, выбери `save_link` и задай аргумент `url`.
-5. Заголовок `Origin` не ставь: сервер на любой `Origin` отвечает `403`.
+4. Нажми **Load capabilities**, открой вкладку **Tools**. Там должны быть `save_link`, `list_links`, `get_link`, `retry_link` и `delete_link`.
+5. На вкладке **Resources** должен быть шаблон `linkbook://links/{id}`. Готовую статью можно прочитать по URI из `resource_uri`.
+6. Заголовок `Origin` не ставь: сервер на любой `Origin` отвечает `403`.
 
 ## Проверить руками в MCP Inspector
 
@@ -81,14 +98,16 @@ npx @modelcontextprotocol/inspector --server-url http://localhost:8080/mcp --tra
 3. Открой URL из вывода Inspector: в нем одноразовый токен. Адрес `http://127.0.0.1:6274` без токена не подходит.
 4. Запуск с `--server-url` добавляет сервер только на эту сессию, список read-only. Включи переключатель у `localhost:8080`. Если Inspector стартовал без URL, добавь сервер: транспорт Streamable HTTP, URL `http://localhost:8080/mcp`.
 5. Заголовок `Origin` не ставь. Protocol Era сначала оставь `legacy`: так же начинает Cursor.
-6. После Connected открой вкладку **Tools**. Сейчас там один инструмент `save_link` с обязательным `url`.
+6. После Connected открой вкладку **Tools**. Там пять инструментов: `save_link`, `list_links`, `get_link`, `retry_link` и `delete_link`.
 7. Вызови `save_link`:
    - новый HTTP или HTTPS URL - успех: `id`, нормализованный `url`, `status: processing`;
    - `not-a-url` - Tool Error и текст `url is invalid: send an http or https URL`;
    - повтор того же нормализованного URL - Tool Error и id уже сохраненной карточки.
-8. Когда проверка закончена, останови Inspector: в том же терминале нажми `Ctrl+C`. Веб-клиент сам не завершается: это локальный сервер на `127.0.0.1:6274`. Пока процесс жив, терминал ждет и это нормально. После остановки UI больше не открывается.
+8. Вызови `list_links` и `get_link` по сохраненному id. В карточке должны быть `status`, `generation` и `resource_uri`.
+9. Открой вкладку **Resources**, прочитай `linkbook://links/{id}`. Пока статья не `ready`, Inspector покажет ошибку что обработка еще не закончена. После `ready` ресурс вернет markdown.
+10. Когда проверка закончена, останови Inspector: в том же терминале нажми `Ctrl+C`. Веб-клиент сам не завершается: это локальный сервер на `127.0.0.1:6274`. Пока процесс жив, терминал ждет и это нормально. После остановки UI больше не открывается.
 
-Карточка появится в библиотеке пользователя из `MCP_DEV_USER_EMAIL` на `http://localhost:3000`. Вкладки Resources, Prompts и Tasks для текущего сервера пустые: в коде пока только `save_link`.
+Карточка появится в библиотеке пользователя из `MCP_DEV_USER_EMAIL` на `http://localhost:3000`. Вкладки Prompts и Tasks для текущего сервера пустые.
 
 По желанию переподключись с Protocol Era `auto` или `modern`: сервер stateless, SDK принимает и старый `initialize`, и `2026-07-28`.
 
@@ -97,6 +116,7 @@ npx @modelcontextprotocol/inspector --server-url http://localhost:8080/mcp --tra
 ```bash
 npx @modelcontextprotocol/inspector --cli http://localhost:8080/mcp --method tools/list
 npx @modelcontextprotocol/inspector --cli http://localhost:8080/mcp --method tools/call --tool-name save_link --tool-arg url=https://example.com/article
+npx @modelcontextprotocol/inspector --cli http://localhost:8080/mcp --method resources/templates/list
 ```
 
 CLI после ответа сам выходит. `Ctrl+C` нужен только веб-клиенту.
@@ -110,7 +130,7 @@ CLI после ответа сам выходит. `Ctrl+C` нужен толь�
 
 ## Подключить Grok и Cursor
 
-Агент не находит `/mcp` сам. Пока сервер не записан в конфиг клиента, `save_link` в чат не попадает.
+Агент не находит `/mcp` сам. Пока сервер не записан в конфиг клиента, инструменты Linkbook в чат не попадают.
 
 В репозитории уже есть проектный конфиг [`.cursor/mcp.json`](../../.cursor/mcp.json):
 
@@ -142,7 +162,7 @@ grok mcp doctor linkbook
 grok mcp list-tools linkbook
 ```
 
-`list` должен показать `linkbook`. `doctor` проверяет соединение, `list-tools` - что доступен `save_link`. API должен быть поднят, `/mcp` включен.
+`list` должен показать `linkbook`. `doctor` проверяет соединение, `list-tools` - что доступны пять инструментов библиотеки. API должен быть поднят, `/mcp` включен.
 
 Grok стартует проектный MCP только в доверенной папке. Если `doctor` пишет `folder untrusted`, один раз выполни `grok --trust mcp doctor linkbook`. После смены конфига открой новый чат: текущая сессия старый список tools может не подхватить.
 
@@ -211,7 +231,7 @@ linkbook://links/{id}
 2. Изучить: "Прочитай мои статьи про очереди и сравни подходы".
 3. Разобрать: "Найди упавшие обработки и перезапусти те, что можно".
 
-В HTTP API уже есть действия, которых в этом списке нет: просмотр карточки, пометка "прочитано", фильтры списка. В черновик MCP они не входят, пока следующая постановка их не добавит.
+В HTTP API уже есть действия, которых в этом списке нет: просмотр карточки, пометка "прочитано", фильтры списка. В MCP они не входят, пока следующая постановка их не добавит.
 
 ## Методы протокола
 
@@ -231,7 +251,7 @@ linkbook://links/{id}
 
 Транспорт для Linkbook - Streamable HTTP: сервис уже в сети, пользователей много, stdio подошел бы только локальной утилите на одной машине.
 
-Адрес из презентации для Codex: `http://localhost:8080/mcp`. Тот же URL подходит Grok: `grok mcp doctor linkbook` проходит handshake и видит `save_link`.
+Адрес из презентации для Codex: `http://localhost:8080/mcp`. Тот же URL подходит Grok: `grok mcp doctor linkbook` проходит handshake и видит инструменты библиотеки.
 
 ## Границы доверия
 
@@ -242,11 +262,9 @@ linkbook://links/{id}
 
 Как пользователь выдает токен агенту, в B-33 еще не решено. Сейчас API принимает cookie или Bearer серверной сессии. Для MCP презентация говорит про токен на пользователя. Какой именно секрет, срок жизни и можно ли его отозвать, в следующих заданиях.
 
-## Что этот черновик пока не закрывает
+## Что этот контур пока не закрывает
 
-- `list_links`, `get_link`, `retry_link`, `delete_link` и ресурс статьи;
-- фильтры, пагинация и состав полей списка и карточки;
-- будет ли `get_link` отдавать HTML или агенту достаточно ресурса с текстом статьи;
+- фильтры списка, как в HTTP API;
 - выдача и отзыв пользовательского токена вместо `MCP_DEV_USER_EMAIL`;
 - публичный URL `/mcp` после деплоя, см. [B-57](../backlog.md);
 - dual-era совместимость с Cursor в редакторе: Grok CLI уже проходит handshake;
