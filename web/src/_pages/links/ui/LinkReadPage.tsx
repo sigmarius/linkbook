@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError } from "@/shared/api";
@@ -10,7 +9,7 @@ import {
   pathAfterClosedScreenLostSession,
   useCurrentUser,
 } from "@/shared/auth";
-import { BrandMark } from "@/shared/ui";
+import { FieldMessage, PageHeader, TextLink } from "@/shared/ui";
 import { getLink, recordLinkView } from "../api/links";
 import {
   articleHTMLForReading,
@@ -192,12 +191,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   if (!hydrated || !session) {
     return (
       <div className="flex min-h-full flex-1 flex-col">
-        <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-          <BrandMark />
-          <p className="text-sm text-muted">Личная библиотека ссылок</p>
-        </header>
+        <PageHeader />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-16">
-          <p className="text-sm text-muted">Загружаю статью...</p>
+          <FieldMessage>Загружаю статью...</FieldMessage>
         </main>
       </div>
     );
@@ -216,7 +212,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     ? `Удалить ${card.title?.trim() || card.url}`
     : "Удалить";
   const retryClassName =
-    "text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+    "text-sm font-medium text-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
   const original = card ? readingOriginalAction(card.url) : null;
   const relativeSaved = card ? formatSavedRelative(card.created_at) : "";
   const exactSaved = card ? formatSavedExact(card.created_at) : "";
@@ -236,15 +232,17 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-        <BrandMark href={listHref} />
-        <div className="flex min-w-0 items-center gap-3">
-          <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
-            {session.email}
-          </p>
-          <SignedInAccountLinks />
-        </div>
-      </header>
+      <PageHeader
+        brandHref={listHref}
+        aside={
+          <div className="flex min-w-0 items-center gap-3">
+            <p className="max-w-[40%] truncate text-sm text-text-muted sm:max-w-none">
+              {session.email}
+            </p>
+            <SignedInAccountLinks />
+          </div>
+        }
+      />
 
       <main
         className={`mx-auto flex w-full flex-1 flex-col gap-8 px-6 py-10 sm:py-14 ${
@@ -257,12 +255,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href={listHref}
-            className="text-sm text-muted underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
+          <TextLink href={listHref} tone="muted">
             К списку
-          </Link>
+          </TextLink>
           {card ? (
             <DeleteLinkButton
               id={card.id}
@@ -276,45 +271,36 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
         </div>
 
         {loadError ? (
-          <p role="alert" className="text-sm text-danger">
+          <FieldMessage tone="error" role="alert">
             {loadError}
-          </p>
+          </FieldMessage>
         ) : null}
 
-        {loading ? (
-          <p className="text-sm text-muted">Загружаю статью...</p>
-        ) : null}
+        {loading ? <FieldMessage>Загружаю статью...</FieldMessage> : null}
 
         {card && original ? (
           <div className="flex flex-col gap-3">
-            <p className="break-all text-sm leading-6 text-foreground">
-              {card.url}
-            </p>
-            <a
-              href={original.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={retryClassName}
-            >
+            <p className="break-all text-sm leading-6 text-text">{card.url}</p>
+            <TextLink href={original.href} external>
               {original.label}
-            </a>
-            <p className="text-sm text-muted">
+            </TextLink>
+            <p className="text-sm text-text-muted">
               <time dateTime={card.created_at} title={exactSaved}>
                 {relativeSaved}
               </time>
             </p>
-            <p className="text-sm text-muted">
+            <p className="text-sm text-text-muted">
               {formatViewCount(card.view_count)}
             </p>
             {readingTime ? (
-              <p className="text-sm text-muted">{readingTime}</p>
+              <p className="text-sm text-text-muted">{readingTime}</p>
             ) : null}
             {readingReady ? (
               <>
                 <ReadMarkToggle
                   id={card.id}
                   read={card.read}
-                  className="text-sm font-medium text-foreground"
+                  className="text-sm font-medium text-text"
                   onChanged={(updated) => {
                     setCard((current) =>
                       current && current.id === updated.id
@@ -338,7 +324,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
 
         {card && readingReady ? (
           <article className="flex flex-col gap-6">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+            <h1 className="text-3xl font-semibold tracking-tight text-text sm:text-4xl">
               {title}
             </h1>
             {html ? (
@@ -348,9 +334,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
                 dangerouslySetInnerHTML={{ __html: html }}
               />
             ) : (
-              <p className="text-sm text-muted">
-                Текст статьи пока недоступен.
-              </p>
+              <FieldMessage>Текст статьи пока недоступен.</FieldMessage>
             )}
           </article>
         ) : null}
@@ -358,14 +342,12 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
         {card && !readingReady ? (
           <section className="flex flex-col gap-4">
             <p
-              className="text-xs font-medium tracking-[0.14em] text-muted uppercase"
+              className="text-xs font-medium tracking-[0.14em] text-text-muted uppercase"
               role={card.status === "error" ? "alert" : undefined}
             >
               {unavailableLabel}
             </p>
-            <p className="text-sm text-muted">
-              Чистый текст статьи пока недоступен.
-            </p>
+            <FieldMessage>Чистый текст статьи пока недоступен.</FieldMessage>
             {cardCanRetry(card.status) ? (
               <RetryLinkButton
                 id={card.id}

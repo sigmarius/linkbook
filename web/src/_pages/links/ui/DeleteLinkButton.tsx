@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@/shared/api";
 import { dropBrowserSessionAfterAuthFailure } from "@/shared/auth";
-import { Button } from "@/shared/ui";
+import { Button, FieldMessage } from "@/shared/ui";
 import { deleteLink } from "../api/links";
 
 type DeleteLinkButtonProps = {
@@ -53,10 +53,10 @@ export function DeleteLinkButton({
     <div className="flex flex-col items-end gap-1">
       <Button
         type="button"
-        variant="ghost"
+        variant="danger"
         disabled={pending}
         aria-label={label}
-        className="h-11 min-w-11 px-3 text-danger hover:underline"
+        className="h-11 min-w-11 px-3"
         onClick={() => {
           void onClick();
         }}
@@ -64,9 +64,9 @@ export function DeleteLinkButton({
         {pending ? "Удаляю..." : "Удалить"}
       </Button>
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <FieldMessage tone="error" role="alert">
           {error}
-        </p>
+        </FieldMessage>
       ) : null}
     </div>
   );

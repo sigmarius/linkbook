@@ -7,7 +7,7 @@ import {
   pathAfterClosedScreenLostSession,
   useCurrentUser,
 } from "@/shared/auth";
-import { BrandMark } from "@/shared/ui";
+import { PageHeader } from "@/shared/ui";
 import { PasswordChangeForm } from "./PasswordChangeForm";
 
 /** Kept for the public page export; `/password` now redirects to `/profile`. */
@@ -27,12 +27,9 @@ export function PasswordChangePage() {
   if (!hydrated || !session) {
     return (
       <div className="flex min-h-full flex-1 flex-col">
-        <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-          <BrandMark />
-          <p className="text-sm text-muted">Личная библиотека ссылок</p>
-        </header>
+        <PageHeader />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-16">
-          <p className="text-sm text-muted">Загружаю страницу...</p>
+          <p className="text-sm text-text-muted">Загружаю страницу...</p>
         </main>
       </div>
     );
@@ -40,15 +37,16 @@ export function PasswordChangePage() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-        <BrandMark />
-        <div className="flex min-w-0 items-center gap-3">
-          <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
-            {session.email}
-          </p>
-          <SignedInAccountLinks />
-        </div>
-      </header>
+      <PageHeader
+        aside={
+          <div className="flex min-w-0 items-center gap-3">
+            <p className="max-w-[40%] truncate text-sm text-text-muted sm:max-w-none">
+              {session.email}
+            </p>
+            <SignedInAccountLinks />
+          </div>
+        }
+      />
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 py-10 sm:py-14">
         <PasswordChangeForm />

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { BrandMark } from "@/shared/ui";
+import { PageHeader } from "@/shared/ui";
 import { LinksPage } from "@/_pages/links";
 
 type LinksRouteProps = {
@@ -38,12 +38,9 @@ async function Links({ searchParams }: LinksRouteProps) {
 function LinksFallback() {
   return (
     <div className="flex min-h-full flex-1 flex-col" aria-busy="true">
-      <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
-        <BrandMark />
-        <p className="text-sm text-muted">Личная библиотека ссылок</p>
-      </header>
+      <PageHeader />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-16">
-        <p className="text-sm text-muted">Загружаю список...</p>
+        <p className="text-sm text-text-muted">Загружаю список...</p>
       </main>
     </div>
   );
