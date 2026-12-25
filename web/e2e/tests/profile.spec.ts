@@ -49,7 +49,7 @@ test.describe("profile mcp tokens", () => {
       page.getByRole("button", { name: "Создать MCP-токен" }),
     ).toBeDisabled();
     await expect(
-      page.getByText("Токен создан. Сохраните его сейчас."),
+      page.getByText("Токен создан. Сохрани его сейчас."),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Скопировать" }).click();

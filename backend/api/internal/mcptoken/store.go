@@ -48,15 +48,21 @@ func (s *Store) Create(userID string) (Created, error) {
 		ExpiresAt:  now.Add(TTL),
 		CreatedAt:  now,
 	}
-	if err := s.db.Create(&row).Error; err != nil {
-		return Created{}, fmt.Errorf("create mcp token: %w", err)
+	// Prefix is the first 8 chars of the generated id, so insert and prefix
+	// update stay in one transaction: a failed prefix write must not leave a live token.
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&row).Error; err != nil {
+			return fmt.Errorf("create mcp token: %w", err)
+		}
+		prefix := displayPrefix(row.ID)
+		if err := tx.Model(&row).Update("token_prefix", prefix).Error; err != nil {
+			return fmt.Errorf("store mcp token prefix: %w", err)
+		}
+		row.TokenPrefix = prefix
+		return nil
+	}); err != nil {
+		return Created{}, err
 	}
-
-	prefix := displayPrefix(row.ID)
-	if err := s.db.Model(&row).Update("token_prefix", prefix).Error; err != nil {
-		return Created{}, fmt.Errorf("store mcp token prefix: %w", err)
-	}
-	row.TokenPrefix = prefix
 	return Created{Raw: raw, Token: row}, nil
 }
 

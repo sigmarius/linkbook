@@ -65,7 +65,7 @@ export function MCPTokensPanel({ onAuthLost }: MCPTokensPanelProps) {
     try {
       const created = await createMCPToken();
       setIssuedToken(created.token);
-      setStatus("Токен создан. Сохраните его сейчас.");
+      setStatus("Токен создан. Сохрани его сейчас.");
       await refreshList();
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 401) {
@@ -122,11 +122,11 @@ export function MCPTokensPanel({ onAuthLost }: MCPTokensPanelProps) {
           MCP-токены
         </h2>
         <p className="max-w-xl text-sm leading-6 text-muted">
-          Подключите агента к своей библиотеке. Токен дает доступ к чтению,
+          Подключи агента к своей библиотеке. Токен дает доступ к чтению,
           сохранению и удалению ссылок до отзыва.
         </p>
         <p className="max-w-xl text-sm leading-6 text-muted">
-          Адрес сервера: {mcpServerURL}. Передавайте токен в заголовке
+          Адрес сервера: {mcpServerURL}. Передавай токен в заголовке
           Authorization: Bearer &lt;токен&gt;.
         </p>
       </div>
@@ -144,11 +144,11 @@ export function MCPTokensPanel({ onAuthLost }: MCPTokensPanelProps) {
       {issuedToken ? (
         <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-foreground/15 bg-white px-4 py-4">
           <h3 className="text-base font-semibold text-foreground">
-            Сохраните токен - он показывается один раз
+            Сохрани токен - он показывается один раз
           </h3>
           <p className="text-sm leading-6 text-muted">
             После закрытия или обновления страницы посмотреть его снова нельзя.
-            Не передавайте токен другим людям.
+            Не передавай токен другим людям.
           </p>
           <label className="flex flex-col gap-2 text-sm font-medium text-foreground">
             Новый MCP-токен

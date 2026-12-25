@@ -214,6 +214,38 @@ func TestMCPTokenCSRF(t *testing.T) {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 	})
+
+	t.Run("cookie_cross_site_revoke_rejected", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		login := loginAccount(t, handler, "mcp-csrf-revoke@example.com")
+
+		createReq := httptest.NewRequest(http.MethodPost, mcpTokensPath, nil)
+		createReq.Header.Set("Origin", webOrigin)
+		createReq.Header.Set("Sec-Fetch-Site", "same-origin")
+		createReq.AddCookie(login.cookie)
+		createRec := httptest.NewRecorder()
+		handler.ServeHTTP(createRec, createReq)
+		if createRec.Code != http.StatusCreated {
+			t.Fatalf("create status = %d, body = %s", createRec.Code, createRec.Body.String())
+		}
+		var created mcpTokenItem
+		decodeJSON(t, createRec.Body, &created)
+
+		req := httptest.NewRequest(http.MethodDelete, mcpTokensPath+"/"+created.ID, nil)
+		req.Header.Set("Origin", "https://evil.example")
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		req.AddCookie(login.cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		assertError(t, rec, http.StatusForbidden, "csrf_rejected")
+
+		listRec := getMCPTokens(t, handler, login.token)
+		var listed mcpTokenList
+		decodeJSON(t, listRec.Body, &listed)
+		if len(listed.Tokens) != 1 || listed.Tokens[0].ID != created.ID {
+			t.Fatalf("token after csrf revoke = %+v, want still active", listed.Tokens)
+		}
+	})
 }
 
 func TestPasswordChangeKeepsMCPTokens(t *testing.T) {

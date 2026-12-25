@@ -393,6 +393,45 @@ func TestMCPRequiresPersonalToken(t *testing.T) {
 		if len(page.Links) != 0 {
 			t.Fatalf("other user list len = %d, want 0", len(page.Links))
 		}
+
+		if err := gdb.Model(&link.Link{}).Where("id = ?", out.ID).Updates(map[string]any{
+			"status":       link.StatusReady,
+			"title":        "Owner article",
+			"content_html": "<p>Secret article text.</p>",
+		}).Error; err != nil {
+			t.Fatalf("mark owner card ready: %v", err)
+		}
+		foreignResource := postMCP(t, otherHandler, otherToken, fmt.Sprintf(`{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"linkbook://links/%s"}}`, out.ID), "")
+		var foreignBody resourceReadResponse
+		decodeJSON(t, foreignResource.Body, &foreignBody)
+		if foreignBody.Error == nil || !strings.Contains(foreignBody.Error.Message, "link not found") {
+			t.Fatalf("foreign resource = %s", foreignResource.Body.String())
+		}
+		if strings.Contains(foreignResource.Body.String(), "Secret article text.") {
+			t.Fatal("foreign resource leaked owner article text")
+		}
+	})
+
+	t.Run("database_error_is_internal", func(t *testing.T) {
+		resetMCPFixtures(t, gdb)
+		owner := registerMCPUser(t, api, users, "mcp-db-error@example.com")
+		handler, mcpToken := mcpClient(t, gdb, links, owner)
+		if err := gdb.Exec("ALTER TABLE mcp_tokens RENAME TO mcp_tokens_unavailable").Error; err != nil {
+			t.Fatalf("hide mcp_tokens: %v", err)
+		}
+		t.Cleanup(func() {
+			if err := gdb.Exec("ALTER TABLE mcp_tokens_unavailable RENAME TO mcp_tokens").Error; err != nil {
+				t.Errorf("restore mcp_tokens: %v", err)
+			}
+		})
+
+		rec := postMCP(t, handler, mcpToken, listBody, "")
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500; body = %s", rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "unauthorized") {
+			t.Fatalf("database error looked like a bad token: %s", rec.Body.String())
+		}
 	})
 
 	t.Run("successful_call_sets_last_used_at", func(t *testing.T) {

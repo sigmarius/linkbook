@@ -3,6 +3,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -108,12 +109,17 @@ func rejectBrowserOrigin(next http.Handler) http.Handler {
 
 // requireMCPToken accepts only a live personal MCP token in Authorization: Bearer.
 // Missing, unknown, expired, revoked, and session secrets all get the same 401.
+// A store failure that is not an invalid token is 500, same as HTTP session auth.
 func requireMCPToken(tokens *mcptoken.Store, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := mcpBearerToken(r.Header.Get("Authorization"))
 		userID, tokenID, err := tokens.Authenticate(raw)
 		if err != nil {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			if errors.Is(err, mcptoken.ErrInvalid) {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 		log.Printf("mcp: token %s", tokenID)
