@@ -59,7 +59,13 @@ export function HomeSystemChecks() {
         <Eyebrow as="h2" id="system-checks-heading">
           Системные проверки
         </Eyebrow>
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <ul
+          className={
+            checks.length === 3
+              ? "grid grid-cols-1 gap-3 sm:grid-cols-3"
+              : "grid grid-cols-1 gap-3 sm:grid-cols-2"
+          }
+        >
           {checks.map((check) => (
             <li key={check.href}>
               {check.external ? (

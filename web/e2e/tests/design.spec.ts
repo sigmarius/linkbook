@@ -20,6 +20,9 @@ test.describe("design", () => {
       page.getByRole("heading", { level: 2, name: "Базовые компоненты" }),
     ).toBeVisible();
 
+    await expect(
+      page.getByText("Страница открывается только в next dev."),
+    ).toBeVisible();
     await expect(page.getByText("Manrope")).toBeVisible();
     await expect(page.getByRole("button", { name: "Основная" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Опасная" })).toBeVisible();

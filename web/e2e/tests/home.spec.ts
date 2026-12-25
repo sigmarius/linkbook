@@ -18,6 +18,7 @@ test.describe("home", () => {
     const design = checks.getByRole("link", { name: /Дизайн-система/ });
     await expect(design).toHaveAttribute("href", "/design");
     await expect(design).not.toHaveAttribute("target", "_blank");
+    await expect(checks.getByRole("listitem")).toHaveCount(3);
   });
 
   test("opens the design system from the home checks", async ({ page }) => {

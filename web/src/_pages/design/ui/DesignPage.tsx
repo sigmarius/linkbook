@@ -71,7 +71,7 @@ export function DesignPage() {
           </h1>
           <p className="max-w-2xl text-base leading-7 text-text-muted">
             Цвета, шрифты, размеры текста и базовые компоненты Linkbook.
-            Страница открывается только в `next dev`.
+            Страница открывается только в next dev.
           </p>
         </div>
 
