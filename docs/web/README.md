@@ -26,6 +26,8 @@ Next.js App Router + TypeScript + Tailwind. Структура кода - Featur
 
 В Compose у `web` включен `WATCHPACK_POLLING=true`: Next в Docker Desktop на Windows опрашивает исходники раз в секунду, потому что bind mount часто не присылает события изменения файлов. Turbopack сам эту переменную не читает, интервал задан в `next.config.ts`.
 
+Кэш Next лежит в томе `web_next` и не следует за git. При старте контейнер очищает `/app/.next/dev` и `/app/.next/cache`, а постоянный dev-кэш Turbopack выключен в `next.config.ts`. Иначе после checkout или рестарта страница может открыться с новой разметкой и старым CSS. Первый заход после старта компилируется заново.
+
 `API_URL` и rewrite в `next.config.ts` читаются при старте Next. После изменения `API_URL`, rewrite или структуры `app/` пересоздай контейнер web, иначе можно поймать старый бандл:
 
 ```bash

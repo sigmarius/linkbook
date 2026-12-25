@@ -67,6 +67,14 @@ services:
       - ./web:/app
       - web_node_modules:/app/node_modules
       - web_next:/app/.next
+    # Том web_next переживает рестарт и смену ветки. Без очистки Next 16
+    # поднимает прошлую компиляцию CSS из постоянного кэша Turbopack.
+    command:
+      [
+        "sh",
+        "-c",
+        "npm ci && rm -rf /app/.next/dev /app/.next/cache && npm run dev",
+      ]
     depends_on:
       - api
 
