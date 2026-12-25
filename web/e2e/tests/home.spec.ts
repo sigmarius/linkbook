@@ -14,6 +14,23 @@ test.describe("home", () => {
     const docs = checks.getByRole("link", { name: /Документация/ });
     await expect(docs).toHaveAttribute("href", /\/docs\/$/);
     await expect(docs).toHaveAttribute("target", "_blank");
+
+    const design = checks.getByRole("link", { name: /Дизайн-система/ });
+    await expect(design).toHaveAttribute("href", "/design");
+    await expect(design).not.toHaveAttribute("target", "_blank");
+  });
+
+  test("opens the design system from the home checks", async ({ page }) => {
+    await page.goto("/");
+    await page
+      .getByRole("region", { name: "Системные проверки" })
+      .getByRole("link", { name: /Дизайн-система/ })
+      .click();
+
+    await expect(page).toHaveURL("/design");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Дизайн-система" }),
+    ).toBeVisible();
   });
 
   test("guest sees login and register without redirect", async ({ page }) => {
