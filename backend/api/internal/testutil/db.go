@@ -1,17 +1,24 @@
 package testutil
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
 
 	"linkbook/api/internal/db"
 	"linkbook/api/internal/link"
+	"linkbook/api/internal/mcptoken"
 	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
 
 	"gorm.io/gorm"
 )
+
+// testDBLockKey serializes integration tests that share linkbook_test.
+// go test ./... runs packages in parallel; without the lock their TRUNCATE
+// calls race and fixtures disappear mid-test.
+const testDBLockKey int64 = 0x4c626b74657374
 
 // OpenDB opens the isolated test Postgres from TEST_DATABASE_URL, migrates models,
 // and skips the test if the DSN is unset. It refuses to use the application database.
@@ -32,11 +39,40 @@ func OpenDB(t *testing.T) *gorm.DB {
 		t.Fatalf("open database: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}, &session.Session{}); err != nil {
+	lockTestDB(t, gdb)
+
+	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}, &session.Session{}, &mcptoken.Token{}); err != nil {
 		t.Fatalf("automigrate: %v", err)
 	}
 
 	return gdb
+}
+
+// lockTestDB holds a Postgres advisory lock until the test ends.
+// The lock lives on one *sql.Conn: the GORM pool must not unlock from another connection.
+func lockTestDB(t *testing.T, gdb *gorm.DB) {
+	t.Helper()
+
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatalf("sql db handle: %v", err)
+	}
+	conn, err := sqlDB.Conn(context.Background())
+	if err != nil {
+		t.Fatalf("lock connection: %v", err)
+	}
+	if _, err := conn.ExecContext(context.Background(), "SELECT pg_advisory_lock($1)", testDBLockKey); err != nil {
+		_ = conn.Close()
+		t.Fatalf("lock test database: %v", err)
+	}
+	t.Cleanup(func() {
+		if _, err := conn.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", testDBLockKey); err != nil {
+			t.Errorf("unlock test database: %v", err)
+		}
+		if err := conn.Close(); err != nil {
+			t.Errorf("close lock connection: %v", err)
+		}
+	})
 }
 
 // TruncateUsers removes all rows from users so each test starts clean.
@@ -46,6 +82,11 @@ func TruncateUsers(t *testing.T, gdb *gorm.DB) {
 	if gdb.Migrator().HasTable("sessions") {
 		if err := gdb.Exec("TRUNCATE TABLE sessions").Error; err != nil {
 			t.Fatalf("truncate sessions: %v", err)
+		}
+	}
+	if gdb.Migrator().HasTable("mcp_tokens") {
+		if err := gdb.Exec("TRUNCATE TABLE mcp_tokens").Error; err != nil {
+			t.Fatalf("truncate mcp_tokens: %v", err)
 		}
 	}
 	if err := gdb.Exec("TRUNCATE TABLE users CASCADE").Error; err != nil {

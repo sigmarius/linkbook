@@ -11,6 +11,8 @@
 // @tag.description	Регистрация, вход, текущий пользователь, выход из текущей сессии и смена пароля
 // @tag.name		Links
 // @tag.description	Сохранение, список, фильтр непрочитанных, чтение, пометка "прочитано" и удаление карточек текущего пользователя. Все методы требуют cookie или Bearer серверной сессии.
+// @tag.name		MCP tokens
+// @tag.description	Выдача, список и отзыв личных MCP-токенов текущего пользователя. Методы требуют cookie или Bearer серверной сессии. Сам /mcp этими токенами открывается отдельно и в эту спецификацию не входит.
 // @tag.name		System
 // @tag.description	Служебные эндпоинты: health-check и состояние инфраструктуры
 //
@@ -26,6 +28,8 @@ import (
 	"linkbook/api/internal/db"
 	"linkbook/api/internal/httpapi"
 	"linkbook/api/internal/link"
+	"linkbook/api/internal/mcpserver"
+	"linkbook/api/internal/mcptoken"
 	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
 )
@@ -41,16 +45,23 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}, &session.Session{}); err != nil {
+	if err := gdb.AutoMigrate(&user.User{}, &link.Link{}, &session.Session{}, &mcptoken.Token{}); err != nil {
 		log.Fatalf("automigrate: %v", err)
 	}
 	if err := link.BackfillReadyReadingMinutes(gdb); err != nil {
 		log.Fatalf("backfill reading minutes: %v", err)
 	}
 
+	handler := httpapi.NewRouter(gdb, cfg.DocsDir, cfg.JWTSecret)
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", mcpserver.NewHandler(link.NewService(link.NewRepository(gdb)), mcptoken.NewStore(gdb)))
+	mux.Handle("/", handler)
+	handler = mux
+	log.Printf("mcp: enabled on /mcp")
+
 	server := &http.Server{
 		Addr:    cfg.Addr,
-		Handler: httpapi.NewRouter(gdb, cfg.DocsDir, cfg.JWTSecret),
+		Handler: handler,
 	}
 
 	log.Printf("api listening on %s", cfg.Addr)

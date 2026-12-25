@@ -188,9 +188,9 @@ export function PasswordChangeForm() {
         <p className="text-xs font-medium tracking-[0.18em] text-muted uppercase">
           Аккаунт
         </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground">
           Смена пароля
-        </h1>
+        </h2>
         <p className="text-sm leading-6 text-muted">
           Текущий пароль, новый и повтор нового. После успеха нужно войти снова.
         </p>

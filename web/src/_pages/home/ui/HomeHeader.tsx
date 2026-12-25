@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect } from "react";
 import {
-  LogoutButton,
+  SignedInAccountLinks,
   clearLogoutRedirectPending,
   useCurrentUser,
 } from "@/shared/auth";
@@ -28,13 +27,7 @@ export function HomeHeader() {
           <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
             {user.email}
           </p>
-          <Link
-            href="/password"
-            className="text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
-            Смена пароля
-          </Link>
-          <LogoutButton />
+          <SignedInAccountLinks />
         </div>
       ) : (
         <p className="text-sm text-muted">Личная библиотека ссылок</p>

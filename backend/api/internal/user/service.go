@@ -100,6 +100,20 @@ func (s *Service) ByID(id string) (*User, error) {
 	return u, nil
 }
 
+// ByEmail returns the user for a normalized email.
+// Invalid format yields ErrInvalidEmail. Missing rows surface as gorm.ErrRecordNotFound.
+func (s *Service) ByEmail(rawEmail string) (*User, error) {
+	email, err := normalizeEmail(rawEmail)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.repo.FindByEmail(email)
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
 // CheckCurrentPassword verifies the live user's current password.
 // A mismatch yields ErrInvalidCurrentPassword. Length rules of a new password are not applied here:
 // a short wrong secret is still a wrong current password.

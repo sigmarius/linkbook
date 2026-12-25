@@ -72,7 +72,7 @@ async function mockReadyArticle(page: Page, cardId: string, title: string) {
 async function expectSignedInHeader(page: Page, email: string) {
   // Home also repeats the email in the main "Вы вошли как ..." line.
   await expect(page.getByRole("banner").getByText(email)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Смена пароля" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Профиль" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
 }
 
@@ -80,7 +80,7 @@ async function expectGuestHome(page: Page) {
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("link", { name: "Вход" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Регистрация" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Смена пароля" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Профиль" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
   await expect(page.getByText("Вы вышли")).toHaveCount(0);
 }
@@ -92,7 +92,7 @@ async function openReading(page: Page, cardId: string, title: string) {
 }
 
 test.describe("signed-in header", () => {
-  test("shows email, password change and logout on home, list, reading and password", async ({
+  test("shows email, profile and logout on home, list, reading and profile", async ({
     page,
   }) => {
     const email = `e2e-header-visible-${Date.now()}@example.com`;
@@ -115,14 +115,14 @@ test.describe("signed-in header", () => {
     await openReading(page, cardId, title);
     await expectSignedInHeader(page, email);
 
-    await page.goto("/password");
+    await page.goto("/profile");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Смена пароля" }),
+      page.getByRole("heading", { level: 1, name: "Профиль" }),
     ).toBeVisible();
     await expectSignedInHeader(page, email);
   });
 
-  test("password change link in the header opens the password page", async ({
+  test("profile link in the header opens the profile page", async ({
     page,
   }) => {
     const email = `e2e-header-password-${Date.now()}@example.com`;
@@ -134,27 +134,27 @@ test.describe("signed-in header", () => {
     await mockReadyArticle(page, cardId, title);
 
     await page.goto("/");
-    await page.getByRole("link", { name: "Смена пароля" }).click();
-    await expect(page).toHaveURL("/password");
+    await page.getByRole("link", { name: "Профиль" }).click();
+    await expect(page).toHaveURL("/profile");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Смена пароля" }),
+      page.getByRole("heading", { level: 1, name: "Профиль" }),
     ).toBeVisible();
     await expect(
       page.getByLabel("Текущий пароль", { exact: true }),
     ).toBeVisible();
 
     await page.goto("/links");
-    await page.getByRole("link", { name: "Смена пароля" }).click();
-    await expect(page).toHaveURL("/password");
+    await page.getByRole("link", { name: "Профиль" }).click();
+    await expect(page).toHaveURL("/profile");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Смена пароля" }),
+      page.getByRole("heading", { level: 1, name: "Профиль" }),
     ).toBeVisible();
 
     await openReading(page, cardId, title);
-    await page.getByRole("link", { name: "Смена пароля" }).click();
-    await expect(page).toHaveURL("/password");
+    await page.getByRole("link", { name: "Профиль" }).click();
+    await expect(page).toHaveURL("/profile");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Смена пароля" }),
+      page.getByRole("heading", { level: 1, name: "Профиль" }),
     ).toBeVisible();
   });
 
@@ -163,18 +163,14 @@ test.describe("signed-in header", () => {
   }) => {
     await page.goto("/login");
     await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Смена пароля" })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole("link", { name: "Профиль" })).toHaveCount(0);
 
     await page.goto("/register");
     await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Смена пароля" })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole("link", { name: "Профиль" })).toHaveCount(0);
   });
 
-  test("logout from home, list, reading and password returns guest home", async ({
+  test("logout from home, list, reading and profile returns guest home", async ({
     page,
     browser,
   }) => {
@@ -210,9 +206,9 @@ test.describe("signed-in header", () => {
     await expectGuestHome(page);
 
     await loginExisting(page, { email, password });
-    await page.goto("/password");
+    await page.goto("/profile");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Смена пароля" }),
+      page.getByRole("heading", { level: 1, name: "Профиль" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Выйти" }).click();
     await expectGuestHome(page);

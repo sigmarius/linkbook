@@ -1,16 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import {
-  LogoutButton,
+  SignedInAccountLinks,
   pathAfterClosedScreenLostSession,
   useCurrentUser,
 } from "@/shared/auth";
 import { BrandMark } from "@/shared/ui";
 import { PasswordChangeForm } from "./PasswordChangeForm";
 
+/** Kept for the public page export; `/password` now redirects to `/profile`. */
 export function PasswordChangePage() {
   const router = useRouter();
   const { user: session, ready: hydrated } = useCurrentUser();
@@ -20,7 +20,6 @@ export function PasswordChangePage() {
       return;
     }
     if (!session) {
-      // Password change and logout clear the user on purpose; keep their own redirects.
       router.replace(pathAfterClosedScreenLostSession());
     }
   }, [hydrated, session, router]);
@@ -47,13 +46,7 @@ export function PasswordChangePage() {
           <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
             {session.email}
           </p>
-          <Link
-            href="/password"
-            className="text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
-            Смена пароля
-          </Link>
-          <LogoutButton />
+          <SignedInAccountLinks />
         </div>
       </header>
 

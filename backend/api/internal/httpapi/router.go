@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"linkbook/api/internal/link"
+	"linkbook/api/internal/mcptoken"
 	"linkbook/api/internal/ratelimit"
 	"linkbook/api/internal/session"
 	"linkbook/api/internal/user"
@@ -33,6 +34,7 @@ func NewRouterWithLoginLimiter(gdb *gorm.DB, docsDir, jwtSecret string, loginLim
 	svc := user.NewService(repo)
 	sessions := session.NewStore(gdb)
 	linkSvc := link.NewService(link.NewRepository(gdb))
+	mcpTokens := mcptoken.NewStore(gdb)
 	auth := func(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 		return requireAuth(sessions, next)
 	}
@@ -44,6 +46,9 @@ func NewRouterWithLoginLimiter(gdb *gorm.DB, docsDir, jwtSecret string, loginLim
 	mux.HandleFunc("GET /api/users/me", auth(meHandler(svc)))
 	mux.HandleFunc("POST /api/users/logout", csrfProtect(auth(logoutHandler(sessions))))
 	mux.HandleFunc("POST /api/users/password", csrfProtect(auth(changePasswordHandler(svc, gdb))))
+	mux.HandleFunc("GET /api/mcp-tokens", auth(listMCPTokensHandler(mcpTokens)))
+	mux.HandleFunc("POST /api/mcp-tokens", csrfProtect(auth(createMCPTokenHandler(mcpTokens))))
+	mux.HandleFunc("DELETE /api/mcp-tokens/{id}", csrfProtect(auth(deleteMCPTokenHandler(mcpTokens))))
 	mux.HandleFunc("POST /api/links", csrfProtect(auth(createLinkHandler(linkSvc))))
 	mux.HandleFunc("GET /api/links", auth(listLinksHandler(linkSvc)))
 	mux.HandleFunc("GET /api/links/{id}", auth(getLinkHandler(linkSvc)))

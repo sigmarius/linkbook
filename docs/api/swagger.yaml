@@ -181,6 +181,53 @@ components:
       - email
       - id
       type: object
+    httpapi.MCPToken:
+      properties:
+        created_at:
+          example: "2026-12-25T08:59:17Z"
+          type: string
+        expires_at:
+          example: "2027-03-25T08:59:17Z"
+          type: string
+        id:
+          example: 882601b4-7c1a-4e2b-9f10-2d3e4f5a6b7c
+          type: string
+        last_used_at:
+          example: "2026-12-25T09:10:00Z"
+          type: string
+        prefix:
+          example: 882601b4
+          type: string
+      type: object
+    httpapi.MCPTokenCreatedResponse:
+      properties:
+        created_at:
+          example: "2026-12-25T08:59:17Z"
+          type: string
+        expires_at:
+          example: "2027-03-25T08:59:17Z"
+          type: string
+        id:
+          example: 882601b4-7c1a-4e2b-9f10-2d3e4f5a6b7c
+          type: string
+        last_used_at:
+          example: "2026-12-25T09:10:00Z"
+          type: string
+        prefix:
+          example: 882601b4
+          type: string
+        token:
+          example: lb_7KqexampleTokenValue
+          type: string
+      type: object
+    httpapi.MCPTokenListResponse:
+      properties:
+        tokens:
+          items:
+            $ref: '#/components/schemas/httpapi.MCPToken'
+          type: array
+          uniqueItems: false
+      type: object
     httpapi.RegisterRequest:
       properties:
         email:
@@ -677,6 +724,126 @@ paths:
       summary: Record link view
       tags:
       - Links
+  /api/mcp-tokens:
+    get:
+      description: 'Возвращает активные MCP-токены текущего пользователя без секрета.
+        Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized,
+        мертвый секрет - 401 session_expired. В списке только живые токены: срок 90
+        дней еще не истек и токен не отозван. Поля: id, prefix для экрана, даты создания
+        и окончания, last_used_at после первого вызова /mcp.'
+      operationId: listMCPTokens
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.MCPTokenListResponse'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: unauthorized or session_expired
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: internal_error
+      security:
+      - BearerAuth: []
+      - CookieAuth: []
+      summary: List MCP tokens
+      tags:
+      - MCP tokens
+    post:
+      description: 'Создает личный MCP-токен текущего пользователя. Принимает cookie
+        или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected.
+        Успех возвращает 201 и полный token вида lb_... один раз: повторно секрет
+        уже не отдается. В базе хранится только хеш. Токен открывает только /mcp и
+        живет 90 дней. Другие токены того же пользователя остаются действующими.'
+      operationId: createMCPToken
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.MCPTokenCreatedResponse'
+          description: Created
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: unauthorized or session_expired
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: csrf_rejected
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: internal_error
+      security:
+      - BearerAuth: []
+      - CookieAuth: []
+      summary: Create MCP token
+      tags:
+      - MCP tokens
+  /api/mcp-tokens/{id}:
+    delete:
+      description: 'Отзывает MCP-токен текущего пользователя по id. Принимает cookie
+        или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый
+        секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected.
+        Успех возвращает 204 без тела: после этого Bearer этого токена больше не открывает
+        /mcp. Чужой или неизвестный id дает 404 not_found без данных владельца.'
+      operationId: revokeMCPToken
+      parameters:
+      - description: MCP token id
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: unauthorized or session_expired
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: csrf_rejected
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: not_found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpapi.ErrorBody'
+          description: internal_error
+      security:
+      - BearerAuth: []
+      - CookieAuth: []
+      summary: Revoke MCP token
+      tags:
+      - MCP tokens
   /api/users/login:
     post:
       description: Проверяет email и пароль, создает серверную сессию на 30 дней,
@@ -946,5 +1113,9 @@ tags:
     и удаление карточек текущего пользователя. Все методы требуют cookie или Bearer
     серверной сессии.
   name: Links
+- description: Выдача, список и отзыв личных MCP-токенов текущего пользователя. Методы
+    требуют cookie или Bearer серверной сессии. Сам /mcp этими токенами открывается
+    отдельно и в эту спецификацию не входит.
+  name: MCP tokens
 - description: 'Служебные эндпоинты: health-check и состояние инфраструктуры'
   name: System

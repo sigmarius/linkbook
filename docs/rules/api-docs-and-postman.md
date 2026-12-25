@@ -63,7 +63,7 @@ Workspace Postman (Team Workspace):
 - URL: https://solar-rocket-9074012.postman.co/workspace/8d856386-7322-4b25-865c-3df92b344025
 - ID: `8d856386-7322-4b25-865c-3df92b344025`
 
-Имена артефактов: Spec и Collection - **Linkbook API**.
+Имена артефактов HTTP API: Spec и Collection - **Linkbook API**. MCP живет отдельно: коллекция **Linkbook MCP**.
 
 | Артефакт | ID |
 |----------|----|
@@ -71,6 +71,8 @@ Workspace Postman (Team Workspace):
 | Файл спеки в Spec Hub | `index.yaml` |
 | Collection Linkbook API | `60905167-da19560d-60ae-43e4-9cf9-c2aa1b9d6da1` |
 | Request Login user | `60905167-9ba01880-a3e5-4a53-8339-e4ac8cefed96` |
+| Collection Linkbook MCP | `6b2d17ff21f903980d1dd2fe` |
+| Request Linkbook MCP | `6b2d17ff24a3dc62d19bd25f` |
 
 Если id перестали совпадать с workspace, сначала найти актуальные:
 
@@ -106,6 +108,19 @@ postman collection request update 60905167-9ba01880-a3e5-4a53-8339-e4ac8cefed96 
 Если id запроса **Login user** сменился, взять актуальный из `postman collection get 60905167-da19560d-60ae-43e4-9cf9-c2aa1b9d6da1 --json`. В CLI событие `test` - это post-response скрипт Postman.
 
 Если CLI нет, нет логина или команда завершилась ошибкой - локальные swagger/ReDoc все равно обновить и явно написать, что Spec/Collection в Postman не обновлены и почему.
+
+## Коллекция Linkbook MCP
+
+Это не Spec Hub и не sync из swagger. `/mcp` в **Linkbook API** не добавлять.
+
+Коллекция **Linkbook MCP** - multi-protocol, request типа MCP, URL `http://localhost:8080/mcp`. Ручная проверка через Postman и MCP Inspector: [docs/guides/linkbook-mcp.md](../guides/linkbook-mcp.md).
+
+`postman collection new --workspace` создает HTTP-коллекцию. В нее MCP request не кладется: CLI отвечает, что тип не поддерживается, а `workspace push` в HTTP-коллекцию тоже отказывается. Рабочий путь:
+
+1. Локальная v3-коллекция с `$kind: mcp-request`.
+2. `postman workspace push --push-strategy default` в Team Workspace.
+
+Локальные файлы этой коллекции в git не кладем: канон облачный, как у **Linkbook API**. После пересоздания коллекции обновить id в таблице выше.
 
 ## ReDoc локально
 

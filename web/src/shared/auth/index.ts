@@ -1,4 +1,5 @@
 export { LogoutButton } from "./LogoutButton";
+export { SignedInAccountLinks } from "./SignedInAccountLinks";
 export {
   PASSWORD_CHANGED_LOGIN_NOTICE,
   PASSWORD_CHANGED_LOGIN_REASON,

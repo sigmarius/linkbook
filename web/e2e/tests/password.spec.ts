@@ -58,10 +58,10 @@ test.describe("password change", () => {
     const password = "password1";
 
     await registerAndLogin(page, { email, password });
-    await page.goto("/password");
+    await page.goto("/profile");
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Смена пароля" }),
+      page.getByRole("heading", { level: 2, name: "Смена пароля" }),
     ).toBeVisible();
     await expect(
       page.getByLabel("Текущий пароль", { exact: true }),
@@ -72,10 +72,9 @@ test.describe("password change", () => {
     await expect(
       page.getByLabel("Повтор нового пароля", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText(email)).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Смена пароля" }),
-    ).toBeVisible();
+    await expect(page.getByRole("banner").getByText(email)).toBeVisible();
+    await expect(page.getByRole("main").getByText(email)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Профиль" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
   });
 
@@ -86,14 +85,14 @@ test.describe("password change", () => {
     const password = "password1";
 
     await registerAndLogin(page, { email, password });
-    await page.goto("/password");
+    await page.goto("/profile");
     await fillPasswordForm(page, {
       currentPassword: "password9",
       newPassword: "password2",
     });
     await page.getByRole("button", { name: "Сменить пароль" }).click();
 
-    await expect(page).toHaveURL("/password");
+    await expect(page).toHaveURL("/profile");
     await expect(page.locator("#currentPassword")).toHaveAttribute(
       "aria-invalid",
       "true",
@@ -124,7 +123,7 @@ test.describe("password change", () => {
     const password = "password1";
 
     await registerAndLogin(page, { email, password });
-    await page.goto("/password");
+    await page.goto("/profile");
     await fillPasswordForm(page, {
       currentPassword: password,
       newPassword: "password2",
@@ -132,7 +131,7 @@ test.describe("password change", () => {
     });
     await page.getByRole("button", { name: "Сменить пароль" }).click();
 
-    await expect(page).toHaveURL("/password");
+    await expect(page).toHaveURL("/profile");
     await expect(
       page
         .getByRole("alert", { name: "Исправь ошибки в форме" })
@@ -144,7 +143,7 @@ test.describe("password change", () => {
       newPassword: "short",
     });
     await page.getByRole("button", { name: "Сменить пароль" }).click();
-    await expect(page).toHaveURL("/password");
+    await expect(page).toHaveURL("/profile");
     await expect(
       page
         .getByRole("alert", { name: "Исправь ошибки в форме" })
@@ -165,7 +164,7 @@ test.describe("password change", () => {
     const nextPassword = "password2";
 
     await registerAndLogin(page, { email, password });
-    await page.goto("/password");
+    await page.goto("/profile");
     await fillPasswordForm(page, {
       currentPassword: password,
       newPassword: nextPassword,
@@ -220,7 +219,7 @@ test.describe("password change", () => {
       otherPage.getByRole("heading", { level: 1, name: "Мои ссылки" }),
     ).toBeVisible();
 
-    await page.goto("/password");
+    await page.goto("/profile");
     await fillPasswordForm(page, {
       currentPassword: password,
       newPassword: "password2",
@@ -237,7 +236,7 @@ test.describe("password change", () => {
   test("guest on the password page reaches login without expired notice", async ({
     page,
   }) => {
-    await page.goto("/password");
+    await page.goto("/profile");
     await expect(page).toHaveURL("/login");
     await expect(
       page.getByRole("heading", { level: 1, name: "Вход" }),
@@ -254,7 +253,7 @@ test.describe("password change", () => {
     await registerAndLogin(page, { email, password });
     await expireSessionsForEmail(email);
 
-    await page.goto("/password");
+    await page.goto("/profile");
     await expect(page).toHaveURL(/\/login\?reason=session_expired/);
     await expect(page.getByText(EXPIRED_NOTICE)).toBeVisible();
   });
@@ -264,10 +263,10 @@ test.describe("password change", () => {
   }) => {
     await page.goto("/login");
     await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
-    await expect(page.getByText("Смена пароля")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Профиль" })).toHaveCount(0);
 
     await page.goto("/register");
     await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
-    await expect(page.getByText("Смена пароля")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Профиль" })).toHaveCount(0);
   });
 });

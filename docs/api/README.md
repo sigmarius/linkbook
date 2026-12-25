@@ -10,7 +10,7 @@
 
 Базовый URL локально: `http://localhost:8080`.
 
-ReDoc в браузере (когда поднят `docker compose up`): [http://localhost:8080/docs/](http://localhost:8080/docs/).
+ReDoc в браузере (когда поднят `docker compose up`): [http://localhost:8080/docs/](http://localhost:8080/docs/). MCP в этой спеке не описан: проверка и подключение клиента лежат в [docs/guides/linkbook-mcp.md](../guides/linkbook-mcp.md).
 
 Исходники спеки также лежат в этой папке. Кратко:
 
@@ -22,6 +22,9 @@ ReDoc в браузере (когда поднят `docker compose up`): [http:/
 | `GET` | `/api/users/me` | Текущий пользователь (`id`, `email`) по cookie или Bearer |
 | `POST` | `/api/users/logout` | Выход: удаляет текущую сессию и очищает cookie; другие сессии пользователя живут |
 | `POST` | `/api/users/password` | Смена пароля: проверяет текущий, пишет новый хэш и закрывает все сессии пользователя |
+| `GET` | `/api/mcp-tokens` | Активные MCP-токены текущего пользователя без секрета: `id`, `prefix`, даты создания и окончания, `last_used_at` (cookie или Bearer сессии) |
+| `POST` | `/api/mcp-tokens` | Создать личный MCP-токен. Ответ 201 один раз содержит полный `token` вида `lb_...`. Срок 90 дней. CSRF для cookie |
+| `DELETE` | `/api/mcp-tokens/{id}` | Отозвать свой MCP-токен. Чужой или неизвестный id - 404 `not_found`. CSRF для cookie |
 | `POST` | `/api/links` | Сохранить ссылку (cookie или Bearer). Повтор того же нормализованного URL - 409 `link_already_saved` с id существующей карточки, дубликата нет |
 | `GET` | `/api/links` | Страница карточек текущего пользователя: `page`, фильтр `status` (`ready` / `error` / `processing`), фильтр `unread=1` вместе со статусом "все" или `ready` (иначе 400 `invalid_unread`), `total` после фильтра. Карточка списка без HTML, с датой сохранения `created_at`, счетчиком просмотров `view_count` и признаком `read`. У готовой статьи есть `reading_minutes`. Легкий опрос обработки: `status=processing&poll=1`, без HTML, без фильтра непрочитанных, потолок 100. Обычный фильтр `processing` без `poll` остается страницей из 10 (cookie или Bearer) |
 | `GET` | `/api/links/{id}` | Карточка для чтения: при `ready` заголовок, очищенный HTML и `reading_minutes`; на всех статусах дата сохранения `created_at`, счетчик просмотров `view_count` и признак `read`. Этот GET счетчик и пометку не пишет (cookie или Bearer) |

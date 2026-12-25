@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError } from "@/shared/api";
 import {
-  LogoutButton,
+  SignedInAccountLinks,
   dropBrowserSessionAfterAuthFailure,
   pathAfterClosedScreenLostSession,
   useCurrentUser,
@@ -242,13 +242,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
           <p className="max-w-[40%] truncate text-sm text-muted sm:max-w-none">
             {session.email}
           </p>
-          <Link
-            href="/password"
-            className="text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
-            Смена пароля
-          </Link>
-          <LogoutButton />
+          <SignedInAccountLinks />
         </div>
       </header>
 

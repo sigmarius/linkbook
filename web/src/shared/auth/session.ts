@@ -21,7 +21,7 @@ let logoutSyncReady = false;
 let lastAuthFailureCode: string | null = null;
 /**
  * Set before clearing the in-memory user after a successful password change.
- * Closed `/password` must not treat that local clear as a guest `/login` redirect.
+ * Closed `/profile` must not treat that local clear as a guest `/login` redirect.
  */
 let passwordChangeRedirectPending = false;
 /**
@@ -141,7 +141,7 @@ export function dropBrowserSessionAfterAuthFailure(
 
 /**
  * True after this tab finished a password change and before the next login.
- * `/password` uses it so a local session clear does not replace `reason=password_changed`.
+ * `/profile` uses it so a local session clear does not replace `reason=password_changed`.
  */
 export function isPasswordChangeRedirectPending(): boolean {
   return passwordChangeRedirectPending;
@@ -175,7 +175,7 @@ export function pathAfterClosedScreenLostSession(): string {
 /**
  * Drops the in-memory user after a successful password change.
  * The API already deleted every server session and cleared the cookie.
- * Marks the redirect first so `/password` does not send a guest `/login`.
+ * Marks the redirect first so `/profile` does not send a guest `/login`.
  */
 export function finishPasswordChange(): void {
   passwordChangeRedirectPending = true;
