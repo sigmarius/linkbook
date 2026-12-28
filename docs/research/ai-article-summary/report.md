@@ -596,4 +596,4 @@ ADR: [0026-summary-error-texts.md](../../decisions/0026-summary-error-texts.md).
 
 ## Что дальше
 
-Решения записаны в ADR `0019`-`0026`. План реализации - скилл `feature-plan`, только по явному запросу.
+Решения записаны в ADR `0019`-`0026`. Принятый план реализации: [docs/plans/ai-article-summary.md](../../plans/ai-article-summary.md).
