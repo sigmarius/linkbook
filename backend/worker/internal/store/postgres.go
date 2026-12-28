@@ -35,6 +35,7 @@ type Link struct {
 	SummaryText          string     `gorm:"column:summary_text;not null;default:''"`
 	SummaryErrorCode     string     `gorm:"column:summary_error_code;not null;default:''"`
 	SummaryClaimedAt     *time.Time `gorm:"column:summary_claimed_at"`
+	SummaryDeadlineAt    *time.Time `gorm:"column:summary_deadline_at"`
 	CreatedAt            time.Time  `gorm:"not null"`
 	UpdatedAt            time.Time  `gorm:"not null"`
 }
@@ -133,9 +134,10 @@ func (p *Postgres) ClaimSummary(ctx context.Context) (*process.Card, error) {
 		now := time.Now().UTC()
 		result := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			Where(
-				"status = ? AND summary_status = ? AND summary_claimed_at IS NULL",
+				"status = ? AND summary_status = ? AND summary_claimed_at IS NULL AND (summary_deadline_at IS NULL OR summary_deadline_at > ?)",
 				process.StatusReady,
 				process.SummaryPending,
+				now,
 			).
 			Order("created_at ASC").
 			Limit(1).
@@ -147,23 +149,31 @@ func (p *Postgres) ClaimSummary(ctx context.Context) (*process.Card, error) {
 			return nil
 		}
 
-		if err := tx.Model(&Link{}).Where("id = ?", row.ID).Updates(map[string]any{
+		deadline := row.SummaryDeadlineAt
+		updates := map[string]any{
 			"summary_claimed_at": now,
 			"updated_at":         now,
-		}).Error; err != nil {
+		}
+		if deadline == nil {
+			set := now.Add(process.SummaryTimeout)
+			deadline = &set
+			updates["summary_deadline_at"] = set
+		}
+		if err := tx.Model(&Link{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
 			return err
 		}
 
 		claimed = &process.Card{
-			ID:               row.ID,
-			URL:              row.URL,
-			Status:           row.Status,
-			Title:            row.Title,
-			HTML:             row.ContentHTML,
-			Domain:           row.Domain,
-			SummaryStatus:    row.SummaryStatus,
-			SummaryText:      row.SummaryText,
-			SummaryErrorCode: row.SummaryErrorCode,
+			ID:                row.ID,
+			URL:               row.URL,
+			Status:            row.Status,
+			Title:             row.Title,
+			HTML:              row.ContentHTML,
+			Domain:            row.Domain,
+			SummaryStatus:     row.SummaryStatus,
+			SummaryText:       row.SummaryText,
+			SummaryErrorCode:  row.SummaryErrorCode,
+			SummaryDeadlineAt: deadline,
 		}
 		return nil
 	})
@@ -173,18 +183,25 @@ func (p *Postgres) ClaimSummary(ctx context.Context) (*process.Card, error) {
 	return claimed, nil
 }
 
-// FinalizeSummary writes ready or error only while the card is still pending.
+// FinalizeSummary writes ready or error only for the pending attempt that was claimed.
+// A late ready write after the summary deadline, or after reaper already stored error, is a no-op.
 func (p *Postgres) FinalizeSummary(ctx context.Context, card process.Card) error {
 	now := time.Now().UTC()
-	result := p.db.WithContext(ctx).Model(&Link{}).
-		Where("id = ? AND status = ? AND summary_status = ?", card.ID, process.StatusReady, process.SummaryPending).
-		Updates(map[string]any{
-			"summary_status":     card.SummaryStatus,
-			"summary_text":       card.SummaryText,
-			"summary_error_code": card.SummaryErrorCode,
-			"summary_claimed_at": nil,
-			"updated_at":         now,
-		})
+	query := p.db.WithContext(ctx).Model(&Link{}).
+		Where("id = ? AND status = ? AND summary_status = ?", card.ID, process.StatusReady, process.SummaryPending)
+	if card.SummaryDeadlineAt != nil {
+		query = query.Where("summary_deadline_at = ?", card.SummaryDeadlineAt.UTC())
+	}
+	if card.SummaryStatus == process.SummaryReady {
+		query = query.Where("summary_deadline_at IS NULL OR summary_deadline_at > ?", now)
+	}
+	result := query.Updates(map[string]any{
+		"summary_status":     card.SummaryStatus,
+		"summary_text":       card.SummaryText,
+		"summary_error_code": card.SummaryErrorCode,
+		"summary_claimed_at": nil,
+		"updated_at":         now,
+	})
 	if result.Error != nil {
 		return fmt.Errorf("finalize summary: %w", result.Error)
 	}
@@ -217,10 +234,12 @@ func (p *Postgres) Finalize(ctx context.Context, card process.Card) error {
 		"updated_at":      now,
 	}
 	if card.Status == process.StatusReady {
+		deadline := now.Add(process.SummaryTimeout)
 		updates["summary_status"] = process.SummaryPending
 		updates["summary_text"] = ""
 		updates["summary_error_code"] = ""
 		updates["summary_claimed_at"] = nil
+		updates["summary_deadline_at"] = deadline
 	}
 	result := query.Updates(updates)
 	if result.Error != nil {
@@ -251,6 +270,32 @@ func (p *Postgres) ReapExpired(ctx context.Context, now time.Time) (int64, error
 		})
 	if result.Error != nil {
 		return 0, fmt.Errorf("reap expired links: %w", result.Error)
+	}
+	return result.RowsAffected, nil
+}
+
+// ReapExpiredSummaries marks pending summaries as generation error when their deadline has passed.
+// Ready extraction status and article HTML stay unchanged.
+// Rows without a summary deadline expire from claim or update time plus the same summary limit.
+func (p *Postgres) ReapExpiredSummaries(ctx context.Context, now time.Time) (int64, error) {
+	cutoff := now.Add(-process.SummaryTimeout)
+	result := p.db.WithContext(ctx).Model(&Link{}).
+		Where(
+			"status = ? AND summary_status = ? AND ((summary_deadline_at IS NOT NULL AND summary_deadline_at <= ?) OR (summary_deadline_at IS NULL AND COALESCE(summary_claimed_at, updated_at) <= ?))",
+			process.StatusReady,
+			process.SummaryPending,
+			now,
+			cutoff,
+		).
+		Updates(map[string]any{
+			"summary_status":     process.SummaryError,
+			"summary_text":       "",
+			"summary_error_code": process.SummaryErrorFailed,
+			"summary_claimed_at": nil,
+			"updated_at":         now,
+		})
+	if result.Error != nil {
+		return 0, fmt.Errorf("reap expired summaries: %w", result.Error)
 	}
 	return result.RowsAffected, nil
 }

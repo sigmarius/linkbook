@@ -29,6 +29,10 @@ const (
 // ProcessingTimeout is how long fetch and extract may run before the card is failed.
 const ProcessingTimeout = 2 * time.Minute
 
+// SummaryTimeout is how long summary generation may stay pending before it becomes an error.
+// It is independent of ProcessingTimeout and processing_deadline_at.
+const SummaryTimeout = 2 * time.Minute
+
 // finalizeTimeout is a short write window after the processing context has already expired.
 const finalizeTimeout = 5 * time.Second
 
@@ -49,6 +53,7 @@ type Card struct {
 	SummaryText          string
 	SummaryErrorCode     string
 	SummaryClaimedAt     *time.Time
+	SummaryDeadlineAt    *time.Time
 }
 
 // SummaryResult is the worker outcome of one summary generation.
@@ -155,17 +160,18 @@ func (w *Worker) RunSummaryOnce(ctx context.Context) (bool, error) {
 	if w.GenerateSummary != nil {
 		result = w.GenerateSummary(ctx, *card)
 	}
-	if strings.TrimSpace(result.Text) != "" && result.ErrorCode == "" {
-		updated.SummaryStatus = SummaryReady
-		updated.SummaryText = strings.TrimSpace(result.Text)
-		updated.SummaryErrorCode = ""
-	} else {
+	// A result that arrives after the generation context expired must not become ready.
+	if ctx.Err() != nil || strings.TrimSpace(result.Text) == "" || result.ErrorCode != "" {
 		updated.SummaryStatus = SummaryError
 		updated.SummaryText = ""
 		updated.SummaryErrorCode = result.ErrorCode
-		if updated.SummaryErrorCode == "" {
+		if ctx.Err() != nil || updated.SummaryErrorCode == "" {
 			updated.SummaryErrorCode = SummaryErrorFailed
 		}
+	} else {
+		updated.SummaryStatus = SummaryReady
+		updated.SummaryText = strings.TrimSpace(result.Text)
+		updated.SummaryErrorCode = ""
 	}
 	if err := finalizeSummary(w.Store, ctx, updated); err != nil {
 		return true, err

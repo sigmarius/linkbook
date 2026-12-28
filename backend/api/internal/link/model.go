@@ -23,6 +23,13 @@ const (
 // ProcessingLimit is how long a saved card may stay in processing before it becomes an error.
 const ProcessingLimit = 2 * time.Minute
 
+// SummaryLimit is how long a pending summary may stay in generation before it becomes an error.
+// It is independent of ProcessingLimit and processing_deadline_at.
+const SummaryLimit = 2 * time.Minute
+
+// SummaryErrorFailed is the machine code for a timed-out or otherwise failed generation.
+const SummaryErrorFailed = "summary_failed"
+
 // ListPageSize is the fixed number of cards on one library page.
 const ListPageSize = 10
 
@@ -62,6 +69,8 @@ type Link struct {
 	SummaryErrorCode string `gorm:"column:summary_error_code;not null;default:''"`
 	// SummaryClaimedAt is set while the worker generates this card's summary.
 	SummaryClaimedAt *time.Time `gorm:"column:summary_claimed_at"`
-	CreatedAt        time.Time  `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
-	UpdatedAt        time.Time  `gorm:"not null"`
+	// SummaryDeadlineAt is when a pending summary expires. Separate from processing_deadline_at.
+	SummaryDeadlineAt *time.Time `gorm:"column:summary_deadline_at"`
+	CreatedAt         time.Time  `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
+	UpdatedAt         time.Time  `gorm:"not null"`
 }
