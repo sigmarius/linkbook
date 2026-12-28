@@ -214,10 +214,12 @@ func (s *Service) RecordView(userID, id string) (*Link, error) {
 
 // Retry puts the owner's error card back into processing.
 // Overdue processing is expired first, so a timed-out card can be retried.
-// A card that is already processing after a successful retry is returned as-is
-// and the deadline is not moved. Ready cards and processing that never retried
-// return ErrRetryNotAllowed. Unknown ids, malformed ids and other users' cards
-// return ErrNotFound without revealing whether the row exists.
+// Extracted fields and summary fields are cleared together, so a later ready
+// extract can queue a new automatic summary. A card that is already processing
+// after a successful retry is returned as-is and the deadline is not moved.
+// Ready cards and processing that never retried return ErrRetryNotAllowed.
+// Unknown ids, malformed ids and other users' cards return ErrNotFound without
+// revealing whether the row exists.
 func (s *Service) Retry(userID, id string) (*Link, error) {
 	if !linkIDPattern.MatchString(id) {
 		return nil, ErrNotFound

@@ -92,7 +92,7 @@ func (r *Repository) GetByIDForUser(id, userID string) (*Link, error) {
 }
 
 // RetryFromError moves the owner's error card back to processing.
-// It sets a new deadline, clears claimed_at and extracted fields, and increments retry_count.
+// It sets a new deadline, clears claimed_at, extracted fields and summary fields, and increments retry_count.
 // Zero rows means the card is missing, foreign, or no longer in error.
 func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, error) {
 	deadline := now.Add(ProcessingLimit)
@@ -107,6 +107,11 @@ func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, err
 			"claimed_at":             nil,
 			"processing_deadline_at": deadline,
 			"retry_count":            gorm.Expr("retry_count + 1"),
+			"summary_status":         SummaryNone,
+			"summary_text":           "",
+			"summary_error_code":     "",
+			"summary_claimed_at":     nil,
+			"summary_deadline_at":    nil,
 			"updated_at":             now,
 		})
 	if result.Error != nil {

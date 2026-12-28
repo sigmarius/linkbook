@@ -312,3 +312,169 @@ func TestPostgresSummaryDeadlineReaperAndStaleWrite(t *testing.T) {
 		t.Fatalf("claimed = %+v, want fresh pending id %s and skip expired", claimed, freshID)
 	}
 }
+
+func TestPostgresRetryExtractSetsSummaryPendingAndRejectsStaleWrite(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	if !strings.Contains(dsn, "dbname=linkbook_test") {
+		t.Fatalf("refusing to run store tests against DSN %q", dsn)
+	}
+
+	gdb := openTestDB(t, dsn)
+	pg, err := store.Open(dsn)
+	if err != nil {
+		t.Skipf("test database unavailable: %v", err)
+	}
+	if err := gdb.Exec("TRUNCATE TABLE links").Error; err != nil {
+		t.Fatalf("truncate links: %v", err)
+	}
+
+	id := uuid.NewString()
+	now := time.Now().UTC()
+	oldSummaryDeadline := now.Add(90 * time.Second)
+	oldClaimed := now.Add(-20 * time.Second)
+	if err := gdb.Create(&store.Link{
+		ID:                id,
+		UserID:            uuid.NewString(),
+		URL:               "https://example.com/retry-then-summary",
+		NormalizedURL:     "https://example.com/retry-then-summary",
+		Status:            process.StatusReady,
+		Title:             "Old ready title",
+		ContentHTML:       "<p>old html</p>",
+		SummaryStatus:     process.SummaryPending,
+		SummaryText:       "",
+		SummaryClaimedAt:  &oldClaimed,
+		SummaryDeadlineAt: &oldSummaryDeadline,
+		CreatedAt:         now.Add(-3 * time.Minute),
+		UpdatedAt:         now.Add(-time.Minute),
+	}).Error; err != nil {
+		t.Fatalf("insert ready card with pending summary: %v", err)
+	}
+
+	retryDeadline := now.Add(2 * time.Minute)
+	if err := gdb.Model(&store.Link{}).Where("id = ?", id).Updates(map[string]any{
+		"status":                 process.StatusProcessing,
+		"title":                  "",
+		"content_html":           "",
+		"domain":                 "",
+		"claimed_at":             nil,
+		"processing_deadline_at": retryDeadline,
+		"retry_count":            1,
+		"summary_status":         process.SummaryNone,
+		"summary_text":           "",
+		"summary_error_code":     "",
+		"summary_claimed_at":     nil,
+		"summary_deadline_at":    nil,
+		"updated_at":             now,
+	}).Error; err != nil {
+		t.Fatalf("simulate retry: %v", err)
+	}
+
+	if err := pg.FinalizeSummary(context.Background(), process.Card{
+		ID:                id,
+		SummaryStatus:     process.SummaryReady,
+		SummaryText:       "Old paragraph from the previous cycle.",
+		SummaryDeadlineAt: &oldSummaryDeadline,
+	}); err != nil {
+		t.Fatalf("stale FinalizeSummary during retried processing: %v", err)
+	}
+	var duringRetry store.Link
+	if err := gdb.First(&duringRetry, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload during retry: %v", err)
+	}
+	if duringRetry.Status != process.StatusProcessing {
+		t.Fatalf("status = %q, want processing after stale summary write", duringRetry.Status)
+	}
+	if duringRetry.SummaryStatus == process.SummaryReady || duringRetry.SummaryText != "" {
+		t.Fatalf("stale summary write closed retried processing: status=%q text=%q", duringRetry.SummaryStatus, duringRetry.SummaryText)
+	}
+
+	claimed, err := pg.Claim(context.Background())
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	if claimed == nil || claimed.ID != id {
+		t.Fatalf("claimed = %+v, want retried id %s", claimed, id)
+	}
+
+	if err := pg.Finalize(context.Background(), process.Card{
+		ID:                   id,
+		URL:                  claimed.URL,
+		Status:               process.StatusReady,
+		Title:                "Ready after retry",
+		HTML:                 "<p>new html</p>",
+		Domain:               "example.com",
+		ReadingMinutes:       2,
+		RetryCount:           claimed.RetryCount,
+		ProcessingDeadlineAt: claimed.ProcessingDeadlineAt,
+	}); err != nil {
+		t.Fatalf("Finalize after retry: %v", err)
+	}
+
+	var afterExtract store.Link
+	if err := gdb.First(&afterExtract, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload after extract: %v", err)
+	}
+	if afterExtract.Status != process.StatusReady {
+		t.Fatalf("status = %q, want ready", afterExtract.Status)
+	}
+	if afterExtract.SummaryStatus != process.SummaryPending {
+		t.Fatalf("summary status = %q, want pending after successful retry extract", afterExtract.SummaryStatus)
+	}
+	if afterExtract.SummaryText != "" {
+		t.Fatalf("summary text = %q, want empty while pending", afterExtract.SummaryText)
+	}
+	if afterExtract.SummaryDeadlineAt == nil {
+		t.Fatal("expected new summary_deadline_at after retry extract")
+	}
+	if afterExtract.SummaryDeadlineAt.Equal(oldSummaryDeadline) {
+		t.Fatal("retry extract reused the previous summary deadline")
+	}
+
+	if err := pg.FinalizeSummary(context.Background(), process.Card{
+		ID:                id,
+		SummaryStatus:     process.SummaryReady,
+		SummaryText:       "Old paragraph must not return to the new text.",
+		SummaryDeadlineAt: &oldSummaryDeadline,
+	}); err != nil {
+		t.Fatalf("stale FinalizeSummary after new pending: %v", err)
+	}
+	var afterStale store.Link
+	if err := gdb.First(&afterStale, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload after stale write: %v", err)
+	}
+	if afterStale.SummaryStatus != process.SummaryPending {
+		t.Fatalf("summary status = %q, want pending after stale write", afterStale.SummaryStatus)
+	}
+	if afterStale.SummaryText != "" {
+		t.Fatalf("stale write stored summary text %q", afterStale.SummaryText)
+	}
+
+	current, err := pg.ClaimSummary(context.Background())
+	if err != nil {
+		t.Fatalf("ClaimSummary: %v", err)
+	}
+	if current == nil || current.ID != id {
+		t.Fatalf("claimed summary = %+v, want id %s", current, id)
+	}
+	if err := pg.FinalizeSummary(context.Background(), process.Card{
+		ID:                id,
+		SummaryStatus:     process.SummaryReady,
+		SummaryText:       "New paragraph for the retried article.",
+		SummaryDeadlineAt: current.SummaryDeadlineAt,
+	}); err != nil {
+		t.Fatalf("current FinalizeSummary: %v", err)
+	}
+	var done store.Link
+	if err := gdb.First(&done, "id = ?", id).Error; err != nil {
+		t.Fatalf("reload after current summary: %v", err)
+	}
+	if done.SummaryStatus != process.SummaryReady {
+		t.Fatalf("summary status = %q, want ready", done.SummaryStatus)
+	}
+	if done.SummaryText != "New paragraph for the retried article." {
+		t.Fatalf("summary text = %q", done.SummaryText)
+	}
+}
