@@ -63,6 +63,8 @@ export {
 } from "./reading-prefs";
 export { formatReadingTime } from "./reading-time";
 export {
+  cardCanGenerateSummary,
+  readingCardAfterSummaryStart,
   readingSummaryBlock,
   shouldContinueReadingPoll,
   summaryErrorText,

@@ -441,6 +441,41 @@ func retryLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 	}
 }
 
+// generateSummaryHandler serves POST /api/links/{id}/summary for the authenticated owner.
+//
+// @Summary		Generate link summary
+// @Description	Ставит ручную генерацию саммари своей готовой карточки, если готового саммари еще нет. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку со статусом саммари pending: новый deadline саммари около 2 минут, пустой summary_claimed_at, очищенные текст и код ошибки. Модель этот метод не вызывает: pending ставит API, генерацию делает worker. Без настроек генерации POST все равно ставит pending. Повторный POST, пока саммари уже pending, возвращает текущую карточку и не ставит второй job. Готовое саммари, карточка не в ready и processing дают 409 summary_not_allowed без новой генерации. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Tags			Links
+// @ID				generateLinkSummary
+// @Produce		json
+// @Security		BearerAuth
+// @Security		CookieAuth
+// @Param			id	path		string	true	"Link id"
+// @Success		200	{object}	LinkCard
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403	{object}	ErrorBody	"csrf_rejected"
+// @Failure		404	{object}	ErrorBody	"not_found"
+// @Failure		409	{object}	ErrorBody	"summary_not_allowed"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/links/{id}/summary [post]
+func generateSummaryHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		item, err := svc.GenerateSummary(userID, r.PathValue("id"))
+		if err != nil {
+			switch {
+			case errors.Is(err, link.ErrNotFound):
+				writeError(w, http.StatusNotFound, "not_found", "link not found")
+			case errors.Is(err, link.ErrSummaryNotAllowed):
+				writeError(w, http.StatusConflict, "summary_not_allowed", "summary cannot be generated")
+			default:
+				writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			}
+			return
+		}
+		writeJSON(w, http.StatusOK, linkCardFromModel(item))
+	}
+}
+
 // deleteLinkHandler serves DELETE /api/links/{id} for the authenticated owner.
 //
 // @Summary		Delete link

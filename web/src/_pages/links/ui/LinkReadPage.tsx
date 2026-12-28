@@ -13,6 +13,7 @@ import { FieldMessage, PageHeader, TextLink } from "@/shared/ui";
 import { getLink, recordLinkView } from "../api/links";
 import {
   articleHTMLForReading,
+  cardCanGenerateSummary,
   cardCanRetry,
   formatReadingTime,
   formatSavedExact,
@@ -26,6 +27,7 @@ import {
   readingPrefsSnapshot,
   rememberReadingPrefs,
   resolveViewCount,
+  readingCardAfterSummaryStart,
   readingOriginalAction,
   rememberedLinksListHref,
   readingSummaryBlock,
@@ -37,6 +39,7 @@ import {
   type LinkRead,
 } from "../model";
 import { DeleteLinkButton } from "./DeleteLinkButton";
+import { GenerateSummaryButton } from "./GenerateSummaryButton";
 import { ReadMarkToggle } from "./ReadMarkToggle";
 import { ReadingPrefsControls } from "./ReadingPrefsControls";
 import { RetryLinkButton } from "./RetryLinkButton";
@@ -71,8 +74,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     listHrefServerSnapshot,
   );
   const deletingRef = useRef(false);
-  // After retry the first GET must keep polling: error reading had already stopped the timer.
-  const retryPollIdRef = useRef<string | null>(null);
+  // After retry or manual summary start the first GET must keep polling:
+  // error reading and a finished summary poll had already stopped the timer.
+  const resumePollIdRef = useRef<string | null>(null);
   // POST view can finish before the first GET; ready/error screens do not GET again.
   const pendingViewCountRef = useRef<number | undefined>(undefined);
 
@@ -180,7 +184,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
         });
     };
 
-    load(retryPollIdRef.current === id);
+    load(resumePollIdRef.current === id);
 
     return () => {
       cancelled = true;
@@ -222,6 +226,9 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
     ? formatReadingTime(card.status, card.reading_minutes)
     : null;
   const summaryBlock = card && readingReady ? readingSummaryBlock(card) : null;
+  const canGenerateSummary = Boolean(card && cardCanGenerateSummary(card));
+  const generateSummaryClassName =
+    "text-sm font-medium text-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
   function onRetried(updated: LinkCard) {
     // Restart GET polling: error reading stops the timer, so a local status swap is not enough.
@@ -229,7 +236,17 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
       current ? readingCardAfterRetry(current, updated) : current,
     );
     setLoadError(undefined);
-    retryPollIdRef.current = id;
+    resumePollIdRef.current = id;
+    setPollEpoch((epoch) => epoch + 1);
+  }
+
+  function onSummaryStarted(updated: LinkCard) {
+    // Restart GET polling: a ready card without pending summary had already stopped the timer.
+    setCard((current) =>
+      current ? readingCardAfterSummaryStart(current, updated) : current,
+    );
+    setLoadError(undefined);
+    resumePollIdRef.current = id;
     setPollEpoch((epoch) => epoch + 1);
   }
 
@@ -330,17 +347,32 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             <h1 className="text-3xl font-semibold tracking-tight text-text sm:text-4xl">
               {title}
             </h1>
-            {summaryBlock ? (
-              <p
-                className={
-                  summaryBlock.kind === "error"
-                    ? "text-sm leading-6 text-danger"
-                    : "text-sm leading-6 text-text-secondary"
-                }
-                role={summaryBlock.kind === "error" ? "alert" : undefined}
-              >
-                {summaryBlock.text}
-              </p>
+            {summaryBlock || canGenerateSummary ? (
+              <div className="flex flex-col items-start gap-3">
+                {summaryBlock ? (
+                  <p
+                    className={
+                      summaryBlock.kind === "error"
+                        ? "text-sm leading-6 text-danger"
+                        : "text-sm leading-6 text-text-secondary"
+                    }
+                    role={summaryBlock.kind === "error" ? "alert" : undefined}
+                  >
+                    {summaryBlock.text}
+                  </p>
+                ) : null}
+                {canGenerateSummary && card ? (
+                  <GenerateSummaryButton
+                    id={card.id}
+                    className={generateSummaryClassName}
+                    onStarted={onSummaryStarted}
+                    onMissing={() => {
+                      setCard(null);
+                      setLoadError("Карточка недоступна.");
+                    }}
+                  />
+                ) : null}
+              </div>
             ) : null}
             {html ? (
               <div

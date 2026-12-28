@@ -1,3 +1,5 @@
+import type { LinkCard, LinkRead } from "./types";
+
 export type ReadingSummaryBlock = {
   kind: "pending" | "ready" | "error";
   text: string;
@@ -42,6 +44,39 @@ export function readingSummaryBlock(card: {
     default:
       return null;
   }
+}
+
+/**
+ * Generate summary is a reading-screen button.
+ * It is shown only on a ready card without a finished summary and while generation is idle.
+ */
+export function cardCanGenerateSummary(card: {
+  status?: string;
+  summary_status?: string;
+}): boolean {
+  if (card.status !== "ready") {
+    return false;
+  }
+  return card.summary_status !== "pending" && card.summary_status !== "ready";
+}
+
+/**
+ * Applies a successful manual summary start to the open reading card.
+ * The POST returns the list payload without HTML, so the article body must stay.
+ */
+export function readingCardAfterSummaryStart(
+  current: LinkRead,
+  started: Pick<
+    LinkCard,
+    "id" | "summary_status" | "summary_text" | "summary_error_code"
+  >,
+): LinkRead {
+  return {
+    ...current,
+    summary_status: started.summary_status ?? "pending",
+    summary_text: started.summary_text,
+    summary_error_code: started.summary_error_code,
+  };
 }
 
 /**
