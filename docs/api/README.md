@@ -31,6 +31,7 @@ ReDoc в браузере (когда поднят `docker compose up`): [http:/
 | `POST` | `/api/links/{id}/view` | Один заход владельца на экран чтения увеличивает `view_count` на 1 (cookie или Bearer, CSRF для cookie). Повторный заход снова +1. Чужая карточка - 404 `not_found` |
 | `POST` | `/api/links/{id}/read` | Ставит или снимает пометку "прочитано" на своей карточке (cookie или Bearer, CSRF для cookie). Тело: `read` true или false. Пустой момент прочтения значит `read` false. Чужая карточка - 404 `not_found` |
 | `POST` | `/api/links/{id}/retry` | Снова ставит свою error-карточку в `processing` (cookie или Bearer, CSRF для cookie). Вместе с заголовком и HTML очищает текст, код и статус саммари. После нового успешного извлечения саммари снова считается автоматически. Повтор на уже `processing` после успешного retry не сдвигает deadline. Чужая карточка - 404 `not_found` |
+| `POST` | `/api/links/{id}/summary` | Ручной запуск саммари своей `ready`-карточки без готового саммари (cookie или Bearer, CSRF для cookie). Ставит `pending` и новый deadline саммари, модель не вызывает. Повтор на уже `pending` возвращает текущую карточку. Готовое саммари и карточка не в `ready` - 409 `summary_not_allowed`. Чужая карточка - 404 `not_found` |
 
 Ошибки API:
 

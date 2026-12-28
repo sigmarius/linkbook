@@ -120,6 +120,33 @@ func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, err
 	return result.RowsAffected > 0, nil
 }
 
+// QueueSummary marks the owner's ready card as pending summary generation.
+// It sets a new summary deadline and clears text, error code and claim.
+// Zero rows means the card is missing, foreign, not ready, already pending or already summarized.
+func (r *Repository) QueueSummary(id, userID string, now time.Time) (bool, error) {
+	deadline := now.Add(SummaryLimit)
+	result := r.db.Model(&Link{}).
+		Where(
+			"id = ? AND user_id = ? AND status = ? AND summary_status IN ?",
+			id,
+			userID,
+			StatusReady,
+			[]string{SummaryNone, SummaryError, ""},
+		).
+		Updates(map[string]any{
+			"summary_status":      SummaryPending,
+			"summary_text":        "",
+			"summary_error_code":  "",
+			"summary_claimed_at":  nil,
+			"summary_deadline_at": deadline,
+			"updated_at":          now,
+		})
+	if result.Error != nil {
+		return false, fmt.Errorf("queue summary: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // SetReadAt writes or clears the owner's read moment.
 // A nil readAt stores unread. Zero rows means the card is missing or belongs to someone else.
 func (r *Repository) SetReadAt(id, userID string, readAt *time.Time, now time.Time) (bool, error) {

@@ -19,6 +19,9 @@ var (
 	ErrInvalidUnread = errors.New("invalid unread")
 	// ErrRetryNotAllowed is returned when the owner retries a card that is not a failed attempt.
 	ErrRetryNotAllowed = errors.New("retry not allowed")
+	// ErrSummaryNotAllowed is returned when the owner starts summary generation
+	// on a card that is not ready or already has a finished summary.
+	ErrSummaryNotAllowed = errors.New("summary not allowed")
 )
 
 // AlreadySavedError is ErrAlreadySaved plus the id of the card that already holds the URL.

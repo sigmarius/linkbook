@@ -956,6 +956,97 @@
                 ]
             }
         },
+        "/api/links/{id}/summary": {
+            "post": {
+                "description": "Ставит ручную генерацию саммари своей готовой карточки, если готового саммари еще нет. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку со статусом саммари pending: новый deadline саммари около 2 минут, пустой summary_claimed_at, очищенные текст и код ошибки. Модель этот метод не вызывает: pending ставит API, генерацию делает worker. Без настроек генерации POST все равно ставит pending. Повторный POST, пока саммари уже pending, возвращает текущую карточку и не ставит второй job. Готовое саммари, карточка не в ready и processing дают 409 summary_not_allowed без новой генерации. Чужая или несуществующая карточка дает 404 not_found без данных владельца.",
+                "operationId": "generateLinkSummary",
+                "parameters": [
+                    {
+                        "description": "Link id",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.LinkCard"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "unauthorized or session_expired"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "csrf_rejected"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "summary_not_allowed"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpapi.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "internal_error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "summary": "Generate link summary",
+                "tags": [
+                    "Links"
+                ]
+            }
+        },
         "/api/links/{id}/view": {
             "post": {
                 "description": "Учитывает один заход владельца на экран чтения своей карточки в любом статусе, включая обработку и ошибку. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и карточку списка с view_count, увеличенным на 1. Повторный заход снова увеличивает счетчик: это число открытий, не уникальных читателей. Polling экрана этот метод не вызывает. После \"Попробовать снова\" повторный POST view не нужен: retry не новый заход. Чужая или несуществующая карточка дает 404 not_found без данных владельца. Гость счетчик не меняет.",
