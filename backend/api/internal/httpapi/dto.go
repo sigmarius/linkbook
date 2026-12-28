@@ -79,16 +79,22 @@ type CreateLinkRequest struct {
 // ViewCount is how many times the owner opened the reading screen; existing cards start at 0.
 // ReadingMinutes is present only for a ready article.
 // Read is true when the owner marked the card read. Empty read_at means false.
+// SummaryStatus is always present: none, pending, ready or error.
+// SummaryText is present only when summary_status is ready.
+// SummaryErrorCode is present only when summary_status is error.
 type LinkCard struct {
-	ID             string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
-	URL            string `json:"url" example:"https://example.com/article"`
-	Status         string `json:"status" example:"processing"`
-	Title          string `json:"title,omitempty" example:"How read-later lists keep articles"`
-	Domain         string `json:"domain,omitempty" example:"example.com"`
-	CreatedAt      string `json:"created_at" example:"2026-12-22T14:16:00Z"`
-	ViewCount      int    `json:"view_count" example:"3"`
-	ReadingMinutes int    `json:"reading_minutes,omitempty" example:"4"`
-	Read           bool   `json:"read" example:"false"`
+	ID               string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	URL              string `json:"url" example:"https://example.com/article"`
+	Status           string `json:"status" example:"processing"`
+	Title            string `json:"title,omitempty" example:"How read-later lists keep articles"`
+	Domain           string `json:"domain,omitempty" example:"example.com"`
+	CreatedAt        string `json:"created_at" example:"2026-12-22T14:16:00Z"`
+	ViewCount        int    `json:"view_count" example:"3"`
+	ReadingMinutes   int    `json:"reading_minutes,omitempty" example:"4"`
+	Read             bool   `json:"read" example:"false"`
+	SummaryStatus    string `json:"summary_status" example:"none"`
+	SummaryText      string `json:"summary_text,omitempty" example:"The article explains why a short summary helps decide whether to read."`
+	SummaryErrorCode string `json:"summary_error_code,omitempty" example:"summary_failed"`
 }
 
 // SetReadRequest is the JSON body for POST /api/links/{id}/read.
@@ -113,17 +119,23 @@ type ListLinksResponse struct {
 // ViewCount is how many times the owner opened this reading screen.
 // ReadingMinutes is present only for a ready article.
 // Read is true when the owner marked the card read. Empty read_at means false.
+// SummaryStatus is always present: none, pending, ready or error.
+// SummaryText is present only when summary_status is ready.
+// SummaryErrorCode is present only when summary_status is error.
 type LinkRead struct {
-	ID             string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
-	URL            string `json:"url" example:"https://example.com/article"`
-	Status         string `json:"status" example:"ready"`
-	Title          string `json:"title,omitempty" example:"How read-later lists keep articles"`
-	Domain         string `json:"domain,omitempty" example:"example.com"`
-	ContentHTML    string `json:"content_html,omitempty" example:"<p>Cleaned article text.</p>"`
-	CreatedAt      string `json:"created_at" example:"2026-12-22T14:16:00Z"`
-	ViewCount      int    `json:"view_count" example:"3"`
-	ReadingMinutes int    `json:"reading_minutes,omitempty" example:"4"`
-	Read           bool   `json:"read" example:"false"`
+	ID               string `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	URL              string `json:"url" example:"https://example.com/article"`
+	Status           string `json:"status" example:"ready"`
+	Title            string `json:"title,omitempty" example:"How read-later lists keep articles"`
+	Domain           string `json:"domain,omitempty" example:"example.com"`
+	ContentHTML      string `json:"content_html,omitempty" example:"<p>Cleaned article text.</p>"`
+	CreatedAt        string `json:"created_at" example:"2026-12-22T14:16:00Z"`
+	ViewCount        int    `json:"view_count" example:"3"`
+	ReadingMinutes   int    `json:"reading_minutes,omitempty" example:"4"`
+	Read             bool   `json:"read" example:"false"`
+	SummaryStatus    string `json:"summary_status" example:"pending"`
+	SummaryText      string `json:"summary_text,omitempty" example:"The article explains why a short summary helps decide whether to read."`
+	SummaryErrorCode string `json:"summary_error_code,omitempty" example:"summary_failed"`
 }
 
 // MCPToken is an active personal token without the raw secret.

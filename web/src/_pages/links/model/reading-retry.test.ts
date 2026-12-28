@@ -37,6 +37,37 @@ describe("readingCardAfterRetry", () => {
     assert.equal(cardCanRetry(got.status), false);
   });
 
+  it("drops a stale ready summary so retry does not keep the old paragraph", () => {
+    const got = readingCardAfterRetry(
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "error",
+        title: "Old title",
+        domain: "example.com",
+        content_html: "<p>Stale html</p>",
+        created_at: "2026-12-19T10:30:00.000Z",
+        view_count: 4,
+        summary_status: "ready",
+        summary_text: "Old summary paragraph.",
+        summary_error_code: "summary_failed",
+      },
+      {
+        id: cardId,
+        url: articleUrl,
+        status: "processing",
+        created_at: "2026-12-19T10:30:00.000Z",
+        view_count: 4,
+      },
+    );
+
+    assert.equal(got.status, "processing");
+    assert.equal(got.summary_status, undefined);
+    assert.equal(got.summary_text, undefined);
+    assert.equal(got.summary_error_code, undefined);
+    assert.equal(got.content_html, undefined);
+  });
+
   it("keeps the view count when retry omits view_count", () => {
     const got = readingCardAfterRetry(
       {

@@ -9,10 +9,26 @@ const (
 	StatusReady = "ready"
 	// StatusError means fetch or extract failed; the URL stays on the card.
 	StatusError = "error"
+
+	// SummaryNone means the card has no summary job. Old ready cards stay here.
+	SummaryNone = "none"
+	// SummaryPending means generation is queued or running.
+	SummaryPending = "pending"
+	// SummaryReady means summary_text is available.
+	SummaryReady = "ready"
+	// SummaryError means generation failed; the article stays readable.
+	SummaryError = "error"
 )
 
 // ProcessingLimit is how long a saved card may stay in processing before it becomes an error.
 const ProcessingLimit = 2 * time.Minute
+
+// SummaryLimit is how long a pending summary may stay in generation before it becomes an error.
+// It is independent of ProcessingLimit and processing_deadline_at.
+const SummaryLimit = 2 * time.Minute
+
+// SummaryErrorFailed is the machine code for a timed-out or otherwise failed generation.
+const SummaryErrorFailed = "summary_failed"
 
 // ListPageSize is the fixed number of cards on one library page.
 const ListPageSize = 10
@@ -44,7 +60,17 @@ type Link struct {
 	// Processing and error keep 0; the API omits the field unless status is ready.
 	ReadingMinutes int `gorm:"not null;default:0"`
 	// ReadAt is when the owner marked the card read. Empty means unread.
-	ReadAt    *time.Time `gorm:"column:read_at"`
-	CreatedAt time.Time  `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
-	UpdatedAt time.Time  `gorm:"not null"`
+	ReadAt *time.Time `gorm:"column:read_at"`
+	// SummaryStatus is none, pending, ready or error. Existing cards start at none.
+	SummaryStatus string `gorm:"column:summary_status;not null;default:'none'"`
+	// SummaryText is the generated paragraph. Empty unless SummaryStatus is ready.
+	SummaryText string `gorm:"column:summary_text;not null;default:''"`
+	// SummaryErrorCode is a machine code. Empty unless SummaryStatus is error.
+	SummaryErrorCode string `gorm:"column:summary_error_code;not null;default:''"`
+	// SummaryClaimedAt is set while the worker generates this card's summary.
+	SummaryClaimedAt *time.Time `gorm:"column:summary_claimed_at"`
+	// SummaryDeadlineAt is when a pending summary expires. Separate from processing_deadline_at.
+	SummaryDeadlineAt *time.Time `gorm:"column:summary_deadline_at"`
+	CreatedAt         time.Time  `gorm:"not null;index:idx_links_user_created_id,priority:2,sort:desc"`
+	UpdatedAt         time.Time  `gorm:"not null"`
 }

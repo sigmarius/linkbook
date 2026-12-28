@@ -1,5 +1,7 @@
 export type LinkStatus = "processing" | "ready" | "error";
 
+export type SummaryStatus = "none" | "pending" | "ready" | "error";
+
 export type LinkCard = {
   id: string;
   url: string;
@@ -10,6 +12,9 @@ export type LinkCard = {
   view_count: number;
   reading_minutes?: number;
   read?: boolean;
+  summary_status?: SummaryStatus | string;
+  summary_text?: string;
+  summary_error_code?: string;
 };
 
 export type ListLinksResponse = {
@@ -34,4 +39,7 @@ export type LinkRead = {
   view_count: number;
   reading_minutes?: number;
   read?: boolean;
+  summary_status?: SummaryStatus | string;
+  summary_text?: string;
+  summary_error_code?: string;
 };

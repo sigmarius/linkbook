@@ -97,12 +97,16 @@ export function run(command: string, args: string[] = [], opts: RunOpts = {}): P
     });
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (chunk) => {
-      const text = String(chunk);
-      stdout += text;
-      if (opts.streamPath) appendFileSync(opts.streamPath, text);
+    // StringDecoder держит хвост незавершенного UTF-8 между чанками pipe.
+    // Иначе String(chunk) на разрезанной кириллице дает U+FFFD, и git diff
+    // до/после ревью расходится при том же индексе.
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+      if (opts.streamPath) appendFileSync(opts.streamPath, chunk);
     });
-    child.stderr.on("data", (chunk) => {
+    child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
     });
     child.on("error", reject);

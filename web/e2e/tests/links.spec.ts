@@ -1933,6 +1933,124 @@ test.describe("links", () => {
     ).toHaveCount(0);
   });
 
+  test("shows preparing summary again after a successful retry on reading", async ({
+    page,
+  }) => {
+    const email = `e2e-retry-summary-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440085",
+      url: "https://example.com/retry-then-summary",
+      status: "error",
+    };
+    let currentStatus = "error";
+    let summaryStatus = "none";
+    let getCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              ...errorCard,
+              status: currentStatus,
+              summary_status: summaryStatus,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${errorCard.id}`, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      getCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: currentStatus,
+          title:
+            currentStatus === "ready" ? "Ready after summary retry" : undefined,
+          domain: currentStatus === "ready" ? "example.com" : undefined,
+          content_html:
+            currentStatus === "ready"
+              ? "<p>Article became readable after summary retry.</p>"
+              : undefined,
+          summary_status: summaryStatus,
+          summary_text:
+            summaryStatus === "ready"
+              ? "Новый абзац после повторной обработки."
+              : undefined,
+        }),
+      });
+    });
+    await page.route(`**/api/links/${errorCard.id}/retry`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      currentStatus = "processing";
+      summaryStatus = "none";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: "processing",
+          created_at: "2026-12-22T12:00:00.000Z",
+          summary_status: "none",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: errorCard.url }).click();
+    await expect(page).toHaveURL(`/links/${errorCard.id}`);
+    const readingMain = page.getByRole("main");
+    await expect(
+      readingMain.getByText("Не удалось обработать ссылку"),
+    ).toBeVisible();
+    await expect(page.getByText("Старый абзац саммари.")).toHaveCount(0);
+
+    await readingMain
+      .getByRole("button", { name: "Попробовать снова" })
+      .click();
+    await expect(readingMain.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(page.getByText("Старый абзац саммари.")).toHaveCount(0);
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+
+    currentStatus = "ready";
+    summaryStatus = "pending";
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Ready after summary retry",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByText("Article became readable after summary retry."),
+    ).toBeVisible();
+    await expect(page.getByText("Саммари готовится...")).toBeVisible();
+    await expect.poll(() => getCalls, { timeout: 8000 }).toBeGreaterThan(2);
+
+    summaryStatus = "ready";
+    await expect(
+      page.getByText("Новый абзац после повторной обработки."),
+    ).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+  });
+
   test("keeps polling the reading card if the first get after retry fails", async ({
     page,
   }) => {
@@ -3337,5 +3455,210 @@ test.describe("links", () => {
         "Пока пусто. Сохрани первую ссылку - карточка появится здесь.",
       ),
     ).toHaveCount(0);
+  });
+
+  test("shows preparing summary on a readable article and keeps polling", async ({
+    page,
+  }) => {
+    const email = `e2e-summary-pending-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440081";
+    let summaryReady = false;
+    let getCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              id: cardId,
+              url: "https://example.com/summary-pending",
+              status: "ready",
+              title: "Readable while summary waits",
+              domain: "example.com",
+              summary_status: summaryReady ? "ready" : "pending",
+              summary_text: summaryReady
+                ? "Короткий абзац на языке статьи."
+                : undefined,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      getCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/summary-pending",
+          status: "ready",
+          title: "Readable while summary waits",
+          domain: "example.com",
+          content_html: "<p>Article text stays readable.</p>",
+          summary_status: summaryReady ? "ready" : "pending",
+          summary_text: summaryReady
+            ? "Короткий абзац на языке статьи."
+            : undefined,
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Readable while summary waits",
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("Article text stays readable.")).toBeVisible();
+    await expect(page.getByText("Саммари готовится...")).toBeVisible();
+    await expect.poll(() => getCalls, { timeout: 8000 }).toBeGreaterThan(1);
+
+    summaryReady = true;
+    await expect(page.getByText("Короткий абзац на языке статьи.")).toBeVisible(
+      { timeout: 8000 },
+    );
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+  });
+
+  test("keeps a ready article readable after a summary generation error", async ({
+    page,
+  }) => {
+    const email = `e2e-summary-error-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440082";
+
+    await registerAndLogin(page, { email, password });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/summary-error",
+          status: "ready",
+          title: "Readable after summary error",
+          domain: "example.com",
+          content_html: "<p>Error does not hide the article.</p>",
+          summary_status: "error",
+          summary_error_code: "summary_not_configured",
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Readable after summary error",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Error does not hide the article."),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Генерация саммари не настроена."),
+    ).toBeVisible();
+  });
+
+  test("stops summary polling after a generation timeout error", async ({
+    page,
+  }) => {
+    const email = `e2e-summary-timeout-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440084";
+    let summaryFailed = false;
+    let getCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      getCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/summary-timeout",
+          status: "ready",
+          title: "Readable after summary timeout",
+          domain: "example.com",
+          content_html: "<p>Timeout does not hide the article.</p>",
+          summary_status: summaryFailed ? "error" : "pending",
+          summary_error_code: summaryFailed ? "summary_failed" : undefined,
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Readable after summary timeout",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Timeout does not hide the article."),
+    ).toBeVisible();
+    await expect(page.getByText("Саммари готовится...")).toBeVisible();
+    await expect.poll(() => getCalls, { timeout: 8000 }).toBeGreaterThan(1);
+
+    summaryFailed = true;
+    await expect(
+      page.getByText("Не удалось сгенерировать саммари. Попробуй позже."),
+    ).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+    await expect(
+      page.getByText("Timeout does not hide the article."),
+    ).toBeVisible();
+
+    const callsAfterError = getCalls;
+    await page.waitForTimeout(6000);
+    expect(getCalls).toBe(callsAfterError);
+  });
+
+  test("hides the summary block on an old ready card without summary", async ({
+    page,
+  }) => {
+    const email = `e2e-summary-none-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440083";
+
+    await registerAndLogin(page, { email, password });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/summary-none",
+          status: "ready",
+          title: "Old ready without summary",
+          domain: "example.com",
+          content_html: "<p>Old article stays readable.</p>",
+          summary_status: "none",
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Old ready without summary",
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("Old article stays readable.")).toBeVisible();
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+    await expect(page.getByText("Генерация саммари не настроена.")).toHaveCount(
+      0,
+    );
   });
 });
