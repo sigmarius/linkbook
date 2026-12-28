@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -9,6 +10,8 @@ import (
 
 	"linkbook/api/internal/httpapi"
 	"linkbook/api/internal/testutil"
+
+	"gorm.io/gorm"
 )
 
 func TestLinkSummaryFields(t *testing.T) {
@@ -234,6 +237,189 @@ func TestLinkSummaryFields(t *testing.T) {
 		missing := getLink(t, handler, tokenB, "550e8400-e29b-41d4-a716-446655440099")
 		assertError(t, missing, http.StatusNotFound, "not_found")
 	})
+}
+
+func TestListLinksPendingSummaryPoll(t *testing.T) {
+	gdb := testutil.OpenDB(t)
+	handler := httpapi.NewRouterWithLoginLimiter(gdb, "", testJWTSecret, nil)
+
+	t.Run("poll_returns_owner_pending_summaries_above_page_of_ten", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "summary-poll-many@example.com")
+		created := createOwnedLinks(t, handler, token, 11)
+		for i, card := range created {
+			markPendingSummary(t, gdb, card.ID, "Pending summary "+fmt.Sprintf("%d", i+1))
+		}
+		ready := createOwnedLink(t, handler, token, "https://example.com/summary-poll-ready")
+		markReadySummary(t, gdb, ready.ID, "Ready summary must stay out of pending poll")
+		none := createOwnedLink(t, handler, token, "https://example.com/summary-poll-none")
+		markOldReadyWithoutSummary(t, gdb, none.ID)
+
+		rec := getLinksQuery(t, handler, token, "page=1&summary_status=pending&poll=1")
+		body := append([]byte(nil), rec.Body.Bytes()...)
+		got := decodeList(t, rec)
+		assertListPage(t, got, 1, 100, 11)
+		if len(got.Links) != 11 {
+			t.Fatalf("poll links len = %d, want 11 pending summaries", len(got.Links))
+		}
+		if got.Links[0].ID != created[10].ID {
+			t.Fatalf("first poll id = %q, want newest pending %q", got.Links[0].ID, created[10].ID)
+		}
+		for _, card := range got.Links {
+			if card.ID == ready.ID || card.ID == none.ID {
+				t.Fatalf("poll included non-pending card %q", card.ID)
+			}
+			assertListSummary(t, body, card.ID, "pending", "", "")
+		}
+		assertListOmitsHTML(t, body)
+
+		paged := decodeList(t, getLinksQuery(t, handler, token, "status=ready"))
+		assertListPage(t, paged, 1, 10, 13)
+		if len(paged.Links) != 10 {
+			t.Fatalf("ready page without poll links len = %d, want 10", len(paged.Links))
+		}
+	})
+
+	t.Run("poll_ignores_ui_filter_and_unread", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "summary-poll-filter@example.com")
+		pending := createOwnedLink(t, handler, token, "https://example.com/summary-poll-hidden")
+		markPendingSummary(t, gdb, pending.ID, "Hidden pending summary")
+		markLinkReadAt(t, gdb, pending.ID)
+		failed := createOwnedLink(t, handler, token, "https://example.com/summary-poll-error")
+		markLinkStatus(t, gdb, failed.ID, "error")
+
+		filtered := decodeList(t, getLinksQuery(t, handler, token, "status=error"))
+		if len(filtered.Links) != 1 || filtered.Links[0].ID != failed.ID {
+			t.Fatalf("error filter = %+v, want only %q", filtered.Links, failed.ID)
+		}
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "summary_status=pending&poll=1&unread=1"))
+		assertListPage(t, got, 1, 100, 1)
+		if len(got.Links) != 1 || got.Links[0].ID != pending.ID {
+			t.Fatalf("poll links = %+v, want pending card even if marked read", got.Links)
+		}
+	})
+
+	t.Run("poll_omits_html_and_foreign_cards", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		tokenA := registerAndLogin(t, handler, "summary-poll-owner-a@example.com")
+		tokenB := registerAndLogin(t, handler, "summary-poll-owner-b@example.com")
+		owned := createOwnedLink(t, handler, tokenA, "https://example.com/summary-poll-owned")
+		foreign := createOwnedLink(t, handler, tokenB, "https://example.com/summary-poll-foreign")
+		markPendingSummary(t, gdb, owned.ID, "Owner A pending")
+		markPendingSummary(t, gdb, foreign.ID, "Owner B pending")
+		if err := gdb.Exec(
+			"UPDATE links SET content_html = ? WHERE id = ?",
+			"<p>Owner A secret html</p>",
+			owned.ID,
+		).Error; err != nil {
+			t.Fatalf("set pending html: %v", err)
+		}
+
+		rec := getLinksQuery(t, handler, tokenA, "summary_status=pending&poll=1")
+		body := append([]byte(nil), rec.Body.Bytes()...)
+		got := decodeList(t, rec)
+		assertListPage(t, got, 1, 100, 1)
+		if len(got.Links) != 1 || got.Links[0].ID != owned.ID {
+			t.Fatalf("poll links = %+v, want owner card %q", got.Links, owned.ID)
+		}
+		assertListOmitsHTML(t, body)
+		if strings.Contains(string(body), "Owner A secret html") || strings.Contains(string(body), foreign.ID) {
+			t.Fatalf("poll leaked html or foreign card: %s", body)
+		}
+
+		guest := getLinksQuery(t, handler, "", "summary_status=pending&poll=1")
+		assertError(t, guest, http.StatusUnauthorized, "unauthorized")
+	})
+
+	t.Run("poll_expires_overdue_pending_summary", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "summary-poll-deadline@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/summary-poll-stuck")
+		markPendingSummary(t, gdb, created.ID, "Stuck pending")
+		past := time.Now().UTC().Add(-time.Minute)
+		if err := gdb.Exec(
+			"UPDATE links SET summary_deadline_at = ? WHERE id = ?",
+			past,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("set expired summary deadline: %v", err)
+		}
+
+		got := decodeList(t, getLinksQuery(t, handler, token, "summary_status=pending&poll=1"))
+		assertListPage(t, got, 1, 100, 0)
+		if len(got.Links) != 0 {
+			t.Fatalf("poll links len = %d, want 0 after expired summary deadline", len(got.Links))
+		}
+	})
+
+	t.Run("invalid_pending_summary_poll_is_bad_request", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "summary-poll-invalid@example.com")
+
+		for _, query := range []string{
+			"summary_status=pending",
+			"summary_status=pending&poll=0",
+			"summary_status=ready&poll=1",
+			"summary_status=none&poll=1",
+			"summary_status=error&poll=1",
+			"status=processing&summary_status=pending&poll=1",
+			"status=ready&summary_status=pending&poll=1",
+			"poll=1",
+			"status=ready&poll=1",
+		} {
+			rec := getLinksQuery(t, handler, token, query)
+			assertError(t, rec, http.StatusBadRequest, "invalid_poll")
+		}
+	})
+}
+
+func markPendingSummary(t *testing.T, gdb *gorm.DB, id, title string) {
+	t.Helper()
+	if err := gdb.Exec(
+		"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ?, summary_status = ?, summary_text = ? WHERE id = ?",
+		"ready",
+		title,
+		"example.com",
+		"<p>Readable while summary is pending.</p>",
+		"pending",
+		"stale text must not leak",
+		id,
+	).Error; err != nil {
+		t.Fatalf("mark pending summary %s: %v", id, err)
+	}
+}
+
+func markReadySummary(t *testing.T, gdb *gorm.DB, id, summary string) {
+	t.Helper()
+	if err := gdb.Exec(
+		"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ?, summary_status = ?, summary_text = ? WHERE id = ?",
+		"ready",
+		"Ready summary card",
+		"example.com",
+		"<p>Ready article.</p>",
+		"ready",
+		summary,
+		id,
+	).Error; err != nil {
+		t.Fatalf("mark ready summary %s: %v", id, err)
+	}
+}
+
+func markOldReadyWithoutSummary(t *testing.T, gdb *gorm.DB, id string) {
+	t.Helper()
+	if err := gdb.Exec(
+		"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ?, summary_status = ? WHERE id = ?",
+		"ready",
+		"Old ready card",
+		"example.com",
+		"<p>Old article.</p>",
+		"none",
+		id,
+	).Error; err != nil {
+		t.Fatalf("mark old ready %s: %v", id, err)
+	}
 }
 
 func assertListSummary(t *testing.T, body []byte, id, status, text, errorCode string) {

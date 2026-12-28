@@ -104,7 +104,7 @@ type SetReadRequest struct {
 
 // ListLinksResponse is returned by GET /api/links.
 // Page is 1-based. PageSize is 10 for the UI list and 100 for poll=1.
-// Total is counted after the current status and unread filters.
+// Total is counted after the current status and unread filters, or after the light-poll set.
 type ListLinksResponse struct {
 	Links    []LinkCard `json:"links"`
 	Page     int        `json:"page" example:"1"`

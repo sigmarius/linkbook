@@ -1415,7 +1415,9 @@ test.describe("links", () => {
         .filter((query) => query.includes("poll=1"))
         .every(
           (query) =>
-            query.includes("status=processing") && query.includes("poll=1"),
+            (query.includes("status=processing") && query.includes("poll=1")) ||
+            (query.includes("summary_status=pending") &&
+              query.includes("poll=1")),
         ),
     ).toBe(true);
   });
@@ -3660,5 +3662,443 @@ test.describe("links", () => {
     await expect(page.getByText("Генерация саммари не настроена.")).toHaveCount(
       0,
     );
+  });
+
+  test("reveals a ready summary on hover and keyboard focus on a wide list", async ({
+    page,
+  }) => {
+    const email = `e2e-list-summary-hover-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440091";
+    const summary =
+      "Статья объясняет, зачем нужен короткий абзац в списке. Главный вывод: читать можно не открывая текст.";
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), [
+            {
+              id: cardId,
+              url: "https://example.com/list-summary-hover",
+              status: "ready",
+              title: "Hover summary article",
+              domain: "example.com",
+              summary_status: "ready",
+              summary_text: summary,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/list-summary-hover",
+          status: "ready",
+          title: "Hover summary article",
+          domain: "example.com",
+          content_html: "<p>Full article after list click.</p>",
+          summary_status: "ready",
+          summary_text: summary,
+        }),
+      });
+    });
+
+    for (const width of [1440, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/links");
+      const card = page.getByRole("article").filter({
+        hasText: "Hover summary article",
+      });
+      await expect(card).toBeVisible();
+      await expect(page.getByText(summary)).toBeHidden();
+
+      await card.hover();
+      await expect(page.getByText(summary)).toBeVisible();
+
+      await page.mouse.move(0, 0);
+      await expect(page.getByText(summary)).toBeHidden();
+
+      await card.getByRole("link", { name: /Hover summary article/ }).focus();
+      await expect(page.getByText(summary)).toBeVisible();
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/links");
+    await page
+      .getByRole("heading", { level: 2, name: "Hover summary article" })
+      .click();
+    await expect(page).toHaveURL(`/links/${cardId}`);
+    await expect(
+      page.getByText("Full article after list click."),
+    ).toBeVisible();
+  });
+
+  test("hides list summary on a narrow screen and keeps it on reading", async ({
+    page,
+  }) => {
+    const email = `e2e-list-summary-narrow-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440092";
+    const summary = "Узкий список не показывает этот абзац.";
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), [
+            {
+              id: cardId,
+              url: "https://example.com/list-summary-narrow",
+              status: "ready",
+              title: "Narrow summary article",
+              domain: "example.com",
+              summary_status: "ready",
+              summary_text: summary,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/list-summary-narrow",
+          status: "ready",
+          title: "Narrow summary article",
+          domain: "example.com",
+          content_html: "<p>Reading still shows the summary.</p>",
+          summary_status: "ready",
+          summary_text: summary,
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/links");
+    const card = page.getByRole("article").filter({
+      hasText: "Narrow summary article",
+    });
+    await expect(card).toBeVisible();
+    await card.hover();
+    await expect(page.getByText(summary)).toBeHidden();
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+    await expect(page.getByText("Генерация саммари не настроена.")).toHaveCount(
+      0,
+    );
+
+    await page
+      .getByRole("heading", { level: 2, name: "Narrow summary article" })
+      .click();
+    await expect(page).toHaveURL(`/links/${cardId}`);
+    await expect(page.getByText(summary)).toBeVisible();
+    await expect(
+      page.getByText("Reading still shows the summary."),
+    ).toBeVisible();
+  });
+
+  test("shows preparing summary on list hover, then the ready paragraph", async ({
+    page,
+  }) => {
+    const email = `e2e-list-summary-pending-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440093";
+    const summary = "Готовый абзац после подготовки в списке.";
+    let summaryReady = false;
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), [
+            {
+              id: cardId,
+              url: "https://example.com/list-summary-pending",
+              status: "ready",
+              title: "Pending list summary",
+              domain: "example.com",
+              summary_status: summaryReady ? "ready" : "pending",
+              summary_text: summaryReady ? summary : undefined,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    const card = page.getByRole("article").filter({
+      hasText: "Pending list summary",
+    });
+    await card.hover();
+    await expect(page.getByText("Саммари готовится...")).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          seenQueries.filter((query) =>
+            query.includes("summary_status=pending"),
+          ).length,
+        { timeout: 8000 },
+      )
+      .toBeGreaterThan(1);
+
+    summaryReady = true;
+    await card.hover();
+    await expect(page.getByText(summary)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+  });
+
+  test("shows a generation error on list hover and keeps reading available", async ({
+    page,
+  }) => {
+    const email = `e2e-list-summary-error-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440094";
+
+    await registerAndLogin(page, { email, password });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), [
+            {
+              id: cardId,
+              url: "https://example.com/list-summary-error",
+              status: "ready",
+              title: "Failed list summary",
+              domain: "example.com",
+              summary_status: "error",
+              summary_error_code: "summary_not_configured",
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/list-summary-error",
+          status: "ready",
+          title: "Failed list summary",
+          domain: "example.com",
+          content_html: "<p>List error does not hide the article.</p>",
+          summary_status: "error",
+          summary_error_code: "summary_not_configured",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    const card = page.getByRole("article").filter({
+      hasText: "Failed list summary",
+    });
+    await expect(card).toBeVisible();
+    await card.hover();
+    await expect(
+      page.getByText("Генерация саммари не настроена."),
+    ).toBeVisible();
+    await page
+      .getByRole("heading", { level: 2, name: "Failed list summary" })
+      .click();
+    await expect(page).toHaveURL(`/links/${cardId}`);
+    await expect(
+      page.getByText("List error does not hide the article."),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Генерация саммари не настроена."),
+    ).toBeVisible();
+  });
+
+  test("does not reveal a ready paragraph on an old card without summary", async ({
+    page,
+  }) => {
+    const email = `e2e-list-summary-none-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440095";
+    const leftover = "Старый абзац не должен появиться в списке.";
+
+    await registerAndLogin(page, { email, password });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(route.request().url(), [
+            {
+              id: cardId,
+              url: "https://example.com/list-summary-none",
+              status: "ready",
+              title: "Old list card without summary",
+              domain: "example.com",
+              summary_status: "none",
+              summary_text: leftover,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links");
+    const card = page.getByRole("article").filter({
+      hasText: "Old list card without summary",
+    });
+    await card.hover();
+    await expect(page.getByText(leftover)).toHaveCount(0);
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+  });
+
+  test("keeps polling pending summaries hidden by page or filter", async ({
+    page,
+  }) => {
+    const email = `e2e-list-summary-poll-${Date.now()}@example.com`;
+    const password = "password1";
+    const pendingCard = {
+      id: "550e8400-e29b-41d4-a716-446655440096",
+      url: "https://example.com/list-summary-offpage",
+      status: "ready",
+      title: "Pending off page",
+      domain: "example.com",
+      summary_status: "pending",
+    };
+    const olderReady = Array.from({ length: 10 }, (_, index) => ({
+      id: `550e8400-e29b-41d4-a716-44665544${String(1100 + index).padStart(4, "0")}`,
+      url: `https://example.com/list-summary-old-${index + 1}`,
+      status: "ready",
+      title: `Older ready ${index + 1}`,
+      domain: "example.com",
+      summary_status: "none",
+    }));
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440097",
+      url: "https://example.com/list-summary-filter-error",
+      status: "error",
+      summary_status: "none",
+    };
+    let current: Array<Record<string, unknown>> = [pendingCard, ...olderReady];
+    const seenQueries: string[] = [];
+
+    await registerAndLogin(page, { email, password });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        seenQueries.push(url.search);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageFromRequest(
+            route.request().url(),
+            current,
+            current.length,
+          ),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/links?page=2");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Older ready 10" }),
+    ).toBeVisible();
+    await expect(page.getByText("Pending off page")).toHaveCount(0);
+    const pendingPollsOnPageTwo = seenQueries.filter((query) =>
+      query.includes("summary_status=pending"),
+    ).length;
+    await expect
+      .poll(
+        () =>
+          seenQueries.filter((query) =>
+            query.includes("summary_status=pending"),
+          ).length,
+        { timeout: 8000 },
+      )
+      .toBeGreaterThan(pendingPollsOnPageTwo);
+
+    current = [
+      {
+        ...pendingCard,
+        summary_status: "ready",
+        summary_text: "Абзац после опроса со второй страницы.",
+      },
+      ...olderReady,
+    ];
+    await page.goto("/links");
+    const readyCard = page.getByRole("article").filter({
+      hasText: "Pending off page",
+    });
+    await readyCard.hover();
+    await expect(
+      page.getByText("Абзац после опроса со второй страницы."),
+    ).toBeVisible({ timeout: 8000 });
+
+    current = [
+      { ...pendingCard, summary_status: "pending" },
+      errorCard,
+      ...olderReady,
+    ];
+    await page.goto("/links?status=error");
+    await expect(
+      page.getByText("https://example.com/list-summary-filter-error"),
+    ).toBeVisible();
+    await expect(page.getByText("Pending off page")).toHaveCount(0);
+    const pendingPollsOnErrorFilter = seenQueries.filter((query) =>
+      query.includes("summary_status=pending"),
+    ).length;
+    await expect
+      .poll(
+        () =>
+          seenQueries.filter((query) =>
+            query.includes("summary_status=pending"),
+          ).length,
+        { timeout: 8000 },
+      )
+      .toBeGreaterThan(pendingPollsOnErrorFilter);
+    expect(
+      seenQueries
+        .filter((query) => query.includes("summary_status=pending"))
+        .every(
+          (query) =>
+            query.includes("poll=1") &&
+            !query.includes("status=") &&
+            !query.includes("unread="),
+        ),
+    ).toBe(true);
   });
 });

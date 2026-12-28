@@ -1,6 +1,7 @@
 import { apiFetch } from "@/shared/api";
 import {
   listLinksQuery,
+  pendingSummaryPollQuery,
   processingPollQuery,
   type CreateLinkRequest,
   type LinkCard,
@@ -21,6 +22,11 @@ export function listLinks(
 /** Loads the owner's processing cards for polling, above the UI page of 10. */
 export function pollProcessingLinks(): Promise<ListLinksResponse> {
   return apiFetch<ListLinksResponse>(`/api/links?${processingPollQuery()}`);
+}
+
+/** Loads the owner's pending summaries for polling, above the UI page of 10. */
+export function pollPendingSummaryLinks(): Promise<ListLinksResponse> {
+  return apiFetch<ListLinksResponse>(`/api/links?${pendingSummaryPollQuery()}`);
 }
 
 export function createLink(payload: CreateLinkRequest): Promise<LinkCard> {
