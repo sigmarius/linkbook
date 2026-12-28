@@ -20,8 +20,9 @@ function issueLine(issue: Issue): string {
   return `#${issue.number} ${issue.title}`;
 }
 
-function oneLine(text: string): string {
-  return text.trim().replace(/\s+/g, " ").slice(0, 240);
+/** Причина blocked/ralph-failed для summary.md и тела PR фазы. Длину не режет. */
+export function oneLine(text: string): string {
+  return text.trim().replace(/\s+/g, " ");
 }
 
 function stashHint(sha: string | null): string {

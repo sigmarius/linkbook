@@ -25,6 +25,28 @@ async function registerAndLogin(
   await expect(page).toHaveURL("/links");
 }
 
+function listQuery(query: string): URLSearchParams {
+  return new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
+}
+
+function isProcessingPollQuery(query: string): boolean {
+  const params = listQuery(query);
+  return params.get("poll") === "1" && params.get("status") === "processing";
+}
+
+function isPendingSummaryPollQuery(query: string): boolean {
+  const params = listQuery(query);
+  return (
+    params.get("poll") === "1" && params.get("summary_status") === "pending"
+  );
+}
+
+function readingArticle(page: Page) {
+  return page.getByRole("article").filter({
+    has: page.getByRole("heading", { level: 1 }),
+  });
+}
+
 test.describe("links", () => {
   test("redirects guests to login", async ({ page }) => {
     await page.goto("/links");
@@ -1178,28 +1200,30 @@ test.describe("links", () => {
       page.getByText("https://example.com/processing-1"),
     ).toBeVisible();
     const processingQueriesBeforePoll = seenQueries.filter((query) =>
-      query.includes("status=processing"),
+      isProcessingPollQuery(query),
     ).length;
     await expect
       .poll(
         () =>
-          seenQueries.filter((query) => query.includes("status=processing"))
-            .length,
+          seenQueries.filter((query) => isProcessingPollQuery(query)).length,
         { timeout: 5000 },
       )
       .toBeGreaterThan(processingQueriesBeforePoll);
     expect(
       seenQueries
-        .filter((query) => query.includes("status=processing"))
-        .every((query) => query.includes("page=")),
+        .filter((query) => isProcessingPollQuery(query))
+        .every((query) => listQuery(query).has("page")),
     ).toBe(true);
     expect(
       seenQueries.some(
         (query) =>
-          query.includes("status=processing") && !query.includes("poll=1"),
+          listQuery(query).get("status") === "processing" &&
+          listQuery(query).get("poll") !== "1",
       ),
     ).toBe(true);
-    expect(seenQueries.some((query) => query.includes("poll=1"))).toBe(true);
+    expect(seenQueries.some((query) => isProcessingPollQuery(query))).toBe(
+      true,
+    );
 
     await page.unroute(listLinksRoute);
     await page.route(listLinksRoute, async (route) => {
@@ -1291,7 +1315,7 @@ test.describe("links", () => {
     await expect(page.getByText("Обрабатываем ссылку...")).toHaveCount(0);
 
     const pollQueriesOnPageTwo = seenQueries.filter((query) =>
-      query.includes("poll=1"),
+      isProcessingPollQuery(query),
     ).length;
     current = [
       {
@@ -1304,7 +1328,8 @@ test.describe("links", () => {
     ];
     await expect
       .poll(
-        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        () =>
+          seenQueries.filter((query) => isProcessingPollQuery(query)).length,
         { timeout: 5000 },
       )
       .toBeGreaterThan(pollQueriesOnPageTwo);
@@ -1368,11 +1393,12 @@ test.describe("links", () => {
     await expect(page.getByText("Обрабатываем ссылку...")).toHaveCount(0);
 
     const pollBeforeReady = seenQueries.filter((query) =>
-      query.includes("poll=1"),
+      isProcessingPollQuery(query),
     ).length;
     await expect
       .poll(
-        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        () =>
+          seenQueries.filter((query) => isProcessingPollQuery(query)).length,
         { timeout: 5000 },
       )
       .toBeGreaterThan(pollBeforeReady);
@@ -1401,23 +1427,25 @@ test.describe("links", () => {
       page.getByRole("heading", { level: 2, name: "Ready filter card" }),
     ).toBeVisible();
     const pollOnReadyFilter = seenQueries.filter((query) =>
-      query.includes("poll=1"),
+      isProcessingPollQuery(query),
     ).length;
     await expect
       .poll(
-        () => seenQueries.filter((query) => query.includes("poll=1")).length,
+        () =>
+          seenQueries.filter((query) => isProcessingPollQuery(query)).length,
         { timeout: 5000 },
       )
       .toBeGreaterThan(pollOnReadyFilter);
     expect(seenQueries.every((query) => query.includes("page="))).toBe(true);
+    expect(seenQueries.some((query) => isProcessingPollQuery(query))).toBe(
+      true,
+    );
     expect(
       seenQueries
-        .filter((query) => query.includes("poll=1"))
+        .filter((query) => listQuery(query).get("poll") === "1")
         .every(
           (query) =>
-            (query.includes("status=processing") && query.includes("poll=1")) ||
-            (query.includes("summary_status=pending") &&
-              query.includes("poll=1")),
+            isProcessingPollQuery(query) || isPendingSummaryPollQuery(query),
         ),
     ).toBe(true);
   });
@@ -4011,8 +4039,41 @@ test.describe("links", () => {
   }) => {
     const email = `e2e-list-summary-narrow-${Date.now()}@example.com`;
     const password = "password1";
-    const cardId = "550e8400-e29b-41d4-a716-446655440092";
+    const readyId = "550e8400-e29b-41d4-a716-446655440092";
+    const pendingId = "550e8400-e29b-41d4-a716-446655440192";
+    const errorId = "550e8400-e29b-41d4-a716-446655440292";
     const summary = "Узкий список не показывает этот абзац.";
+    const cards = [
+      {
+        id: readyId,
+        url: "https://example.com/list-summary-narrow",
+        status: "ready",
+        title: "Narrow summary article",
+        domain: "example.com",
+        summary_status: "ready",
+        summary_text: summary,
+        content_html: "<p>Reading still shows the summary.</p>",
+      },
+      {
+        id: pendingId,
+        url: "https://example.com/list-summary-narrow-pending",
+        status: "ready",
+        title: "Narrow pending summary",
+        domain: "example.com",
+        summary_status: "pending",
+        content_html: "<p>Reading still shows preparing summary.</p>",
+      },
+      {
+        id: errorId,
+        url: "https://example.com/list-summary-narrow-error",
+        status: "ready",
+        title: "Narrow error summary",
+        domain: "example.com",
+        summary_status: "error",
+        summary_error_code: "summary_not_configured",
+        content_html: "<p>Reading still shows the summary error.</p>",
+      },
+    ];
 
     await registerAndLogin(page, { email, password });
     await page.route(listLinksRoute, async (route) => {
@@ -4021,59 +4082,91 @@ test.describe("links", () => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: listPageFromRequest(route.request().url(), [
-            {
-              id: cardId,
-              url: "https://example.com/list-summary-narrow",
-              status: "ready",
-              title: "Narrow summary article",
-              domain: "example.com",
-              summary_status: "ready",
-              summary_text: summary,
-            },
-          ]),
+          body: listPageFromRequest(
+            route.request().url(),
+            cards.map((card) => ({
+              id: card.id,
+              url: card.url,
+              status: card.status,
+              title: card.title,
+              domain: card.domain,
+              summary_status: card.summary_status,
+              summary_text: card.summary_text,
+              summary_error_code: card.summary_error_code,
+            })),
+          ),
         });
         return;
       }
       await route.continue();
     });
-    await page.route(`**/api/links/${cardId}`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: cardId,
-          url: "https://example.com/list-summary-narrow",
-          status: "ready",
-          title: "Narrow summary article",
-          domain: "example.com",
-          content_html: "<p>Reading still shows the summary.</p>",
-          summary_status: "ready",
-          summary_text: summary,
-        }),
+    for (const card of cards) {
+      await page.route(`**/api/links/${card.id}`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(card),
+        });
       });
-    });
+    }
 
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/links");
-    const card = page.getByRole("article").filter({
+
+    const readyCard = page.getByRole("article").filter({
       hasText: "Narrow summary article",
     });
-    await expect(card).toBeVisible();
-    await card.hover();
+    await expect(readyCard).toBeVisible();
+    await readyCard.hover();
     await expect(page.getByText(summary)).toBeHidden();
-    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
-    await expect(page.getByText("Генерация саммари не настроена.")).toHaveCount(
-      0,
-    );
+
+    const pendingCard = page.getByRole("article").filter({
+      hasText: "Narrow pending summary",
+    });
+    await expect(pendingCard).toBeVisible();
+    await pendingCard.hover();
+    await expect(page.getByText("Саммари готовится...")).toBeHidden();
+
+    const errorCard = page.getByRole("article").filter({
+      hasText: "Narrow error summary",
+    });
+    await expect(errorCard).toBeVisible();
+    await errorCard.hover();
+    await expect(
+      page.getByText("Генерация саммари не настроена."),
+    ).toBeHidden();
 
     await page
       .getByRole("heading", { level: 2, name: "Narrow summary article" })
       .click();
-    await expect(page).toHaveURL(`/links/${cardId}`);
-    await expect(page.getByText(summary)).toBeVisible();
+    await expect(page).toHaveURL(`/links/${readyId}`);
+    await expect(readingArticle(page).getByText(summary)).toBeVisible();
     await expect(
       page.getByText("Reading still shows the summary."),
+    ).toBeVisible();
+
+    await page.goto("/links");
+    await page
+      .getByRole("heading", { level: 2, name: "Narrow pending summary" })
+      .click();
+    await expect(page).toHaveURL(`/links/${pendingId}`);
+    await expect(
+      readingArticle(page).getByText("Саммари готовится..."),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Reading still shows preparing summary."),
+    ).toBeVisible();
+
+    await page.goto("/links");
+    await page
+      .getByRole("heading", { level: 2, name: "Narrow error summary" })
+      .click();
+    await expect(page).toHaveURL(`/links/${errorId}`);
+    await expect(
+      readingArticle(page).getByText("Генерация саммари не настроена."),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Reading still shows the summary error."),
     ).toBeVisible();
   });
 
@@ -4122,6 +4215,12 @@ test.describe("links", () => {
     await expect(
       card.getByRole("button", { name: "Сгенерировать саммари" }),
     ).toHaveCount(0);
+
+    await page.mouse.move(0, 0);
+    await expect(page.getByText("Саммари готовится...")).toBeHidden();
+    await card.getByRole("link", { name: /Pending list summary/ }).focus();
+    await expect(page.getByText("Саммари готовится...")).toBeVisible();
+
     await expect
       .poll(
         () =>
@@ -4198,6 +4297,16 @@ test.describe("links", () => {
     await expect(
       card.getByRole("button", { name: "Сгенерировать саммари" }),
     ).toBeVisible();
+
+    await page.mouse.move(0, 0);
+    await expect(
+      page.getByText("Генерация саммари не настроена."),
+    ).toBeHidden();
+    await card.getByRole("link", { name: /Failed list summary/ }).focus();
+    await expect(
+      page.getByText("Генерация саммари не настроена."),
+    ).toBeVisible();
+
     await page
       .getByRole("heading", { level: 2, name: "Failed list summary" })
       .click();
@@ -4206,7 +4315,7 @@ test.describe("links", () => {
       page.getByText("List error does not hide the article."),
     ).toBeVisible();
     await expect(
-      page.getByText("Генерация саммари не настроена."),
+      readingArticle(page).getByText("Генерация саммари не настроена."),
     ).toBeVisible();
   });
 
@@ -4368,13 +4477,11 @@ test.describe("links", () => {
       .toBeGreaterThan(pendingPollsOnErrorFilter);
     expect(
       seenQueries
-        .filter((query) => query.includes("summary_status=pending"))
-        .every(
-          (query) =>
-            query.includes("poll=1") &&
-            !query.includes("status=") &&
-            !query.includes("unread="),
-        ),
+        .filter((query) => isPendingSummaryPollQuery(query))
+        .every((query) => {
+          const params = listQuery(query);
+          return !params.has("status") && !params.has("unread");
+        }),
     ).toBe(true);
   });
 
@@ -4504,7 +4611,7 @@ test.describe("links", () => {
     await expect(
       page.getByText("List generate keeps the article readable."),
     ).toBeVisible();
-    await expect(page.getByText(summary)).toBeVisible();
+    await expect(readingArticle(page).getByText(summary)).toBeVisible();
   });
 
   test("retries list summary generation after an error", async ({ page }) => {
@@ -4773,7 +4880,7 @@ test.describe("links", () => {
     await expect(
       page.getByText("Narrow reading still shows the summary."),
     ).toBeVisible();
-    await expect(page.getByText(summary)).toBeVisible();
+    await expect(readingArticle(page).getByText(summary)).toBeVisible();
   });
 
   test("shows list summary status after a manual start on 1440 and 768", async ({
