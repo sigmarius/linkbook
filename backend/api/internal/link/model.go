@@ -33,8 +33,8 @@ const SummaryErrorFailed = "summary_failed"
 // ListPageSize is the fixed number of cards on one library page.
 const ListPageSize = 10
 
-// ListPollLimit is the ceiling for the light processing poll.
-// It is higher than ListPageSize so polling can see more than one UI page of processing cards.
+// ListPollLimit is the ceiling for the light processing and pending-summary polls.
+// It is higher than ListPageSize so polling can see more than one UI page of in-flight cards.
 const ListPollLimit = 100
 
 // Link is a saved URL owned by one user.

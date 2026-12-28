@@ -157,6 +157,29 @@ func (s *Service) ListProcessingPoll(userID string) (ListPage, error) {
 	}, nil
 }
 
+// ListPendingSummaryPoll returns the owner's cards whose summary is still pending.
+// The result ignores the UI status and unread filters, is not cut to the page of 10,
+// uses ListPollLimit and still omits HTML. Overdue pending summaries expire first.
+func (s *Service) ListPendingSummaryPoll(userID string) (ListPage, error) {
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return ListPage{}, err
+	}
+	total, err := s.repo.CountPendingSummaryByUser(userID)
+	if err != nil {
+		return ListPage{}, err
+	}
+	items, err := s.repo.ListPendingSummaryByUser(userID, ListPollLimit)
+	if err != nil {
+		return ListPage{}, err
+	}
+	return ListPage{
+		Items:    items,
+		Page:     1,
+		PageSize: ListPollLimit,
+		Total:    total,
+	}, nil
+}
+
 // Get returns one card owned by userID.
 // Unknown ids, malformed ids and other users' cards return ErrNotFound without
 // revealing whether the row exists. Overdue processing is expired first so a

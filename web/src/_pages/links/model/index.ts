@@ -25,12 +25,14 @@ export {
   parseListPage,
   parseListStatus,
   parseListUnread,
+  pendingSummaryPollQuery,
   processingPollQuery,
   unreadAllowedForStatus,
   rememberLinksListHref,
   rememberedLinksListHref,
   type ListStatusFilter,
 } from "./list-page";
+export { shouldContinueListPoll } from "./list-poll";
 export { readingCardAfterRetry } from "./reading-retry";
 export {
   formatViewCount,

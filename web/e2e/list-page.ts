@@ -3,6 +3,7 @@ type ListedCard = {
   created_at?: string;
   view_count?: number;
   read?: boolean;
+  summary_status?: string;
 };
 
 const uiPageSize = 10;
@@ -53,6 +54,17 @@ export function listPageFromRequest(
   const url = new URL(requestUrl);
   const listed = links as ListedCard[];
   if (url.searchParams.get("poll") === "1") {
+    if (url.searchParams.get("summary_status") === "pending") {
+      const pending = listed.filter(
+        (card) => card.summary_status === "pending",
+      );
+      return listPageBody(
+        pending.slice(0, pollPageSize),
+        1,
+        pending.length,
+        pollPageSize,
+      );
+    }
     const processing = listed.filter((card) => card.status === "processing");
     return listPageBody(
       processing.slice(0, pollPageSize),

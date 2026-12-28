@@ -75,6 +75,11 @@ export function processingPollQuery(): string {
   return "page=1&status=processing&poll=1";
 }
 
+/** Light poll of the owner's pending summaries, independent of the current UI filter. */
+export function pendingSummaryPollQuery(): string {
+  return "page=1&summary_status=pending&poll=1";
+}
+
 const listHrefStorageKey = "linkbook.linksListHref";
 
 /** True for `/links` and `/links?...`, not for a card path like `/links/{id}`. */

@@ -7,6 +7,7 @@ import {
   parseListPage,
   parseListStatus,
   parseListUnread,
+  pendingSummaryPollQuery,
   processingPollQuery,
 } from "./list-page.ts";
 
@@ -108,6 +109,15 @@ describe("listLinksQuery", () => {
 describe("processingPollQuery", () => {
   it("asks for owner processing cards with poll=1 and a page param", () => {
     assert.equal(processingPollQuery(), "page=1&status=processing&poll=1");
+  });
+});
+
+describe("pendingSummaryPollQuery", () => {
+  it("asks for owner pending summaries with poll=1 and without a UI filter", () => {
+    assert.equal(
+      pendingSummaryPollQuery(),
+      "page=1&summary_status=pending&poll=1",
+    );
   });
 });
 

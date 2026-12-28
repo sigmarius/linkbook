@@ -234,3 +234,50 @@ func (r *Repository) listQuery(userID, status string, unread bool) *gorm.DB {
 	}
 	return query
 }
+
+func (r *Repository) pendingSummaryQuery(userID string) *gorm.DB {
+	return r.db.Model(&Link{}).Where("user_id = ? AND summary_status = ?", userID, SummaryPending)
+}
+
+// CountPendingSummaryByUser returns how many of the owner's cards still have a pending summary.
+func (r *Repository) CountPendingSummaryByUser(userID string) (int, error) {
+	var total int64
+	err := r.pendingSummaryQuery(userID).Count(&total).Error
+	if err != nil {
+		return 0, fmt.Errorf("count pending summaries: %w", err)
+	}
+	return int(total), nil
+}
+
+// ListPendingSummaryByUser returns the owner's pending-summary cards, newest first.
+// The list omits HTML, same as the UI page Select.
+func (r *Repository) ListPendingSummaryByUser(userID string, limit int) ([]Link, error) {
+	var items []Link
+	err := r.pendingSummaryQuery(userID).
+		Select(
+			"id",
+			"user_id",
+			"url",
+			"normalized_url",
+			"status",
+			"title",
+			"domain",
+			"view_count",
+			"reading_minutes",
+			"read_at",
+			"summary_status",
+			"summary_text",
+			"summary_error_code",
+			"created_at",
+		).
+		Order("created_at DESC, id DESC").
+		Limit(limit).
+		Find(&items).Error
+	if err != nil {
+		return nil, fmt.Errorf("list pending summaries: %w", err)
+	}
+	if items == nil {
+		items = []Link{}
+	}
+	return items, nil
+}
