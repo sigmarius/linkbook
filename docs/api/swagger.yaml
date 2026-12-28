@@ -80,6 +80,16 @@ components:
         status:
           example: processing
           type: string
+        summary_error_code:
+          example: summary_failed
+          type: string
+        summary_status:
+          example: none
+          type: string
+        summary_text:
+          example: The article explains why a short summary helps decide whether to
+            read.
+          type: string
         title:
           example: How read-later lists keep articles
           type: string
@@ -112,6 +122,16 @@ components:
           type: integer
         status:
           example: ready
+          type: string
+        summary_error_code:
+          example: summary_failed
+          type: string
+        summary_status:
+          example: pending
+          type: string
+        summary_text:
+          example: The article explains why a short summary helps decide whether to
+            read.
           type: string
         title:
           example: How read-later lists keep articles
@@ -298,14 +318,16 @@ paths:
         У processing и error поля reading_minutes нет. В карточке есть признак read:
         true если владелец отметил карточку прочитанной. Пустой момент прочтения значит
         read false. Прочитанная карточка из списка не пропадает, пока фильтр unread
-        выключен. Невалидный page дает 400 invalid_page. Неизвестный status дает 400
-        invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом
-        набора - пустой links и тот же total. Перед выборкой просроченная обработка
-        переводится в error. Принимает cookie или Bearer серверной сессии. В поле
-        url - нормализованный адрес без трекинг-меток. Статус processing, ready или
-        error. При ready в карточке есть заголовок и домен источника. Без секрета
-        отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки
-        в список не попадают.'
+        выключен. На всех статусах есть summary_status: none, pending, ready или error.
+        summary_text есть только при ready. summary_error_code есть только при error.
+        Старые готовые карточки без саммари отдают none. Невалидный page дает 400
+        invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll
+        дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total.
+        Перед выборкой просроченная обработка переводится в error. Принимает cookie
+        или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток.
+        Статус processing, ready или error. При ready в карточке есть заголовок и
+        домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401
+        session_expired. Чужие карточки в список не попадают.'
       operationId: listLinks
       parameters:
       - description: Page number starting from 1
@@ -492,7 +514,10 @@ paths:
         сам. На всех статусах есть счетчик просмотров view_count. Этот GET счетчик
         не пишет: повторный опрос, пока статья обрабатывается, просмотры не увеличивает.
         На всех статусах есть признак read: true если владелец отметил карточку прочитанной.
-        Пустой момент прочтения значит read false. Этот GET пометку не ставит. Чужая
+        Пустой момент прочтения значит read false. Этот GET пометку не ставит. На
+        всех статусах есть summary_status: none, pending, ready или error. summary_text
+        есть только при ready. summary_error_code есть только при error. Этот GET
+        генерацию не запускает. Ошибка генерации не прячет HTML готовой статьи. Чужая
         или несуществующая карточка дает 404 not_found без данных владельца.'
       operationId: getLink
       parameters:

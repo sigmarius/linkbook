@@ -44,6 +44,7 @@ func (s *Service) Create(userID, rawURL string) (*Link, error) {
 		URL:                  strings.TrimSpace(rawURL),
 		NormalizedURL:        normalized,
 		Status:               StatusProcessing,
+		SummaryStatus:        SummaryNone,
 		ProcessingDeadlineAt: &deadline,
 	}
 	if err := s.repo.Create(item); err != nil {

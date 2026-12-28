@@ -1,0 +1,199 @@
+package process_test
+
+import (
+	"context"
+	"testing"
+
+	"linkbook/worker/internal/process"
+)
+
+func TestRunOnceReadyMarksSummaryPending(t *testing.T) {
+	store := process.NewMemoryStore(process.Card{
+		ID:            "card-summary-pending",
+		URL:           "https://example.com/articles/read-later",
+		Status:        process.StatusProcessing,
+		SummaryStatus: process.SummaryNone,
+	})
+	worker := &process.Worker{
+		Store:   store,
+		Fetcher: stubFetcher{html: readFixture(t, "article.html")},
+	}
+
+	if _, err := worker.RunOnce(context.Background()); err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+
+	got, ok := store.Get("card-summary-pending")
+	if !ok {
+		t.Fatal("card disappeared")
+	}
+	if got.Status != process.StatusReady {
+		t.Fatalf("status = %q, want ready", got.Status)
+	}
+	if got.SummaryStatus != process.SummaryPending {
+		t.Fatalf("summary status = %q, want pending after successful extract", got.SummaryStatus)
+	}
+}
+
+func TestRunCyclePrefersExtractOverPendingSummary(t *testing.T) {
+	store := process.NewMemoryStore(
+		process.Card{
+			ID:            "extract-first",
+			URL:           "https://example.com/articles/read-later",
+			Status:        process.StatusProcessing,
+			SummaryStatus: process.SummaryNone,
+		},
+		process.Card{
+			ID:            "summary-wait",
+			URL:           "https://example.com/ready-pending",
+			Status:        process.StatusReady,
+			Title:         "Ready article",
+			HTML:          "<p>Saved html</p>",
+			SummaryStatus: process.SummaryPending,
+		},
+	)
+	generated := 0
+	worker := &process.Worker{
+		Store:   store,
+		Fetcher: stubFetcher{html: readFixture(t, "article.html")},
+		GenerateSummary: func(ctx context.Context, card process.Card) process.SummaryResult {
+			generated++
+			return process.SummaryResult{Text: "should not run yet"}
+		},
+	}
+
+	claimed, err := worker.RunCycle(context.Background())
+	if err != nil {
+		t.Fatalf("RunCycle: %v", err)
+	}
+	if !claimed {
+		t.Fatal("expected extract claim")
+	}
+	if generated != 0 {
+		t.Fatalf("generated = %d, want 0 while extract queue is not empty", generated)
+	}
+
+	extract, _ := store.Get("extract-first")
+	if extract.Status != process.StatusReady {
+		t.Fatalf("extract status = %q, want ready", extract.Status)
+	}
+	waiting, _ := store.Get("summary-wait")
+	if waiting.SummaryStatus != process.SummaryPending {
+		t.Fatalf("waiting summary status = %q, want pending", waiting.SummaryStatus)
+	}
+}
+
+func TestRunCycleClaimsPendingSummaryWhenExtractQueueEmpty(t *testing.T) {
+	store := process.NewMemoryStore(process.Card{
+		ID:            "summary-only",
+		URL:           "https://example.com/ready-pending",
+		Status:        process.StatusReady,
+		Title:         "Ready article",
+		HTML:          "<p>Saved html</p>",
+		SummaryStatus: process.SummaryPending,
+	})
+	worker := &process.Worker{
+		Store:   store,
+		Fetcher: stubFetcher{},
+		GenerateSummary: func(ctx context.Context, card process.Card) process.SummaryResult {
+			if card.HTML != "<p>Saved html</p>" {
+				t.Fatalf("html = %q, want stored html", card.HTML)
+			}
+			return process.SummaryResult{Text: "Short paragraph about the article."}
+		},
+	}
+
+	claimed, err := worker.RunCycle(context.Background())
+	if err != nil {
+		t.Fatalf("RunCycle: %v", err)
+	}
+	if !claimed {
+		t.Fatal("expected pending summary claim")
+	}
+
+	got, _ := store.Get("summary-only")
+	if got.Status != process.StatusReady {
+		t.Fatalf("extract status = %q, want ready", got.Status)
+	}
+	if got.SummaryStatus != process.SummaryReady {
+		t.Fatalf("summary status = %q, want ready", got.SummaryStatus)
+	}
+	if got.SummaryText != "Short paragraph about the article." {
+		t.Fatalf("summary text = %q", got.SummaryText)
+	}
+}
+
+func TestRunCycleDoesNotClaimOldReadyWithSummaryNone(t *testing.T) {
+	store := process.NewMemoryStore(process.Card{
+		ID:            "old-ready",
+		URL:           "https://example.com/old-ready",
+		Status:        process.StatusReady,
+		Title:         "Old article",
+		HTML:          "<p>Old html</p>",
+		SummaryStatus: process.SummaryNone,
+	})
+	generated := 0
+	worker := &process.Worker{
+		Store:   store,
+		Fetcher: stubFetcher{},
+		GenerateSummary: func(ctx context.Context, card process.Card) process.SummaryResult {
+			generated++
+			return process.SummaryResult{Text: "must not generate"}
+		},
+	}
+
+	claimed, err := worker.RunCycle(context.Background())
+	if err != nil {
+		t.Fatalf("RunCycle: %v", err)
+	}
+	if claimed {
+		t.Fatal("old ready card with summary none must not be claimed")
+	}
+	if generated != 0 {
+		t.Fatalf("generated = %d, want 0", generated)
+	}
+
+	got, _ := store.Get("old-ready")
+	if got.SummaryStatus != process.SummaryNone {
+		t.Fatalf("summary status = %q, want none", got.SummaryStatus)
+	}
+}
+
+func TestRunSummaryWritesMachineErrorCode(t *testing.T) {
+	store := process.NewMemoryStore(process.Card{
+		ID:            "summary-error",
+		URL:           "https://example.com/ready-pending",
+		Status:        process.StatusReady,
+		Title:         "Ready article",
+		HTML:          "<p>Saved html</p>",
+		SummaryStatus: process.SummaryPending,
+	})
+	worker := &process.Worker{
+		Store:   store,
+		Fetcher: stubFetcher{},
+		GenerateSummary: func(ctx context.Context, card process.Card) process.SummaryResult {
+			return process.SummaryResult{ErrorCode: process.SummaryErrorFailed}
+		},
+	}
+
+	if _, err := worker.RunSummaryOnce(context.Background()); err != nil {
+		t.Fatalf("RunSummaryOnce: %v", err)
+	}
+
+	got, _ := store.Get("summary-error")
+	if got.Status != process.StatusReady {
+		t.Fatalf("extract status = %q, want ready after summary error", got.Status)
+	}
+	if got.SummaryStatus != process.SummaryError {
+		t.Fatalf("summary status = %q, want error", got.SummaryStatus)
+	}
+	if got.SummaryErrorCode != process.SummaryErrorFailed {
+		t.Fatalf("summary error code = %q, want %q", got.SummaryErrorCode, process.SummaryErrorFailed)
+	}
+	if got.SummaryText != "" {
+		t.Fatalf("summary text = %q, want empty on error", got.SummaryText)
+	}
+	if got.HTML != "<p>Saved html</p>" {
+		t.Fatal("summary error must keep article html")
+	}
+}

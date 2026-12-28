@@ -12,6 +12,7 @@ import (
 	"linkbook/worker/internal/fetch"
 	"linkbook/worker/internal/process"
 	"linkbook/worker/internal/store"
+	"linkbook/worker/internal/summary"
 )
 
 func main() {
@@ -28,6 +29,17 @@ func main() {
 	worker := &process.Worker{
 		Store:   pg,
 		Fetcher: fetch.New(20 * time.Second),
+		GenerateSummary: func(ctx context.Context, card process.Card) process.SummaryResult {
+			got := summary.Generate(ctx, summary.Config{
+				BaseURL: cfg.SummaryAPIBaseURL,
+				APIKey:  cfg.SummaryAPIKey,
+				Model:   cfg.SummaryModel,
+			}, summary.Article{
+				Title: card.Title,
+				HTML:  card.HTML,
+			})
+			return process.SummaryResult{Text: got.Text, ErrorCode: got.ErrorCode}
+		},
 	}
 
 	log.Printf("worker started")
@@ -55,7 +67,7 @@ func main() {
 		reapOnce()
 		ctx, cancel := context.WithTimeout(context.Background(), process.ProcessingTimeout)
 		defer cancel()
-		claimed, err := worker.RunOnce(ctx)
+		claimed, err := worker.RunCycle(ctx)
 		if err != nil {
 			log.Printf("process: %v", err)
 			return

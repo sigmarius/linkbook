@@ -3338,4 +3338,154 @@ test.describe("links", () => {
       ),
     ).toHaveCount(0);
   });
+
+  test("shows preparing summary on a readable article and keeps polling", async ({
+    page,
+  }) => {
+    const email = `e2e-summary-pending-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440081";
+    let summaryReady = false;
+    let getCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              id: cardId,
+              url: "https://example.com/summary-pending",
+              status: "ready",
+              title: "Readable while summary waits",
+              domain: "example.com",
+              summary_status: summaryReady ? "ready" : "pending",
+              summary_text: summaryReady
+                ? "Короткий абзац на языке статьи."
+                : undefined,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      getCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/summary-pending",
+          status: "ready",
+          title: "Readable while summary waits",
+          domain: "example.com",
+          content_html: "<p>Article text stays readable.</p>",
+          summary_status: summaryReady ? "ready" : "pending",
+          summary_text: summaryReady
+            ? "Короткий абзац на языке статьи."
+            : undefined,
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Readable while summary waits",
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("Article text stays readable.")).toBeVisible();
+    await expect(page.getByText("Саммари готовится...")).toBeVisible();
+    await expect.poll(() => getCalls, { timeout: 8000 }).toBeGreaterThan(1);
+
+    summaryReady = true;
+    await expect(page.getByText("Короткий абзац на языке статьи.")).toBeVisible(
+      { timeout: 8000 },
+    );
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+  });
+
+  test("keeps a ready article readable after a summary generation error", async ({
+    page,
+  }) => {
+    const email = `e2e-summary-error-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440082";
+
+    await registerAndLogin(page, { email, password });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/summary-error",
+          status: "ready",
+          title: "Readable after summary error",
+          domain: "example.com",
+          content_html: "<p>Error does not hide the article.</p>",
+          summary_status: "error",
+          summary_error_code: "summary_not_configured",
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Readable after summary error",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Error does not hide the article."),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Генерация саммари не настроена."),
+    ).toBeVisible();
+  });
+
+  test("hides the summary block on an old ready card without summary", async ({
+    page,
+  }) => {
+    const email = `e2e-summary-none-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440083";
+
+    await registerAndLogin(page, { email, password });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/summary-none",
+          status: "ready",
+          title: "Old ready without summary",
+          domain: "example.com",
+          content_html: "<p>Old article stays readable.</p>",
+          summary_status: "none",
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Old ready without summary",
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("Old article stays readable.")).toBeVisible();
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+    await expect(page.getByText("Генерация саммари не настроена.")).toHaveCount(
+      0,
+    );
+  });
 });
