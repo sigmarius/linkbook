@@ -87,7 +87,7 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // listLinksHandler serves GET /api/links for the authenticated owner.
 //
 // @Summary		List links
-// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Query unread=1 оставляет только карточки без момента прочтения и сочетается со статусом "все" или ready; сочетание с error или processing дает 400 invalid_unread. Иное значение unread тоже дает 400 invalid_unread. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. poll=1 без status=processing дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. В карточке есть признак read: true если владелец отметил карточку прочитанной. Пустой момент прочтения значит read false. Прочитанная карточка из списка не пропадает, пока фильтр unread выключен. На всех статусах есть summary_status: none, pending, ready или error. summary_text есть только при ready. summary_error_code есть только при error. Старые готовые карточки без саммари отдают none. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Зависшее pending-саммари примерно через 2 минуты становится error, статус извлечения и HTML статьи не меняются. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
+// @Description	Возвращает страницу карточек текущего пользователя, новые сверху. Размер страницы фиксирован: 10. Порядок created_at DESC, id DESC. Query page начинается с 1; без параметра отдается первая страница. Query status принимает ready, error или processing; без параметра отдаются все статусы. Query unread=1 оставляет только карточки без момента прочтения и сочетается со статусом "все" или ready; сочетание с error или processing дает 400 invalid_unread. Иное значение unread тоже дает 400 invalid_unread. Страница режет уже отфильтрованный набор, total считается после текущего фильтра. Легкий опрос обработки: status=processing и poll=1, без HTML, без фильтра непрочитанных и без нарезки страницей 10, потолок 100. Легкий опрос готовящегося саммари: summary_status=pending и poll=1, без HTML, без UI-фильтра status и unread и без нарезки страницей 10, тот же потолок 100. poll=1 без status=processing и без summary_status=pending дает 400 invalid_poll. Сочетание status=processing и summary_status=pending с poll=1 тоже дает 400 invalid_poll. summary_status без poll=1 дает 400 invalid_poll. Обычный фильтр processing без poll остается страницей из 10. Карточка списка без HTML статьи. В карточке есть дата сохранения created_at в RFC3339; относительную и точную дату клиент считает сам. В карточке есть счетчик просмотров view_count: сколько раз владелец открывал экран чтения. Существующие карточки стартуют с нуля. У готовой статьи есть reading_minutes: целые минуты чтения из очищенного текста. У processing и error поля reading_minutes нет. В карточке есть признак read: true если владелец отметил карточку прочитанной. Пустой момент прочтения значит read false. Прочитанная карточка из списка не пропадает, пока фильтр unread выключен. На всех статусах есть summary_status: none, pending, ready или error. summary_text есть только при ready. summary_error_code есть только при error. Старые готовые карточки без саммари отдают none. Невалидный page дает 400 invalid_page. Неизвестный status дает 400 invalid_status. Невалидный poll дает 400 invalid_poll. Страница за концом набора - пустой links и тот же total. Перед выборкой просроченная обработка переводится в error. Зависшее pending-саммари примерно через 2 минуты становится error, статус извлечения и HTML статьи не меняются. Принимает cookie или Bearer серверной сессии. В поле url - нормализованный адрес без трекинг-меток. Статус processing, ready или error. При ready в карточке есть заголовок и домен источника. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Чужие карточки в список не попадают.
 // @Tags			Links
 // @ID				listLinks
 // @Produce		json
@@ -96,7 +96,8 @@ func createLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Reques
 // @Param			page	query		int		false	"Page number starting from 1"
 // @Param			status	query		string	false	"Filter by card status"	Enums(ready, error, processing)
 // @Param			unread	query		string	false	"Set to 1 to list unread cards; allowed with all or ready"
-// @Param			poll	query		string	false	"Set to 1 with status=processing for a light processing poll"
+// @Param			summary_status	query		string	false	"Set to pending with poll=1 for a light pending-summary poll"
+// @Param			poll	query		string	false	"Set to 1 with status=processing or summary_status=pending for a light poll"
 // @Success		200		{object}	ListLinksResponse
 // @Failure		400		{object}	ErrorBody	"invalid_page, invalid_status, invalid_unread or invalid_poll"
 // @Failure		401		{object}	ErrorBody	"unauthorized or session_expired"
@@ -119,7 +120,18 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 			writeError(w, http.StatusBadRequest, "invalid_poll", "poll is invalid")
 			return
 		}
-		if poll && status != link.StatusProcessing {
+		summaryStatus, err := parseListSummaryStatusQuery(r.URL.Query())
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_poll", "poll is invalid")
+			return
+		}
+		processingPoll := poll && status == link.StatusProcessing && summaryStatus == ""
+		pendingSummaryPoll := poll && status == "" && summaryStatus == link.SummaryPending
+		if poll && !processingPoll && !pendingSummaryPoll {
+			writeError(w, http.StatusBadRequest, "invalid_poll", "poll is invalid")
+			return
+		}
+		if !poll && summaryStatus != "" {
 			writeError(w, http.StatusBadRequest, "invalid_poll", "poll is invalid")
 			return
 		}
@@ -130,9 +142,12 @@ func listLinksHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 		}
 
 		var result link.ListPage
-		if poll {
+		switch {
+		case processingPoll:
 			result, err = svc.ListProcessingPoll(userID)
-		} else {
+		case pendingSummaryPoll:
+			result, err = svc.ListPendingSummaryPoll(userID)
+		default:
 			result, err = svc.List(userID, page, status, unread)
 		}
 		if err != nil {
@@ -176,6 +191,23 @@ func parseListPageQuery(query map[string][]string) (int, error) {
 		raw = values[0]
 	}
 	return parseListPage(raw)
+}
+
+// parseListSummaryStatusQuery reads summary_status from the query.
+// Missing value is a normal list request. Only pending is accepted, and only with poll=1.
+func parseListSummaryStatusQuery(query map[string][]string) (string, error) {
+	values, ok := query["summary_status"]
+	if !ok {
+		return "", nil
+	}
+	raw := ""
+	if len(values) > 0 {
+		raw = values[0]
+	}
+	if raw == link.SummaryPending {
+		return raw, nil
+	}
+	return "", link.ErrInvalidPoll
 }
 
 // parseListPollQuery reads poll from the query. Missing poll is a normal list request.
@@ -400,6 +432,41 @@ func retryLinkHandler(svc *link.Service) func(http.ResponseWriter, *http.Request
 				writeError(w, http.StatusNotFound, "not_found", "link not found")
 			case errors.Is(err, link.ErrRetryNotAllowed):
 				writeError(w, http.StatusConflict, "retry_not_allowed", "link cannot be retried")
+			default:
+				writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			}
+			return
+		}
+		writeJSON(w, http.StatusOK, linkCardFromModel(item))
+	}
+}
+
+// generateSummaryHandler serves POST /api/links/{id}/summary for the authenticated owner.
+//
+// @Summary		Generate link summary
+// @Description	Ставит ручную генерацию саммари своей готовой карточки, если готового саммари еще нет. Принимает cookie или Bearer серверной сессии. Без секрета отвечает 401 unauthorized, мертвый секрет - 401 session_expired. Cookie-запрос с чужого сайта дает 403 csrf_rejected. Успех возвращает 200 и ту же карточку со статусом саммари pending: новый deadline саммари около 2 минут, пустой summary_claimed_at, очищенные текст и код ошибки. Модель этот метод не вызывает: pending ставит API, генерацию делает worker. Без настроек генерации POST все равно ставит pending. Повторный POST, пока саммари уже pending, возвращает текущую карточку и не ставит второй job. Готовое саммари, карточка не в ready и processing дают 409 summary_not_allowed без новой генерации. Чужая или несуществующая карточка дает 404 not_found без данных владельца.
+// @Tags			Links
+// @ID				generateLinkSummary
+// @Produce		json
+// @Security		BearerAuth
+// @Security		CookieAuth
+// @Param			id	path		string	true	"Link id"
+// @Success		200	{object}	LinkCard
+// @Failure		401	{object}	ErrorBody	"unauthorized or session_expired"
+// @Failure		403	{object}	ErrorBody	"csrf_rejected"
+// @Failure		404	{object}	ErrorBody	"not_found"
+// @Failure		409	{object}	ErrorBody	"summary_not_allowed"
+// @Failure		500	{object}	ErrorBody	"internal_error"
+// @Router			/api/links/{id}/summary [post]
+func generateSummaryHandler(svc *link.Service) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, userID string) {
+		item, err := svc.GenerateSummary(userID, r.PathValue("id"))
+		if err != nil {
+			switch {
+			case errors.Is(err, link.ErrNotFound):
+				writeError(w, http.StatusNotFound, "not_found", "link not found")
+			case errors.Is(err, link.ErrSummaryNotAllowed):
+				writeError(w, http.StatusConflict, "summary_not_allowed", "summary cannot be generated")
 			default:
 				writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 			}

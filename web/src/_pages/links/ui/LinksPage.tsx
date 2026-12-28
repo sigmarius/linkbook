@@ -10,13 +10,19 @@ import {
   useCurrentUser,
 } from "@/shared/auth";
 import { Button, Eyebrow, FieldMessage, PageHeader } from "@/shared/ui";
-import { listLinks, pollProcessingLinks } from "../api/links";
+import {
+  listLinks,
+  pollPendingSummaryLinks,
+  pollProcessingLinks,
+} from "../api/links";
 import {
   linksListHref,
+  listCardAfterSummaryStart,
   parseListPage,
   parseListStatus,
   parseListUnread,
   rememberLinksListHref,
+  shouldContinueListPoll,
   unreadAllowedForStatus,
   type LinkCard,
   type ListStatusFilter,
@@ -65,6 +71,7 @@ export function LinksPage({
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [ownerHasProcessing, setOwnerHasProcessing] = useState(false);
+  const [ownerHasPendingSummary, setOwnerHasPendingSummary] = useState(false);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [highlight, setHighlight] = useState<
     | {
@@ -89,6 +96,7 @@ export function LinksPage({
   const deletedIdsRef = useRef(new Set<string>());
   const listEpochRef = useRef(0);
   const processingByIdRef = useRef(new Map<string, LinkCard>());
+  const pendingSummaryByIdRef = useRef(new Map<string, LinkCard>());
 
   const mergeProcessingFields = useCallback((cards: LinkCard[]): LinkCard[] => {
     return cards.map((card) => {
@@ -106,6 +114,32 @@ export function LinksPage({
     });
   }, []);
 
+  const mergePendingSummaryFields = useCallback(
+    (cards: LinkCard[]): LinkCard[] => {
+      return cards.map((card) => {
+        const fresh = pendingSummaryByIdRef.current.get(card.id);
+        // Page data wins once the summary left pending: a slower poll must not revive it.
+        if (!fresh || card.summary_status !== "pending") {
+          return card;
+        }
+        return {
+          ...card,
+          summary_status: fresh.summary_status,
+          summary_text: fresh.summary_text,
+          summary_error_code: fresh.summary_error_code,
+        };
+      });
+    },
+    [],
+  );
+
+  const mergePolledFields = useCallback(
+    (cards: LinkCard[]): LinkCard[] => {
+      return mergePendingSummaryFields(mergeProcessingFields(cards));
+    },
+    [mergePendingSummaryFields, mergeProcessingFields],
+  );
+
   const applyProcessingPoll = useCallback(
     (result: { links: LinkCard[] }) => {
       const next = new Map<string, LinkCard>();
@@ -119,9 +153,27 @@ export function LinksPage({
       }
       processingByIdRef.current = next;
       setOwnerHasProcessing(next.size > 0);
-      setLinks((prev) => mergeProcessingFields(prev));
+      setLinks((prev) => mergePolledFields(prev));
     },
-    [mergeProcessingFields],
+    [mergePolledFields],
+  );
+
+  const applyPendingSummaryPoll = useCallback(
+    (result: { links: LinkCard[] }) => {
+      const next = new Map<string, LinkCard>();
+      for (const card of result.links) {
+        if (
+          card.summary_status === "pending" &&
+          !deletedIdsRef.current.has(card.id)
+        ) {
+          next.set(card.id, card);
+        }
+      }
+      pendingSummaryByIdRef.current = next;
+      setOwnerHasPendingSummary(next.size > 0);
+      setLinks((prev) => mergePolledFields(prev));
+    },
+    [mergePolledFields],
   );
 
   const applyServerPage = useCallback(
@@ -132,7 +184,7 @@ export function LinksPage({
       page: number;
     }) => {
       setLinks(
-        mergeProcessingFields(
+        mergePolledFields(
           result.links.filter((item) => !deletedIdsRef.current.has(item.id)),
         ),
       );
@@ -148,7 +200,7 @@ export function LinksPage({
         }
       }
     },
-    [mergeProcessingFields, router, statusFilter, unreadFilter],
+    [mergePolledFields, router, statusFilter, unreadFilter],
   );
 
   useEffect(() => {
@@ -190,10 +242,12 @@ export function LinksPage({
     Promise.all([
       listLinks(requestedPage, requestedStatus, requestedUnread),
       pollProcessingLinks(),
+      pollPendingSummaryLinks(),
     ])
-      .then(([result, processing]) => {
+      .then(([result, processing, pendingSummary]) => {
         if (!cancelled && epoch === listEpochRef.current) {
           applyProcessingPoll(processing);
+          applyPendingSummaryPoll(pendingSummary);
           applyServerPage(result);
           setLoadError(undefined);
           setSettledKey(listRequestKey);
@@ -225,14 +279,18 @@ export function LinksPage({
     requestedUnread,
     reloadToken,
     applyProcessingPoll,
+    applyPendingSummaryPoll,
     applyServerPage,
   ]);
 
-  const hasProcessing =
-    ownerHasProcessing || links.some((card) => card.status === "processing");
+  const shouldPoll = shouldContinueListPoll({
+    ownerHasProcessing,
+    ownerHasPendingSummary,
+    visibleCards: links,
+  });
 
   useEffect(() => {
-    if (!hydrated || !session || !hasProcessing || !listAddressValid) {
+    if (!hydrated || !session || !shouldPoll || !listAddressValid) {
       return;
     }
 
@@ -242,10 +300,12 @@ export function LinksPage({
       Promise.all([
         listLinks(requestedPage, requestedStatus, requestedUnread),
         pollProcessingLinks(),
+        pollPendingSummaryLinks(),
       ])
-        .then(([result, processing]) => {
+        .then(([result, processing, pendingSummary]) => {
           if (!cancelled && epoch === listEpochRef.current) {
             applyProcessingPoll(processing);
+            applyPendingSummaryPoll(pendingSummary);
             applyServerPage(result);
           }
         })
@@ -266,13 +326,14 @@ export function LinksPage({
   }, [
     hydrated,
     session,
-    hasProcessing,
+    shouldPoll,
     listAddressValid,
     requestedPage,
     requestedStatus,
     requestedUnread,
     router,
     applyProcessingPoll,
+    applyPendingSummaryPoll,
     applyServerPage,
   ]);
 
@@ -311,6 +372,20 @@ export function LinksPage({
               ...updated,
               created_at: updated.created_at || item.created_at,
             }
+          : item,
+      ),
+    );
+  }
+
+  function onSummaryStarted(updated: LinkCard) {
+    // Drop in-flight polls so a slower none/error page cannot hide pending.
+    listEpochRef.current += 1;
+    pendingSummaryByIdRef.current.set(updated.id, updated);
+    setOwnerHasPendingSummary(true);
+    setLinks((prev) =>
+      prev.map((item) =>
+        item.id === updated.id
+          ? listCardAfterSummaryStart(item, updated)
           : item,
       ),
     );
@@ -445,6 +520,7 @@ export function LinksPage({
                   highlighted={card.id === highlightedId}
                   onDeleted={onDeleted}
                   onRetried={onRetried}
+                  onSummaryStarted={onSummaryStarted}
                 />
               </li>
             ))}

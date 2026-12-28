@@ -120,6 +120,33 @@ func (r *Repository) RetryFromError(id, userID string, now time.Time) (bool, err
 	return result.RowsAffected > 0, nil
 }
 
+// QueueSummary marks the owner's ready card as pending summary generation.
+// It sets a new summary deadline and clears text, error code and claim.
+// Zero rows means the card is missing, foreign, not ready, already pending or already summarized.
+func (r *Repository) QueueSummary(id, userID string, now time.Time) (bool, error) {
+	deadline := now.Add(SummaryLimit)
+	result := r.db.Model(&Link{}).
+		Where(
+			"id = ? AND user_id = ? AND status = ? AND summary_status IN ?",
+			id,
+			userID,
+			StatusReady,
+			[]string{SummaryNone, SummaryError, ""},
+		).
+		Updates(map[string]any{
+			"summary_status":      SummaryPending,
+			"summary_text":        "",
+			"summary_error_code":  "",
+			"summary_claimed_at":  nil,
+			"summary_deadline_at": deadline,
+			"updated_at":          now,
+		})
+	if result.Error != nil {
+		return false, fmt.Errorf("queue summary: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // SetReadAt writes or clears the owner's read moment.
 // A nil readAt stores unread. Zero rows means the card is missing or belongs to someone else.
 func (r *Repository) SetReadAt(id, userID string, readAt *time.Time, now time.Time) (bool, error) {
@@ -233,4 +260,51 @@ func (r *Repository) listQuery(userID, status string, unread bool) *gorm.DB {
 		query = query.Where("read_at IS NULL")
 	}
 	return query
+}
+
+func (r *Repository) pendingSummaryQuery(userID string) *gorm.DB {
+	return r.db.Model(&Link{}).Where("user_id = ? AND summary_status = ?", userID, SummaryPending)
+}
+
+// CountPendingSummaryByUser returns how many of the owner's cards still have a pending summary.
+func (r *Repository) CountPendingSummaryByUser(userID string) (int, error) {
+	var total int64
+	err := r.pendingSummaryQuery(userID).Count(&total).Error
+	if err != nil {
+		return 0, fmt.Errorf("count pending summaries: %w", err)
+	}
+	return int(total), nil
+}
+
+// ListPendingSummaryByUser returns the owner's pending-summary cards, newest first.
+// The list omits HTML, same as the UI page Select.
+func (r *Repository) ListPendingSummaryByUser(userID string, limit int) ([]Link, error) {
+	var items []Link
+	err := r.pendingSummaryQuery(userID).
+		Select(
+			"id",
+			"user_id",
+			"url",
+			"normalized_url",
+			"status",
+			"title",
+			"domain",
+			"view_count",
+			"reading_minutes",
+			"read_at",
+			"summary_status",
+			"summary_text",
+			"summary_error_code",
+			"created_at",
+		).
+		Order("created_at DESC, id DESC").
+		Limit(limit).
+		Find(&items).Error
+	if err != nil {
+		return nil, fmt.Errorf("list pending summaries: %w", err)
+	}
+	if items == nil {
+		items = []Link{}
+	}
+	return items, nil
 }

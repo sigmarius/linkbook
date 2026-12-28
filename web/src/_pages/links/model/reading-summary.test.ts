@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  cardCanGenerateSummary,
+  listCardAfterSummaryStart,
+  readingCardAfterSummaryStart,
   readingSummaryBlock,
   shouldContinueReadingPoll,
   summaryErrorText,
@@ -64,6 +67,103 @@ describe("readingSummaryBlock", () => {
       }),
       { kind: "error", text: "Генерация саммари не настроена." },
     );
+  });
+});
+
+describe("cardCanGenerateSummary", () => {
+  it("shows the button on a ready card without a finished summary", () => {
+    assert.equal(
+      cardCanGenerateSummary({ status: "ready", summary_status: "none" }),
+      true,
+    );
+    assert.equal(
+      cardCanGenerateSummary({ status: "ready", summary_status: "error" }),
+      true,
+    );
+  });
+
+  it("hides the button while summary is pending or already ready", () => {
+    assert.equal(
+      cardCanGenerateSummary({ status: "ready", summary_status: "pending" }),
+      false,
+    );
+    assert.equal(
+      cardCanGenerateSummary({ status: "ready", summary_status: "ready" }),
+      false,
+    );
+  });
+
+  it("hides the button when extraction is not ready", () => {
+    assert.equal(
+      cardCanGenerateSummary({ status: "processing", summary_status: "none" }),
+      false,
+    );
+    assert.equal(
+      cardCanGenerateSummary({ status: "error", summary_status: "none" }),
+      false,
+    );
+  });
+});
+
+describe("listCardAfterSummaryStart", () => {
+  it("marks the list card pending and keeps saved fields", () => {
+    const next = listCardAfterSummaryStart(
+      {
+        id: "card-1",
+        url: "https://example.com/article",
+        status: "ready",
+        title: "Article",
+        domain: "example.com",
+        created_at: "2026-12-28T12:00:00.000Z",
+        view_count: 2,
+        read: false,
+        summary_status: "error",
+        summary_error_code: "summary_failed",
+      },
+      {
+        id: "card-1",
+        url: "https://example.com/article",
+        status: "ready",
+        created_at: "",
+        view_count: 2,
+        summary_status: "pending",
+      },
+    );
+    assert.equal(next.created_at, "2026-12-28T12:00:00.000Z");
+    assert.equal(next.title, "Article");
+    assert.equal(next.summary_status, "pending");
+    assert.equal(next.summary_error_code, undefined);
+    assert.equal(cardCanGenerateSummary(next), false);
+  });
+});
+
+describe("readingCardAfterSummaryStart", () => {
+  it("keeps the article html and marks summary pending", () => {
+    const next = readingCardAfterSummaryStart(
+      {
+        id: "card-1",
+        url: "https://example.com/article",
+        status: "ready",
+        title: "Article",
+        content_html: "<p>Readable body.</p>",
+        created_at: "2026-12-28T12:00:00.000Z",
+        view_count: 2,
+        summary_status: "error",
+        summary_error_code: "summary_failed",
+      },
+      {
+        id: "card-1",
+        url: "https://example.com/article",
+        status: "ready",
+        created_at: "2026-12-28T12:00:00.000Z",
+        view_count: 2,
+        summary_status: "pending",
+      },
+    );
+    assert.equal(next.content_html, "<p>Readable body.</p>");
+    assert.equal(next.summary_status, "pending");
+    assert.equal(next.summary_error_code, undefined);
+    assert.equal(shouldContinueReadingPoll(next), true);
   });
 });
 

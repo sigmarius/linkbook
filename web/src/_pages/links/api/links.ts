@@ -1,6 +1,7 @@
 import { apiFetch } from "@/shared/api";
 import {
   listLinksQuery,
+  pendingSummaryPollQuery,
   processingPollQuery,
   type CreateLinkRequest,
   type LinkCard,
@@ -23,6 +24,11 @@ export function pollProcessingLinks(): Promise<ListLinksResponse> {
   return apiFetch<ListLinksResponse>(`/api/links?${processingPollQuery()}`);
 }
 
+/** Loads the owner's pending summaries for polling, above the UI page of 10. */
+export function pollPendingSummaryLinks(): Promise<ListLinksResponse> {
+  return apiFetch<ListLinksResponse>(`/api/links?${pendingSummaryPollQuery()}`);
+}
+
 export function createLink(payload: CreateLinkRequest): Promise<LinkCard> {
   return apiFetch<LinkCard>("/api/links", {
     method: "POST",
@@ -43,6 +49,13 @@ export function deleteLink(id: string): Promise<void> {
 /** Puts the owner's error card back into processing and returns the updated card. */
 export function retryLink(id: string): Promise<LinkCard> {
   return apiFetch<LinkCard>(`/api/links/${id}/retry`, {
+    method: "POST",
+  });
+}
+
+/** Queues summary generation for the owner's ready card and returns the updated card. */
+export function generateLinkSummary(id: string): Promise<LinkCard> {
+  return apiFetch<LinkCard>(`/api/links/${id}/summary`, {
     method: "POST",
   });
 }

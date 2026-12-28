@@ -13,12 +13,15 @@ var (
 	ErrInvalidPage = errors.New("invalid page")
 	// ErrInvalidStatus is returned when the list status filter is not a known card status.
 	ErrInvalidStatus = errors.New("invalid status")
-	// ErrInvalidPoll is returned when poll is not 1 or is used without status=processing.
+	// ErrInvalidPoll is returned when poll is not 1 or is used without a supported light-poll filter.
 	ErrInvalidPoll = errors.New("invalid poll")
 	// ErrInvalidUnread is returned when unread is not 1 or is combined with error/processing.
 	ErrInvalidUnread = errors.New("invalid unread")
 	// ErrRetryNotAllowed is returned when the owner retries a card that is not a failed attempt.
 	ErrRetryNotAllowed = errors.New("retry not allowed")
+	// ErrSummaryNotAllowed is returned when the owner starts summary generation
+	// on a card that is not ready or already has a finished summary.
+	ErrSummaryNotAllowed = errors.New("summary not allowed")
 )
 
 // AlreadySavedError is ErrAlreadySaved plus the id of the card that already holds the URL.

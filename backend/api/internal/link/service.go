@@ -157,6 +157,29 @@ func (s *Service) ListProcessingPoll(userID string) (ListPage, error) {
 	}, nil
 }
 
+// ListPendingSummaryPoll returns the owner's cards whose summary is still pending.
+// The result ignores the UI status and unread filters, is not cut to the page of 10,
+// uses ListPollLimit and still omits HTML. Overdue pending summaries expire first.
+func (s *Service) ListPendingSummaryPoll(userID string) (ListPage, error) {
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return ListPage{}, err
+	}
+	total, err := s.repo.CountPendingSummaryByUser(userID)
+	if err != nil {
+		return ListPage{}, err
+	}
+	items, err := s.repo.ListPendingSummaryByUser(userID, ListPollLimit)
+	if err != nil {
+		return ListPage{}, err
+	}
+	return ListPage{
+		Items:    items,
+		Page:     1,
+		PageSize: ListPollLimit,
+		Total:    total,
+	}, nil
+}
+
 // Get returns one card owned by userID.
 // Unknown ids, malformed ids and other users' cards return ErrNotFound without
 // revealing whether the row exists. Overdue processing is expired first so a
@@ -254,6 +277,49 @@ func (s *Service) Retry(userID, id string) (*Link, error) {
 		return item, nil
 	}
 	return nil, ErrRetryNotAllowed
+}
+
+// GenerateSummary queues summary generation for the owner's ready card.
+// The API does not call the model: it only sets pending so the worker can claim the job.
+// A card that is already pending is returned as-is and the deadline is not moved.
+// Ready summaries, processing cards and extraction errors return ErrSummaryNotAllowed.
+// Unknown ids, malformed ids and other users' cards return ErrNotFound without
+// revealing whether the row exists. Overdue pending summaries expire first, so a
+// timed-out generation can be started again with a new deadline.
+func (s *Service) GenerateSummary(userID, id string) (*Link, error) {
+	if !linkIDPattern.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	if err := s.repo.ExpireOverdue(time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	item, err := s.repo.GetByIDForUser(id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if item.Status == StatusReady && item.SummaryStatus == SummaryPending {
+		return item, nil
+	}
+	if item.Status != StatusReady || item.SummaryStatus == SummaryReady {
+		return nil, ErrSummaryNotAllowed
+	}
+
+	updated, err := s.repo.QueueSummary(id, userID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if updated {
+		return s.repo.GetByIDForUser(id, userID)
+	}
+
+	item, err = s.repo.GetByIDForUser(id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if item.Status == StatusReady && item.SummaryStatus == SummaryPending {
+		return item, nil
+	}
+	return nil, ErrSummaryNotAllowed
 }
 
 // Delete removes one card owned by userID.

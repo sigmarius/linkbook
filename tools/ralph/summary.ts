@@ -101,10 +101,10 @@ export function readPhaseTitle(cwd: string, feature: string, phase: string): str
   return match ? `Фаза ${phase}. ${match[1].trim()}` : `Фаза ${phase}`;
 }
 
-/** Первый абзац отчета агента без списка критериев. */
+/** Первый абзац отчета агента без списка критериев. Длину не режет: строка идет в summary.md и тело PR фазы. */
 export function firstResultLine(summary: string): string {
   const cut = summary.split(/\n\s*\n|Закрытые критерии(?: готовности)?\s*:/i)[0] || summary;
-  return oneLine(cut).slice(0, 240);
+  return oneLine(cut);
 }
 
 /** Markdown-отчет прогона для summary.md, тела PR и комментария к уже открытому PR. */

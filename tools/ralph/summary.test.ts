@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { billedTokens, parseGrokUsage, renderSummary, type StopReason } from "./summary.ts";
+import { billedTokens, firstResultLine, parseGrokUsage, renderSummary, type StopReason } from "./summary.ts";
 
 const usage = (input: number, output: number, cacheRead = 0, cacheCreate = 0) =>
   JSON.stringify({ type: "usage", usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: cacheCreate } });
@@ -23,6 +23,24 @@ describe("parseGrokUsage", () => {
   it("битую строку пропускает и берет последний usage без end", () => {
     const jsonl = ["not-json", usage(7, 2, 5), "{oops"].join("\n");
     assert.deepEqual(parseGrokUsage(jsonl), { input: 7, cache: 5, output: 2 });
+  });
+});
+
+describe("firstResultLine", () => {
+  it("оставляет первый абзац целиком, даже длиннее 240 символов", () => {
+    const summary =
+      "На широком экране список показывает саммари, подготовку или ошибку внутри карточки при наведении и фокусе клавиатуры; на узком экране блок скрыт. Пока у владельца есть pending-саммари, список опрашивает текущую страницу и легкий запрос summary_status=pending&poll=1 без HTML и без UI-фильтра. OpenAPI обновлен, make check зеленый.\n\n### Закрытые критерии\n\n- hover";
+    const line = firstResultLine(summary);
+    assert.ok(line.length > 240);
+    assert.equal(
+      line,
+      "На широком экране список показывает саммари, подготовку или ошибку внутри карточки при наведении и фокусе клавиатуры; на узком экране блок скрыт. Пока у владельца есть pending-саммари, список опрашивает текущую страницу и легкий запрос summary_status=pending&poll=1 без HTML и без UI-фильтра. OpenAPI обновлен, make check зеленый.",
+    );
+    assert.doesNotMatch(line, /Закрытые критерии/);
+  });
+
+  it("схлопывает переносы первого абзаца в одну строку", () => {
+    assert.equal(firstResultLine("сделал\nstub"), "сделал stub");
   });
 });
 
