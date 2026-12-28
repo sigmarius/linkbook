@@ -14,6 +14,16 @@ const (
 	StatusProcessing = "processing"
 	StatusReady      = "ready"
 	StatusError      = "error"
+
+	SummaryNone    = "none"
+	SummaryPending = "pending"
+	SummaryReady   = "ready"
+	SummaryError   = "error"
+
+	SummaryErrorNotConfigured = "summary_not_configured"
+	SummaryErrorInvalidKey    = "summary_invalid_key"
+	SummaryErrorQuota         = "summary_quota"
+	SummaryErrorFailed        = "summary_failed"
 )
 
 // ProcessingTimeout is how long fetch and extract may run before the card is failed.
@@ -35,12 +45,24 @@ type Card struct {
 	RetryCount           int
 	ProcessingDeadlineAt *time.Time
 	ReadingMinutes       int
+	SummaryStatus        string
+	SummaryText          string
+	SummaryErrorCode     string
+	SummaryClaimedAt     *time.Time
+}
+
+// SummaryResult is the worker outcome of one summary generation.
+type SummaryResult struct {
+	Text      string
+	ErrorCode string
 }
 
 // Store claims processing cards and writes the terminal status.
 type Store interface {
 	Claim(ctx context.Context) (*Card, error)
 	Finalize(ctx context.Context, card Card) error
+	ClaimSummary(ctx context.Context) (*Card, error)
+	FinalizeSummary(ctx context.Context, card Card) error
 }
 
 // Fetcher downloads page HTML. Tests substitute fixtures; production uses HTTP.
@@ -50,8 +72,9 @@ type Fetcher interface {
 
 // Worker processes one claimed card at a time.
 type Worker struct {
-	Store   Store
-	Fetcher Fetcher
+	Store           Store
+	Fetcher         Fetcher
+	GenerateSummary func(ctx context.Context, card Card) SummaryResult
 }
 
 // RunOnce claims one processing card and writes ready or error.
@@ -97,10 +120,63 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 	updated.Title = extracted.Title
 	updated.HTML = extracted.HTML
 	updated.ReadingMinutes = readingtime.MinutesFromText(extracted.Text)
+	updated.SummaryStatus = SummaryPending
+	updated.SummaryText = ""
+	updated.SummaryErrorCode = ""
 	if err := finalizeCard(w.Store, ctx, updated); err != nil {
 		return true, err
 	}
 	return true, nil
+}
+
+// RunCycle claims extraction first and takes a pending summary only when
+// the extract queue is empty.
+func (w *Worker) RunCycle(ctx context.Context) (bool, error) {
+	claimed, err := w.RunOnce(ctx)
+	if err != nil || claimed {
+		return claimed, err
+	}
+	return w.RunSummaryOnce(ctx)
+}
+
+// RunSummaryOnce claims one pending summary and writes ready or error.
+// Old ready cards with summary status none are not claimed.
+func (w *Worker) RunSummaryOnce(ctx context.Context) (bool, error) {
+	card, err := w.Store.ClaimSummary(ctx)
+	if err != nil {
+		return false, err
+	}
+	if card == nil {
+		return false, nil
+	}
+
+	updated := *card
+	result := SummaryResult{ErrorCode: SummaryErrorFailed}
+	if w.GenerateSummary != nil {
+		result = w.GenerateSummary(ctx, *card)
+	}
+	if strings.TrimSpace(result.Text) != "" && result.ErrorCode == "" {
+		updated.SummaryStatus = SummaryReady
+		updated.SummaryText = strings.TrimSpace(result.Text)
+		updated.SummaryErrorCode = ""
+	} else {
+		updated.SummaryStatus = SummaryError
+		updated.SummaryText = ""
+		updated.SummaryErrorCode = result.ErrorCode
+		if updated.SummaryErrorCode == "" {
+			updated.SummaryErrorCode = SummaryErrorFailed
+		}
+	}
+	if err := finalizeSummary(w.Store, ctx, updated); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
+func finalizeSummary(store Store, parent context.Context, card Card) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), finalizeTimeout)
+	defer cancel()
+	return store.FinalizeSummary(ctx, card)
 }
 
 // finalizeCard writes the terminal status on a fresh context so an expired

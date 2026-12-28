@@ -179,6 +179,9 @@ func (r *Repository) ListByUserPage(userID, status string, unread bool, limit, o
 			"view_count",
 			"reading_minutes",
 			"read_at",
+			"summary_status",
+			"summary_text",
+			"summary_error_code",
 			"created_at",
 		).
 		Order("created_at DESC, id DESC").

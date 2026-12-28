@@ -28,8 +28,10 @@ import {
   resolveViewCount,
   readingOriginalAction,
   rememberedLinksListHref,
+  readingSummaryBlock,
   sanitizeArticleHTML,
   scheduleReadingView,
+  shouldContinueReadingPoll,
   subscribeReadingPrefs,
   type LinkCard,
   type LinkRead,
@@ -146,7 +148,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             }),
           }));
           setLoadError(undefined);
-          if (result.status === "processing") {
+          if (shouldContinueReadingPoll(result)) {
             timer = window.setTimeout(() => load(true), 2500);
           }
         })
@@ -219,6 +221,7 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
   const readingTime = card
     ? formatReadingTime(card.status, card.reading_minutes)
     : null;
+  const summaryBlock = card && readingReady ? readingSummaryBlock(card) : null;
 
   function onRetried(updated: LinkCard) {
     // Restart GET polling: error reading stops the timer, so a local status swap is not enough.
@@ -327,6 +330,18 @@ export function LinkReadPage({ id }: LinkReadPageProps) {
             <h1 className="text-3xl font-semibold tracking-tight text-text sm:text-4xl">
               {title}
             </h1>
+            {summaryBlock ? (
+              <p
+                className={
+                  summaryBlock.kind === "error"
+                    ? "text-sm leading-6 text-danger"
+                    : "text-sm leading-6 text-text-secondary"
+                }
+                role={summaryBlock.kind === "error" ? "alert" : undefined}
+              >
+                {summaryBlock.text}
+              </p>
+            ) : null}
             {html ? (
               <div
                 className="article-body"

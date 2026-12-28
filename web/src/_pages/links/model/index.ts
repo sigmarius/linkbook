@@ -4,6 +4,7 @@ export type {
   LinkRead,
   LinkStatus,
   ListLinksResponse,
+  SummaryStatus,
 } from "./types";
 export { articleHTMLForReading } from "./article-html-for-reading";
 export {
@@ -59,6 +60,11 @@ export {
   type ReadingWidthStep,
 } from "./reading-prefs";
 export { formatReadingTime } from "./reading-time";
+export {
+  readingSummaryBlock,
+  shouldContinueReadingPoll,
+  summaryErrorText,
+} from "./reading-summary";
 export { formatSavedExact, formatSavedRelative } from "./saved-date";
 export { sanitizeArticleHTML } from "./sanitize-article-html";
 export { validateSaveLinkUrl } from "./validate";
