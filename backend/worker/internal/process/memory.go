@@ -41,13 +41,21 @@ func (s *MemoryStore) ClaimSummary(ctx context.Context) (*Card, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	now := time.Now().UTC()
 	for i := range s.cards {
-		if s.cards[i].Status == StatusReady && s.cards[i].SummaryStatus == SummaryPending && s.cards[i].SummaryClaimedAt == nil {
-			now := time.Now().UTC()
-			s.cards[i].SummaryClaimedAt = &now
-			card := s.cards[i]
-			return &card, nil
+		if s.cards[i].Status != StatusReady || s.cards[i].SummaryStatus != SummaryPending || s.cards[i].SummaryClaimedAt != nil {
+			continue
 		}
+		if s.cards[i].SummaryDeadlineAt != nil && !s.cards[i].SummaryDeadlineAt.After(now) {
+			continue
+		}
+		s.cards[i].SummaryClaimedAt = &now
+		if s.cards[i].SummaryDeadlineAt == nil {
+			deadline := now.Add(SummaryTimeout)
+			s.cards[i].SummaryDeadlineAt = &deadline
+		}
+		card := s.cards[i]
+		return &card, nil
 	}
 	return nil, nil
 }
@@ -66,6 +74,12 @@ func (s *MemoryStore) FinalizeSummary(ctx context.Context, card Card) error {
 			continue
 		}
 		if s.cards[i].Status != StatusReady || s.cards[i].SummaryStatus != SummaryPending {
+			return nil
+		}
+		if !sameSummaryAttempt(s.cards[i], card) {
+			return nil
+		}
+		if card.SummaryStatus == SummaryReady && summaryDeadlineExpired(s.cards[i], time.Now().UTC()) {
 			return nil
 		}
 		s.cards[i].SummaryStatus = card.SummaryStatus
@@ -100,6 +114,11 @@ func (s *MemoryStore) Finalize(ctx context.Context, card Card) error {
 			return nil
 		}
 		s.cards[i] = card
+		if card.Status == StatusReady {
+			deadline := time.Now().UTC().Add(SummaryTimeout)
+			s.cards[i].SummaryDeadlineAt = &deadline
+			s.cards[i].SummaryClaimedAt = nil
+		}
 		return nil
 	}
 	return nil
@@ -142,6 +161,47 @@ func sameProcessingAttempt(stored, write Card) bool {
 		return stored.ProcessingDeadlineAt == nil && write.ProcessingDeadlineAt == nil
 	}
 	return stored.ProcessingDeadlineAt.UTC().Equal(write.ProcessingDeadlineAt.UTC())
+}
+
+// ReapExpiredSummaries marks pending summaries whose deadline has passed as error.
+// Ready extraction status and article HTML stay unchanged.
+func (s *MemoryStore) ReapExpiredSummaries(ctx context.Context, now time.Time) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	n := 0
+	for i := range s.cards {
+		if s.cards[i].Status != StatusReady || s.cards[i].SummaryStatus != SummaryPending {
+			continue
+		}
+		if !summaryDeadlineExpired(s.cards[i], now) {
+			continue
+		}
+		s.cards[i].SummaryStatus = SummaryError
+		s.cards[i].SummaryText = ""
+		s.cards[i].SummaryErrorCode = SummaryErrorFailed
+		s.cards[i].SummaryClaimedAt = nil
+		n++
+	}
+	return n, nil
+}
+
+func sameSummaryAttempt(stored, write Card) bool {
+	if stored.SummaryDeadlineAt == nil || write.SummaryDeadlineAt == nil {
+		return true
+	}
+	return stored.SummaryDeadlineAt.UTC().Equal(write.SummaryDeadlineAt.UTC())
+}
+
+func summaryDeadlineExpired(card Card, now time.Time) bool {
+	if card.SummaryDeadlineAt != nil {
+		return !card.SummaryDeadlineAt.After(now)
+	}
+	return false
 }
 
 // Get returns a card by id.

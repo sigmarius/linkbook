@@ -32,6 +32,8 @@ func (r *Repository) Create(item *Link) error {
 
 // ExpireOverdue marks processing cards as error when their deadline has passed.
 // Cards created before the deadline column existed use created_at plus ProcessingLimit.
+// Pending summaries with their own expired deadline become a generation error;
+// extraction status and article HTML stay unchanged.
 func (r *Repository) ExpireOverdue(now time.Time) error {
 	cutoff := now.Add(-ProcessingLimit)
 	err := r.db.Model(&Link{}).
@@ -51,6 +53,26 @@ func (r *Repository) ExpireOverdue(now time.Time) error {
 		}).Error
 	if err != nil {
 		return fmt.Errorf("expire overdue links: %w", err)
+	}
+
+	summaryCutoff := now.Add(-SummaryLimit)
+	err = r.db.Model(&Link{}).
+		Where(
+			"status = ? AND summary_status = ? AND ((summary_deadline_at IS NOT NULL AND summary_deadline_at <= ?) OR (summary_deadline_at IS NULL AND COALESCE(summary_claimed_at, updated_at) <= ?))",
+			StatusReady,
+			SummaryPending,
+			now,
+			summaryCutoff,
+		).
+		Updates(map[string]any{
+			"summary_status":     SummaryError,
+			"summary_text":       "",
+			"summary_error_code": SummaryErrorFailed,
+			"summary_claimed_at": nil,
+			"updated_at":         now,
+		}).Error
+	if err != nil {
+		return fmt.Errorf("expire overdue summaries: %w", err)
 	}
 	return nil
 }

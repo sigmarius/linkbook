@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"linkbook/api/internal/httpapi"
 	"linkbook/api/internal/testutil"
@@ -153,6 +154,45 @@ func TestLinkSummaryFields(t *testing.T) {
 		if strings.Contains(got.Body.String(), "provider said quota exceeded") {
 			t.Fatalf("reading leaked stored summary text on error: %s", got.Body.String())
 		}
+	})
+
+	t.Run("expired_pending_summary_becomes_error_and_keeps_html", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "summary-expired@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/summary-expired")
+		past := time.Now().UTC().Add(-time.Minute)
+		processingPast := time.Now().UTC().Add(-3 * time.Minute)
+		if err := gdb.Exec(
+			"UPDATE links SET status = ?, title = ?, domain = ?, content_html = ?, summary_status = ?, summary_deadline_at = ?, processing_deadline_at = ? WHERE id = ?",
+			"ready",
+			"Expired pending summary",
+			"example.com",
+			"<p>Article stays readable after summary timeout.</p>",
+			"pending",
+			past,
+			processingPast,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("mark expired pending summary: %v", err)
+		}
+
+		got := getLink(t, handler, token, created.ID)
+		if got.Code != http.StatusOK {
+			t.Fatalf("get status = %d, body = %s", got.Code, got.Body.String())
+		}
+		assertReadSummary(t, got.Body.Bytes(), "error", "", "summary_failed")
+		var read linkRead
+		decodeJSON(t, got.Body, &read)
+		if read.Status != "ready" {
+			t.Fatalf("extract status = %q, want ready after summary timeout", read.Status)
+		}
+		if read.ContentHTML == "" {
+			t.Fatal("article must stay readable after summary timeout")
+		}
+
+		list := getLinks(t, handler, token)
+		assertListSummary(t, list.Body.Bytes(), created.ID, "error", "", "summary_failed")
+		assertListOmitsHTML(t, list.Body.Bytes())
 	})
 
 	t.Run("guest_cannot_read_summary_fields", func(t *testing.T) {

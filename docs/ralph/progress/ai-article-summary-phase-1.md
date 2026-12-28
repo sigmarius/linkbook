@@ -40,3 +40,27 @@
 ### Что исправил
 
 В тесте длинный фрагмент теперь собирается из русского абзаца. Проверки обрезки до 24000 рун, головы текста и языка `Russian` остались. `docker compose run --rm --no-deps worker go test ./internal/summary` зеленый, `make check` зеленый.
+
+## Issue 67. Зависшее саммари уходит в ошибку примерно через 2 минуты
+
+### Что сделал
+
+- Добавил `summary_deadline_at` отдельно от `processing_deadline_at`. После успешного extract pending получает свой срок около 2 минут.
+- Worker claim не берет просроченное pending. Timeout генерации пишет `summary_failed` на свежем контексте. Поздняя ready-запись после deadline или reaper не проходит.
+- Reaper саммари и expire на GET/list API переводят только `summary_status` в `error`. Статья остается `ready`, HTML на месте.
+- Polling чтения уже останавливается на `summary_status=error`. Добавил e2e: pending, затем ошибка timeout, статья читается, повторных GET больше нет.
+- Обновил swag, `docs/api` и README. `make check` зеленый. Store-тесты worker с Postgres прошли. `make test` API, Playwright и браузер в этом прогоне не запускались.
+
+### Что узнал
+
+- Для саммари нужен тот же двойной контур, что у извлечения: deadline на карточке, timeout worker, reaper и expire на чтении API. Иначе UI после F5 снова увидит вечное "готовится", если worker умер.
+- Запись ready после истекшего `summary_deadline_at` надо отвергать, даже если reaper еще не успел. Error-запись timeout после deadline можно принять, пока статус еще pending.
+- Pending без deadline (карточки issue 66) claim'ится и получает срок на claim; reaper для NULL смотрит `summary_claimed_at` или `updated_at`.
+
+### Что важно следующей итерации
+
+- Retry извлечения поля саммари и `summary_deadline_at` пока не чистит. Это вне issue 67.
+- Ручной POST summary в фазе 2 должен ставить новый `summary_deadline_at`, иначе кнопка сразу упрется в старый срок или в отсутствие срока.
+- Список пока не poll'ит pending-саммари. После timeout hover может застыть, пока фаза 2 не продлит polling списка.
+- MCP поля саммари не отдает.
+- Для живой проверки timeout без ключа можно оставить pending и подождать expire на GET: статья читается, на чтении "Не удалось сгенерировать саммари. Попробуй позже."

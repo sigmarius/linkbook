@@ -53,7 +53,8 @@ func main() {
 	reapOnce := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		n, err := pg.ReapExpired(ctx, time.Now().UTC())
+		now := time.Now().UTC()
+		n, err := pg.ReapExpired(ctx, now)
 		if err != nil {
 			log.Printf("reap: %v", err)
 			return
@@ -61,19 +62,38 @@ func main() {
 		if n > 0 {
 			log.Printf("reaped %d expired card(s)", n)
 		}
+		summaries, err := pg.ReapExpiredSummaries(ctx, now)
+		if err != nil {
+			log.Printf("reap summaries: %v", err)
+			return
+		}
+		if summaries > 0 {
+			log.Printf("reaped %d expired summary(ies)", summaries)
+		}
 	}
 
 	processOnce := func() {
 		reapOnce()
-		ctx, cancel := context.WithTimeout(context.Background(), process.ProcessingTimeout)
-		defer cancel()
-		claimed, err := worker.RunCycle(ctx)
+		extractCtx, extractCancel := context.WithTimeout(context.Background(), process.ProcessingTimeout)
+		claimed, err := worker.RunOnce(extractCtx)
+		extractCancel()
 		if err != nil {
 			log.Printf("process: %v", err)
 			return
 		}
 		if claimed {
 			log.Printf("processed one card")
+			return
+		}
+		summaryCtx, summaryCancel := context.WithTimeout(context.Background(), process.SummaryTimeout)
+		defer summaryCancel()
+		claimed, err = worker.RunSummaryOnce(summaryCtx)
+		if err != nil {
+			log.Printf("summary: %v", err)
+			return
+		}
+		if claimed {
+			log.Printf("generated one summary")
 		}
 	}
 

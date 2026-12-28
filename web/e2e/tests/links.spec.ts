@@ -3451,6 +3451,61 @@ test.describe("links", () => {
     ).toBeVisible();
   });
 
+  test("stops summary polling after a generation timeout error", async ({
+    page,
+  }) => {
+    const email = `e2e-summary-timeout-${Date.now()}@example.com`;
+    const password = "password1";
+    const cardId = "550e8400-e29b-41d4-a716-446655440084";
+    let summaryFailed = false;
+    let getCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(`**/api/links/${cardId}`, async (route) => {
+      getCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: cardId,
+          url: "https://example.com/summary-timeout",
+          status: "ready",
+          title: "Readable after summary timeout",
+          domain: "example.com",
+          content_html: "<p>Timeout does not hide the article.</p>",
+          summary_status: summaryFailed ? "error" : "pending",
+          summary_error_code: summaryFailed ? "summary_failed" : undefined,
+        }),
+      });
+    });
+
+    await page.goto(`/links/${cardId}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Readable after summary timeout",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Timeout does not hide the article."),
+    ).toBeVisible();
+    await expect(page.getByText("Саммари готовится...")).toBeVisible();
+    await expect.poll(() => getCalls, { timeout: 8000 }).toBeGreaterThan(1);
+
+    summaryFailed = true;
+    await expect(
+      page.getByText("Не удалось сгенерировать саммари. Попробуй позже."),
+    ).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+    await expect(
+      page.getByText("Timeout does not hide the article."),
+    ).toBeVisible();
+
+    const callsAfterError = getCalls;
+    await page.waitForTimeout(6000);
+    expect(getCalls).toBe(callsAfterError);
+  });
+
   test("hides the summary block on an old ready card without summary", async ({
     page,
   }) => {
