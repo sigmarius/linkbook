@@ -82,10 +82,72 @@ func TestGenerateUsesStoredHTMLAndChatCompletions(t *testing.T) {
 	if _, ok := payload["stream"]; ok {
 		t.Fatal("request must not send stream")
 	}
+	userContent := userMessageContent(t, payload)
+	if !strings.Contains(userContent, "Write the summary in English.") {
+		t.Fatalf("user prompt missing article language: %q", userContent)
+	}
+	if strings.Contains(userContent, "This is only the beginning of the article.") {
+		t.Fatal("short article must not be marked as a truncated fragment")
+	}
+	if !strings.Contains(userContent, "Read-later lists keep articles") {
+		t.Fatalf("user prompt missing article text: %q", userContent)
+	}
+}
+
+func TestGenerateSendsTruncatedHeadNote(t *testing.T) {
+	var payload map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(body, &payload); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{
+				{"message": map[string]any{"content": "Короткое саммари."}},
+			},
+		})
+	}))
+	defer server.Close()
+
+	paragraph := "Статья объясняет, зачем нужен короткий абзац саммари. Главный вывод: читать полный текст можно сразу после извлечения. "
+	var long strings.Builder
+	for utf8.RuneCountInString(long.String()) <= summary.MaxTextRunes+50 {
+		long.WriteString(paragraph)
+	}
+
+	got := summary.Generate(context.Background(), summary.Config{
+		BaseURL: server.URL,
+		APIKey:  "test-key",
+		Model:   "test-model",
+		Client:  server.Client(),
+	}, summary.Article{
+		Title: "Заголовок",
+		HTML:  "<p>" + long.String() + "</p>",
+	})
+	if got.ErrorCode != "" {
+		t.Fatalf("error code = %q, want empty", got.ErrorCode)
+	}
+	userContent := userMessageContent(t, payload)
+	if !strings.Contains(userContent, "Write the summary in Russian.") {
+		t.Fatalf("user prompt missing article language: %q", userContent)
+	}
+	if !strings.Contains(userContent, "This is only the beginning of the article.") {
+		t.Fatal("truncated article must tell the model it sees only the head")
+	}
+}
+
+func userMessageContent(t *testing.T, payload map[string]any) string {
+	t.Helper()
 	messages, _ := payload["messages"].([]any)
 	if len(messages) != 2 {
 		t.Fatalf("messages len = %d, want 2", len(messages))
 	}
+	user, _ := messages[1].(map[string]any)
+	content, _ := user["content"].(string)
+	if content == "" {
+		t.Fatal("user message content is empty")
+	}
+	return content
 }
 
 func TestGenerateEmptyModelContentIsError(t *testing.T) {

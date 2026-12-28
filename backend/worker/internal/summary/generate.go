@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -141,12 +142,24 @@ func configured(cfg Config) bool {
 		strings.TrimSpace(cfg.Model) != ""
 }
 
+// Language models are heavy; rebuild on every article would stall the single worker.
+var (
+	languageDetectorOnce sync.Once
+	languageDetector     lingua.LanguageDetector
+)
+
+func cachedLanguageDetector() lingua.LanguageDetector {
+	languageDetectorOnce.Do(func() {
+		languageDetector = lingua.NewLanguageDetectorBuilder().FromAllLanguages().Build()
+	})
+	return languageDetector
+}
+
 func detectLanguage(text string) string {
 	if strings.TrimSpace(text) == "" {
 		return ""
 	}
-	detector := lingua.NewLanguageDetectorBuilder().FromAllLanguages().Build()
-	language, exists := detector.DetectLanguageOf(text)
+	language, exists := cachedLanguageDetector().DetectLanguageOf(text)
 	if !exists {
 		return ""
 	}
