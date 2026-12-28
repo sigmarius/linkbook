@@ -30,7 +30,7 @@ ReDoc в браузере (когда поднят `docker compose up`): [http:/
 | `GET` | `/api/links/{id}` | Карточка для чтения: при `ready` заголовок, очищенный HTML и `reading_minutes`; на всех статусах дата сохранения `created_at`, счетчик просмотров `view_count`, признак `read` и `summary_status`. `summary_text` только при готовом саммари, `summary_error_code` только при ошибке генерации. Зависшее `pending` саммари примерно через 2 минуты становится `error`, статья остается `ready`. Этот GET счетчик, пометку и генерацию не пишет (cookie или Bearer) |
 | `POST` | `/api/links/{id}/view` | Один заход владельца на экран чтения увеличивает `view_count` на 1 (cookie или Bearer, CSRF для cookie). Повторный заход снова +1. Чужая карточка - 404 `not_found` |
 | `POST` | `/api/links/{id}/read` | Ставит или снимает пометку "прочитано" на своей карточке (cookie или Bearer, CSRF для cookie). Тело: `read` true или false. Пустой момент прочтения значит `read` false. Чужая карточка - 404 `not_found` |
-| `POST` | `/api/links/{id}/retry` | Снова ставит свою error-карточку в `processing` (cookie или Bearer, CSRF для cookie). Повтор на уже `processing` после успешного retry не сдвигает deadline. Чужая карточка - 404 `not_found` |
+| `POST` | `/api/links/{id}/retry` | Снова ставит свою error-карточку в `processing` (cookie или Bearer, CSRF для cookie). Вместе с заголовком и HTML очищает текст, код и статус саммари. После нового успешного извлечения саммари снова считается автоматически. Повтор на уже `processing` после успешного retry не сдвигает deadline. Чужая карточка - 404 `not_found` |
 
 Ошибки API:
 

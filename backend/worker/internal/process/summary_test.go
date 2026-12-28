@@ -8,6 +8,77 @@ import (
 	"linkbook/worker/internal/process"
 )
 
+func TestRunOnceAfterRetryMarksSummaryPending(t *testing.T) {
+	deadline := time.Now().UTC().Add(2 * time.Minute)
+	oldSummaryDeadline := time.Now().UTC().Add(90 * time.Second)
+	store := process.NewMemoryStore(process.Card{
+		ID:                   "card-retry-summary",
+		URL:                  "https://example.com/articles/read-later",
+		Status:               process.StatusProcessing,
+		RetryCount:           1,
+		ProcessingDeadlineAt: &deadline,
+		SummaryStatus:        process.SummaryNone,
+		SummaryDeadlineAt:    nil,
+	})
+	worker := &process.Worker{
+		Store:   store,
+		Fetcher: stubFetcher{html: readFixture(t, "article.html")},
+	}
+
+	if err := store.FinalizeSummary(context.Background(), process.Card{
+		ID:                "card-retry-summary",
+		SummaryStatus:     process.SummaryReady,
+		SummaryText:       "Old paragraph from the previous cycle.",
+		SummaryDeadlineAt: &oldSummaryDeadline,
+	}); err != nil {
+		t.Fatalf("stale FinalizeSummary during retry: %v", err)
+	}
+	duringRetry, _ := store.Get("card-retry-summary")
+	if duringRetry.Status != process.StatusProcessing {
+		t.Fatalf("status = %q, want processing after stale summary write", duringRetry.Status)
+	}
+	if duringRetry.SummaryStatus == process.SummaryReady || duringRetry.SummaryText != "" {
+		t.Fatalf("stale summary write closed retried processing: %+v", duringRetry)
+	}
+
+	if _, err := worker.RunOnce(context.Background()); err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+
+	got, ok := store.Get("card-retry-summary")
+	if !ok {
+		t.Fatal("card disappeared")
+	}
+	if got.Status != process.StatusReady {
+		t.Fatalf("status = %q, want ready", got.Status)
+	}
+	if got.SummaryStatus != process.SummaryPending {
+		t.Fatalf("summary status = %q, want pending after successful retry extract", got.SummaryStatus)
+	}
+	if got.SummaryText != "" {
+		t.Fatalf("summary text = %q, want empty while pending", got.SummaryText)
+	}
+	if got.SummaryDeadlineAt == nil {
+		t.Fatal("expected new summary deadline after retry extract")
+	}
+
+	if err := store.FinalizeSummary(context.Background(), process.Card{
+		ID:                "card-retry-summary",
+		SummaryStatus:     process.SummaryReady,
+		SummaryText:       "Old paragraph must not return to the new text.",
+		SummaryDeadlineAt: &oldSummaryDeadline,
+	}); err != nil {
+		t.Fatalf("stale FinalizeSummary after new pending: %v", err)
+	}
+	afterStale, _ := store.Get("card-retry-summary")
+	if afterStale.SummaryStatus != process.SummaryPending {
+		t.Fatalf("summary status = %q, want pending after stale write", afterStale.SummaryStatus)
+	}
+	if afterStale.SummaryText != "" {
+		t.Fatalf("stale write stored summary text %q", afterStale.SummaryText)
+	}
+}
+
 func TestRunOnceReadyMarksSummaryPending(t *testing.T) {
 	store := process.NewMemoryStore(process.Card{
 		ID:            "card-summary-pending",

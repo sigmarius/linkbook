@@ -73,6 +73,12 @@ func TestRetryLink(t *testing.T) {
 		if row.ReadingMinutes != 0 {
 			t.Fatalf("reading_minutes = %d, want 0 after retry", row.ReadingMinutes)
 		}
+		if row.SummaryStatus != "none" || row.SummaryText != "" || row.SummaryErrorCode != "" {
+			t.Fatalf("summary fields not cleared: status=%q text=%q code=%q", row.SummaryStatus, row.SummaryText, row.SummaryErrorCode)
+		}
+		if row.SummaryClaimedAt != nil || row.SummaryDeadlineAt != nil {
+			t.Fatalf("summary claim/deadline not cleared: claimed=%v deadline=%v", row.SummaryClaimedAt, row.SummaryDeadlineAt)
+		}
 		if row.ProcessingDeadlineAt == nil {
 			t.Fatal("expected new processing_deadline_at")
 		}
@@ -195,6 +201,72 @@ func TestRetryLink(t *testing.T) {
 		}
 		if !after.ProcessingDeadlineAt.UTC().Equal(before.ProcessingDeadlineAt.UTC()) {
 			t.Fatalf("deadline moved from %s to %s", before.ProcessingDeadlineAt.UTC(), after.ProcessingDeadlineAt.UTC())
+		}
+	})
+
+	t.Run("retry_clears_summary_text_code_and_status", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "retry-summary-clear@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/retry-summary-clear")
+		plantErrorCard(t, gdb, created.ID)
+		claimed := time.Now().UTC().Add(-time.Minute)
+		deadline := time.Now().UTC().Add(time.Minute)
+		if err := gdb.Exec(
+			`UPDATE links SET summary_status = ?, summary_text = ?, summary_error_code = ?, summary_claimed_at = ?, summary_deadline_at = ? WHERE id = ?`,
+			"ready",
+			"Old summary paragraph must not survive retry.",
+			"summary_failed",
+			claimed,
+			deadline,
+			created.ID,
+		).Error; err != nil {
+			t.Fatalf("plant leftover summary: %v", err)
+		}
+
+		rec := postRetry(t, handler, token, created.ID)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		assertReadSummary(t, rec.Body.Bytes(), "none", "", "")
+		if strings.Contains(rec.Body.String(), "Old summary paragraph must not survive retry.") {
+			t.Fatalf("retry leaked old summary text: %s", rec.Body.String())
+		}
+
+		row := loadLinkRow(t, gdb, created.ID)
+		if row.Status != "processing" {
+			t.Fatalf("status = %q, want processing", row.Status)
+		}
+		if row.SummaryStatus != "none" || row.SummaryText != "" || row.SummaryErrorCode != "" {
+			t.Fatalf("retry left summary fields: status=%q text=%q code=%q", row.SummaryStatus, row.SummaryText, row.SummaryErrorCode)
+		}
+		if row.SummaryClaimedAt != nil || row.SummaryDeadlineAt != nil {
+			t.Fatalf("retry left summary claim/deadline: claimed=%v deadline=%v", row.SummaryClaimedAt, row.SummaryDeadlineAt)
+		}
+
+		gotRec := getLink(t, handler, token, created.ID)
+		if gotRec.Code != http.StatusOK {
+			t.Fatalf("get status = %d, body = %s", gotRec.Code, gotRec.Body.String())
+		}
+		assertReadSummary(t, gotRec.Body.Bytes(), "none", "", "")
+		var got linkRead
+		decodeJSON(t, gotRec.Body, &got)
+		if got.Status != "processing" {
+			t.Fatalf("status = %q, want processing while extract retries", got.Status)
+		}
+	})
+
+	t.Run("guest_cannot_retry", func(t *testing.T) {
+		resetLinkFixtures(t, gdb)
+		token := registerAndLogin(t, handler, "retry-guest@example.com")
+		created := createOwnedLink(t, handler, token, "https://example.com/retry-guest")
+		plantErrorCard(t, gdb, created.ID)
+
+		rec := postRetry(t, handler, "", created.ID)
+		assertError(t, rec, http.StatusUnauthorized, "unauthorized")
+
+		row := loadLinkRow(t, gdb, created.ID)
+		if row.Status != "error" {
+			t.Fatalf("guest retry changed status to %q", row.Status)
 		}
 	})
 
@@ -357,6 +429,11 @@ type storedLink struct {
 	ClaimedAt            *time.Time `gorm:"column:claimed_at"`
 	ProcessingDeadlineAt *time.Time `gorm:"column:processing_deadline_at"`
 	ReadingMinutes       int        `gorm:"column:reading_minutes"`
+	SummaryStatus        string     `gorm:"column:summary_status"`
+	SummaryText          string     `gorm:"column:summary_text"`
+	SummaryErrorCode     string     `gorm:"column:summary_error_code"`
+	SummaryClaimedAt     *time.Time `gorm:"column:summary_claimed_at"`
+	SummaryDeadlineAt    *time.Time `gorm:"column:summary_deadline_at"`
 }
 
 func plantErrorCard(t *testing.T, gdb *gorm.DB, id string) {

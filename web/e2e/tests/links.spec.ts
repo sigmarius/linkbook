@@ -1933,6 +1933,124 @@ test.describe("links", () => {
     ).toHaveCount(0);
   });
 
+  test("shows preparing summary again after a successful retry on reading", async ({
+    page,
+  }) => {
+    const email = `e2e-retry-summary-${Date.now()}@example.com`;
+    const password = "password1";
+    const errorCard = {
+      id: "550e8400-e29b-41d4-a716-446655440085",
+      url: "https://example.com/retry-then-summary",
+      status: "error",
+    };
+    let currentStatus = "error";
+    let summaryStatus = "none";
+    let getCalls = 0;
+
+    await registerAndLogin(page, { email, password });
+    await page.route(listLinksRoute, async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.pathname === "/api/links") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: listPageBody([
+            {
+              ...errorCard,
+              status: currentStatus,
+              summary_status: summaryStatus,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route(`**/api/links/${errorCard.id}`, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      getCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: currentStatus,
+          title:
+            currentStatus === "ready" ? "Ready after summary retry" : undefined,
+          domain: currentStatus === "ready" ? "example.com" : undefined,
+          content_html:
+            currentStatus === "ready"
+              ? "<p>Article became readable after summary retry.</p>"
+              : undefined,
+          summary_status: summaryStatus,
+          summary_text:
+            summaryStatus === "ready"
+              ? "Новый абзац после повторной обработки."
+              : undefined,
+        }),
+      });
+    });
+    await page.route(`**/api/links/${errorCard.id}/retry`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      currentStatus = "processing";
+      summaryStatus = "none";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: errorCard.id,
+          url: errorCard.url,
+          status: "processing",
+          created_at: "2026-12-22T12:00:00.000Z",
+          summary_status: "none",
+        }),
+      });
+    });
+
+    await page.goto("/links");
+    await page.getByRole("link", { name: errorCard.url }).click();
+    await expect(page).toHaveURL(`/links/${errorCard.id}`);
+    const readingMain = page.getByRole("main");
+    await expect(
+      readingMain.getByText("Не удалось обработать ссылку"),
+    ).toBeVisible();
+    await expect(page.getByText("Старый абзац саммари.")).toHaveCount(0);
+
+    await readingMain
+      .getByRole("button", { name: "Попробовать снова" })
+      .click();
+    await expect(readingMain.getByText("Обрабатываем ссылку...")).toBeVisible();
+    await expect(page.getByText("Старый абзац саммари.")).toHaveCount(0);
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+
+    currentStatus = "ready";
+    summaryStatus = "pending";
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Ready after summary retry",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByText("Article became readable after summary retry."),
+    ).toBeVisible();
+    await expect(page.getByText("Саммари готовится...")).toBeVisible();
+    await expect.poll(() => getCalls, { timeout: 8000 }).toBeGreaterThan(2);
+
+    summaryStatus = "ready";
+    await expect(
+      page.getByText("Новый абзац после повторной обработки."),
+    ).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText("Саммари готовится...")).toHaveCount(0);
+  });
+
   test("keeps polling the reading card if the first get after retry fails", async ({
     page,
   }) => {
