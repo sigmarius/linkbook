@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   cardCanGenerateSummary,
+  listCardAfterSummaryStart,
   readingCardAfterSummaryStart,
   readingSummaryBlock,
   shouldContinueReadingPoll,
@@ -101,6 +102,38 @@ describe("cardCanGenerateSummary", () => {
       cardCanGenerateSummary({ status: "error", summary_status: "none" }),
       false,
     );
+  });
+});
+
+describe("listCardAfterSummaryStart", () => {
+  it("marks the list card pending and keeps saved fields", () => {
+    const next = listCardAfterSummaryStart(
+      {
+        id: "card-1",
+        url: "https://example.com/article",
+        status: "ready",
+        title: "Article",
+        domain: "example.com",
+        created_at: "2026-12-28T12:00:00.000Z",
+        view_count: 2,
+        read: false,
+        summary_status: "error",
+        summary_error_code: "summary_failed",
+      },
+      {
+        id: "card-1",
+        url: "https://example.com/article",
+        status: "ready",
+        created_at: "",
+        view_count: 2,
+        summary_status: "pending",
+      },
+    );
+    assert.equal(next.created_at, "2026-12-28T12:00:00.000Z");
+    assert.equal(next.title, "Article");
+    assert.equal(next.summary_status, "pending");
+    assert.equal(next.summary_error_code, undefined);
+    assert.equal(cardCanGenerateSummary(next), false);
   });
 });
 

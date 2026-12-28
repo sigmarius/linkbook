@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card, TextLink } from "@/shared/ui";
 import {
   cardActions,
+  cardCanGenerateSummary,
   cardCanRetry,
   formatReadingTime,
   formatReadMark,
@@ -13,6 +14,7 @@ import {
   type LinkCard,
 } from "../model";
 import { DeleteLinkButton } from "./DeleteLinkButton";
+import { GenerateSummaryButton } from "./GenerateSummaryButton";
 import { RetryLinkButton } from "./RetryLinkButton";
 
 type LinkCardItemProps = {
@@ -20,6 +22,7 @@ type LinkCardItemProps = {
   highlighted?: boolean;
   onDeleted: (id: string) => void;
   onRetried: (card: LinkCard) => void;
+  onSummaryStarted: (card: LinkCard) => void;
 };
 
 const actionClassName =
@@ -60,6 +63,7 @@ export function LinkCardItem({
   highlighted = false,
   onDeleted,
   onRetried,
+  onSummaryStarted,
 }: LinkCardItemProps) {
   const ready = card.status === "ready";
   const relativeSaved = formatSavedRelative(card.created_at);
@@ -138,6 +142,14 @@ export function LinkCardItem({
               id={card.id}
               className={actionClassName}
               onRetried={onRetried}
+              onMissing={() => onDeleted(card.id)}
+            />
+          ) : null}
+          {cardCanGenerateSummary(card) ? (
+            <GenerateSummaryButton
+              id={card.id}
+              className={actionClassName}
+              onStarted={onSummaryStarted}
               onMissing={() => onDeleted(card.id)}
             />
           ) : null}

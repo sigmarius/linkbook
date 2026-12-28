@@ -64,6 +64,7 @@ export {
 export { formatReadingTime } from "./reading-time";
 export {
   cardCanGenerateSummary,
+  listCardAfterSummaryStart,
   readingCardAfterSummaryStart,
   readingSummaryBlock,
   shouldContinueReadingPoll,

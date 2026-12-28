@@ -47,7 +47,7 @@ export function readingSummaryBlock(card: {
 }
 
 /**
- * Generate summary is a reading-screen button.
+ * Generate summary is a list and reading button.
  * It is shown only on a ready card without a finished summary and while generation is idle.
  */
 export function cardCanGenerateSummary(card: {
@@ -58,6 +58,24 @@ export function cardCanGenerateSummary(card: {
     return false;
   }
   return card.summary_status !== "pending" && card.summary_status !== "ready";
+}
+
+/**
+ * Applies a successful manual summary start to a list card.
+ * The POST returns the list payload; saved date stays if the response omitted it.
+ */
+export function listCardAfterSummaryStart(
+  current: LinkCard,
+  started: LinkCard,
+): LinkCard {
+  return {
+    ...current,
+    ...started,
+    created_at: started.created_at || current.created_at,
+    summary_status: started.summary_status ?? "pending",
+    summary_text: started.summary_text,
+    summary_error_code: started.summary_error_code,
+  };
 }
 
 /**

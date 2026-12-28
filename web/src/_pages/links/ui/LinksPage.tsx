@@ -17,6 +17,7 @@ import {
 } from "../api/links";
 import {
   linksListHref,
+  listCardAfterSummaryStart,
   parseListPage,
   parseListStatus,
   parseListUnread,
@@ -376,6 +377,20 @@ export function LinksPage({
     );
   }
 
+  function onSummaryStarted(updated: LinkCard) {
+    // Drop in-flight polls so a slower none/error page cannot hide pending.
+    listEpochRef.current += 1;
+    pendingSummaryByIdRef.current.set(updated.id, updated);
+    setOwnerHasPendingSummary(true);
+    setLinks((prev) =>
+      prev.map((item) =>
+        item.id === updated.id
+          ? listCardAfterSummaryStart(item, updated)
+          : item,
+      ),
+    );
+  }
+
   if (!hydrated || !session) {
     return (
       <div className="flex min-h-full flex-1 flex-col">
@@ -505,6 +520,7 @@ export function LinksPage({
                   highlighted={card.id === highlightedId}
                   onDeleted={onDeleted}
                   onRetried={onRetried}
+                  onSummaryStarted={onSummaryStarted}
                 />
               </li>
             ))}
