@@ -52,7 +52,7 @@ func registerTools(server *mcp.Server, links *link.Service, userID string) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_links",
-		Description: "List the user's saved links with processing status. Call this to browse the library or find cards that are ready, failed, or still processing.",
+		Description: "List the user's saved links with processing status and summary status. Call this to browse the library or find cards that are ready, failed, or still processing.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint: true,
 		},
@@ -60,7 +60,7 @@ func registerTools(server *mcp.Server, links *link.Service, userID string) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_link",
-		Description: "Get one saved link card by id, including processing status and generation. Call this before retry_link or when the user asks about a specific card.",
+		Description: "Get one saved link card by id, including processing status, summary status, and generation. Call this before retry_link or when the user asks about a specific card.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint: true,
 		},

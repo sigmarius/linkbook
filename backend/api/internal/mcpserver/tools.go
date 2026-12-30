@@ -31,12 +31,14 @@ type listLinksInput struct {
 }
 
 type listLinkItem struct {
-	ID          string `json:"id" jsonschema:"saved card id"`
-	URL         string `json:"url" jsonschema:"normalized URL without tracking query params"`
-	Status      string `json:"status" jsonschema:"card status: processing, ready, or error"`
-	Title       string `json:"title,omitempty" jsonschema:"article title when the card is ready"`
-	Domain      string `json:"domain,omitempty" jsonschema:"source domain when the card is ready"`
-	ResourceURI string `json:"resource_uri" jsonschema:"MCP resource URI for the saved article text"`
+	ID            string `json:"id" jsonschema:"saved card id"`
+	URL           string `json:"url" jsonschema:"normalized URL without tracking query params"`
+	Status        string `json:"status" jsonschema:"card status: processing, ready, or error"`
+	Title         string `json:"title,omitempty" jsonschema:"article title when the card is ready"`
+	Domain        string `json:"domain,omitempty" jsonschema:"source domain when the card is ready"`
+	SummaryStatus string `json:"summary_status" jsonschema:"summary status: none, pending, ready, or error"`
+	SummaryText   string `json:"summary_text,omitempty" jsonschema:"generated summary paragraph when summary_status is ready"`
+	ResourceURI   string `json:"resource_uri" jsonschema:"MCP resource URI for the saved article text"`
 }
 
 type listLinksOutput struct {
@@ -49,13 +51,15 @@ type getLinkInput struct {
 }
 
 type linkCardOutput struct {
-	ID          string `json:"id" jsonschema:"saved card id"`
-	URL         string `json:"url" jsonschema:"normalized URL without tracking query params"`
-	Status      string `json:"status" jsonschema:"card status: processing, ready, or error"`
-	Generation  int    `json:"generation" jsonschema:"processing generation; pass this value to retry_link"`
-	Title       string `json:"title,omitempty" jsonschema:"article title when the card is ready"`
-	Domain      string `json:"domain,omitempty" jsonschema:"source domain when the card is ready"`
-	ResourceURI string `json:"resource_uri" jsonschema:"MCP resource URI for the saved article text"`
+	ID            string `json:"id" jsonschema:"saved card id"`
+	URL           string `json:"url" jsonschema:"normalized URL without tracking query params"`
+	Status        string `json:"status" jsonschema:"card status: processing, ready, or error"`
+	Generation    int    `json:"generation" jsonschema:"processing generation; pass this value to retry_link"`
+	Title         string `json:"title,omitempty" jsonschema:"article title when the card is ready"`
+	Domain        string `json:"domain,omitempty" jsonschema:"source domain when the card is ready"`
+	SummaryStatus string `json:"summary_status" jsonschema:"summary status: none, pending, ready, or error"`
+	SummaryText   string `json:"summary_text,omitempty" jsonschema:"generated summary paragraph when summary_status is ready"`
+	ResourceURI   string `json:"resource_uri" jsonschema:"MCP resource URI for the saved article text"`
 }
 
 type retryLinkInput struct {
@@ -108,12 +112,14 @@ func listLinksTool(links *link.Service, userID string) mcp.ToolHandlerFor[listLi
 		for i := range result.Items {
 			item := result.Items[i]
 			items = append(items, listLinkItem{
-				ID:          item.ID,
-				URL:         normalizedURL(&item),
-				Status:      item.Status,
-				Title:       item.Title,
-				Domain:      item.Domain,
-				ResourceURI: articleURI(item.ID),
+				ID:            item.ID,
+				URL:           normalizedURL(&item),
+				Status:        item.Status,
+				Title:         item.Title,
+				Domain:        item.Domain,
+				SummaryStatus: summaryStatus(&item),
+				SummaryText:   summaryText(&item),
+				ResourceURI:   articleURI(item.ID),
 			})
 		}
 
@@ -178,14 +184,30 @@ func loadOwnedLink(links *link.Service, userID, id string) (*link.Link, error) {
 
 func cardFromLink(item *link.Link) linkCardOutput {
 	return linkCardOutput{
-		ID:          item.ID,
-		URL:         normalizedURL(item),
-		Status:      item.Status,
-		Generation:  item.RetryCount,
-		Title:       item.Title,
-		Domain:      item.Domain,
-		ResourceURI: articleURI(item.ID),
+		ID:            item.ID,
+		URL:           normalizedURL(item),
+		Status:        item.Status,
+		Generation:    item.RetryCount,
+		Title:         item.Title,
+		Domain:        item.Domain,
+		SummaryStatus: summaryStatus(item),
+		SummaryText:   summaryText(item),
+		ResourceURI:   articleURI(item.ID),
 	}
+}
+
+func summaryStatus(item *link.Link) string {
+	if item.SummaryStatus == "" {
+		return link.SummaryNone
+	}
+	return item.SummaryStatus
+}
+
+func summaryText(item *link.Link) string {
+	if item.SummaryStatus != link.SummaryReady {
+		return ""
+	}
+	return item.SummaryText
 }
 
 func parseListCursor(cursor string) (int, error) {

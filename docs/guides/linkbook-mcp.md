@@ -145,12 +145,14 @@ $env:LINKBOOK_TOKEN = "lb_..."
 | Инструмент | Вход | Успех | Аннотации |
 | --- | --- | --- | --- |
 | `save_link` | `url` | `id`, нормализованный `url`, `status` | пишет, не разрушает, не open world |
-| `list_links` | `cursor`, `limit` | `links` с `resource_uri`, `next_cursor` | только чтение |
-| `get_link` | `id` | карточка со `status`, `generation` и `resource_uri` | только чтение |
+| `list_links` | `cursor`, `limit` | `links` с `resource_uri`, `summary_status`, текст саммари только при `ready`, `next_cursor` | только чтение |
+| `get_link` | `id` | карточка со `status`, `generation`, `summary_status`, текст саммари только при `ready` и `resource_uri` | только чтение |
 | `retry_link` | `id`, `generation` из `get_link` | карточка снова в `processing` | пишет, не разрушает, не open world |
 | `delete_link` | `id` | `id`, `deleted: true` | разрушающий |
 
 `list_links` переиспользует страницу библиотеки: пустой `cursor` - первая страница, размер всегда 10. `limit`, если передан, тоже должен быть 10. `generation` - текущий цикл обработки карточки. HTML статьи инструмент не отдает: текст читается ресурсом.
+
+`get_link` и `list_links` всегда отдают `summary_status`: `none`, `pending`, `ready` или `error`. `summary_text` есть только при `ready`. При `error` в карточке машинный статус ошибки, без сырого ответа провайдера. Метода генерации саммари нет: `save_link`, `retry_link` и `delete_link` сами саммари не запускают.
 
 Типичные исправимые ошибки: невалидный URL, нет такой ссылки, неверный `generation`, retry не из `error`, статья еще не обработана.
 
@@ -214,7 +216,7 @@ npx @modelcontextprotocol/inspector --server-url http://localhost:8080/mcp --tra
    - новый HTTP или HTTPS URL - успех: `id`, нормализованный `url`, `status: processing`;
    - `not-a-url` - Tool Error и текст `url is invalid: send an http or https URL`;
    - повтор того же нормализованного URL - Tool Error и id уже сохраненной карточки.
-8. Вызови `list_links` и `get_link` по сохраненному id. В карточке должны быть `status`, `generation` и `resource_uri`.
+8. Вызови `list_links` и `get_link` по сохраненному id. В карточке должны быть `status`, `generation`, `summary_status` и `resource_uri`. `summary_text` появляется только когда саммари готово.
 9. Открой вкладку **Resources**, прочитай `linkbook://links/{id}`. Пока статья не `ready`, Inspector покажет ошибку что обработка еще не закончена. После `ready` ресурс вернет markdown.
 10. Когда проверка закончена, останови Inspector: в том же терминале нажми `Ctrl+C`. Веб-клиент сам не завершается: это локальный сервер на `127.0.0.1:6274`. Пока процесс жив, терминал ждет и это нормально. После остановки UI больше не открывается.
 
@@ -326,8 +328,8 @@ Linkbook как раз такой сервис. UI ходит в `/api`. MCP д�
 | Инструмент | Что делает | Характер | Ближайший HTTP API сейчас |
 | --- | --- | --- | --- |
 | `save_link` | сохраняет ссылку в библиотеку | пишет | `POST /api/links` |
-| `list_links` | список со статусами обработки | только чтение | `GET /api/links` |
-| `get_link` | карточка ссылки | только чтение | `GET /api/links/{id}` |
+| `list_links` | список со статусами обработки и саммари | только чтение | `GET /api/links` |
+| `get_link` | карточка ссылки со статусом саммари | только чтение | `GET /api/links/{id}` |
 | `retry_link` | снова ставит упавшую обработку | пишет | `POST /api/links/{id}/retry` |
 | `delete_link` | удаляет ссылку | разрушающий | `DELETE /api/links/{id}` |
 
