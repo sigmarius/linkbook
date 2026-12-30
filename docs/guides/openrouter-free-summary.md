@@ -62,7 +62,7 @@ Worker шлет обычный OpenAI-совместимый запрос `POST 
 
 ## Шаг 4. Прописать значения в `.env`
 
-Открой `D:\trainings\linkbook\.env` и добавь в конец, если этих строк еще нет:
+Открой `.env` в корне репозитория и добавь в конец, если этих строк еще нет:
 
 ```env
 SUMMARY_API_BASE_URL=https://openrouter.ai/api/v1
@@ -81,23 +81,29 @@ SUMMARY_MODEL=openrouter/free
 
 Worker читает эти переменные при старте процесса. После правки `.env` контейнер нужно пересоздать, иначе он продолжит работать со старыми пустыми значениями.
 
-Из корня репозитория:
+Из корня репозитория. Команды `docker compose` одинаковые в bash и в PowerShell:
 
-```powershell
+```bash
 docker compose up -d --force-recreate worker
 ```
 
 Если стек еще не запущен:
 
-```powershell
+```bash
 docker compose up --build
 ```
 
-Проверь, что переменные дошли до контейнера. Ключ в выводе не печатай целиком:
+Проверь, что переменные дошли до контейнера. Ключ в выводе не печатай целиком. Команда `sh -c` выполняется внутри контейнера worker:
 
-```powershell
+```bash
 docker compose exec worker printenv SUMMARY_API_BASE_URL
 docker compose exec worker printenv SUMMARY_MODEL
+docker compose exec worker sh -c 'echo key_len=${#SUMMARY_API_KEY}'
+```
+
+В PowerShell одинарные кавычки для `sh -c` не подходят, там нужны двойные:
+
+```powershell
 docker compose exec worker sh -c "echo key_len=${#SUMMARY_API_KEY}"
 ```
 
@@ -109,7 +115,16 @@ docker compose exec worker sh -c "echo key_len=${#SUMMARY_API_KEY}"
 
 ## Шаг 6. Проверить ключ и роутер до UI
 
-В PowerShell, подставив свой ключ только в эту сессию:
+Подставь свой ключ только в текущую сессию. Сначала bash:
+
+```bash
+export OPENROUTER_API_KEY="sk-or-v1-..."
+
+curl https://openrouter.ai/api/v1/key \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY"
+```
+
+В PowerShell:
 
 ```powershell
 $env:OPENROUTER_API_KEY = "sk-or-v1-..."
@@ -124,18 +139,45 @@ curl.exe https://openrouter.ai/api/v1/key `
 - `limit_remaining`: `0`
 - `free_model_daily_requests.remaining`: сколько бесплатных запросов еще осталось сегодня
 
-Потом один живой вызов саммари-формата:
+Потом один живой вызов саммари-формата. JSON не экранируй вручную внутри `-d`: в bash тело можно передать одной строкой в одинарных кавычках, в PowerShell - из временного файла.
+
+В bash:
+
+```bash
+curl https://openrouter.ai/api/v1/chat/completions \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"openrouter/free","messages":[{"role":"user","content":"Reply with one short sentence: what is a bookmark?"}]}'
+```
+
+В PowerShell:
 
 ```powershell
+$bodyPath = Join-Path $env:TEMP "linkbook-openrouter-summary.json"
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::WriteAllText(
+  $bodyPath,
+  '{"model":"openrouter/free","messages":[{"role":"user","content":"Reply with one short sentence: what is a bookmark?"}]}',
+  $utf8
+)
+
 curl.exe https://openrouter.ai/api/v1/chat/completions `
   -H "Authorization: Bearer $env:OPENROUTER_API_KEY" `
   -H "Content-Type: application/json" `
-  -d "{\"model\":\"openrouter/free\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with one short sentence: what is a bookmark?\"}]}"
+  --data-binary "@$bodyPath"
+
+Remove-Item $bodyPath
 ```
 
 Успех - JSON с `choices[0].message.content` и полем `model`, где будет уже конкретная модель, не `openrouter/free`. В [Activity](https://openrouter.ai/activity) стоимость этого запроса должна быть `$0`.
 
-После проверки убери ключ из сессии:
+После проверки убери ключ из сессии. В bash:
+
+```bash
+unset OPENROUTER_API_KEY
+```
+
+В PowerShell:
 
 ```powershell
 Remove-Item Env:OPENROUTER_API_KEY
@@ -171,7 +213,7 @@ Remove-Item Env:OPENROUTER_API_KEY
 
 `openrouter/free` правда выбирает модель динамически и только из бесплатных. Для учебы и редких саммари это удобно: не нужно следить, какая free-модель сегодня жива.
 
-Для стабильного саммари это слабее фиксированного id. Каждый запрос может уйти в другую модель, качество абзаца будет плавать, а пул сейчас широкий: там есть и обычные chat-модели вроде Gemma, и служебные модели для решений, речи и эмбеддингов. OpenRouter пишет, что роутер фильтрует модели под возможности запроса, но конкретную модель ты не выбираешь. Это же отмечено в research проекта: для стабильного саммари фиксированный id лучше роутера.
+Для стабильного саммари это слабее фиксированного id. Каждый запрос может уйти в другую модель, качество абзаца будет плавать. OpenRouter пишет, что роутер фильтрует free-модели под возможности запроса и выбирает случайную из отфильтрованного набора, но конкретную модель ты не выбираешь. Это же отмечено в [отчете research](../research/ai-article-summary/report.md): для стабильного саммари фиксированный id лучше роутера.
 
 Если `openrouter/free` начнет давать пустые или странные ответы, оставь тот же ключ и base URL, а модель смени на конкретную бесплатную chat-модель. На сегодня живой вариант с текстовым ответом:
 
