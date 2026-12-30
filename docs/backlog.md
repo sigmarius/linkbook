@@ -25,7 +25,6 @@
 | B-21 | Восстановление пароля | новая | [PRD сессии, "Не делаем"](prd/session-and-password-change.md) | 2026-12-23 |
 | B-22 | Поиск по библиотеке | новая | [PRD библиотеки, "Не делаем"](prd/articles-library-and-reading.md) | 2026-12-23 |
 | B-23 | Категории для статей | новая | [PRD обработки ссылки, "Не делаем"](prd/link-processing-after-save.md) | 2026-12-23 |
-| B-24 | AI-саммари статьи | в плане | [PRD AI-саммари](prd/ai-article-summary.md) | 2026-12-28 |
 | B-25 | Скрытие прочитанных из основного списка | новая | [PRD библиотеки, "Не делаем"](prd/articles-library-and-reading.md) | 2026-12-23 |
 | B-26 | Фильтр "прочитанные" | новая | [PRD библиотеки, "Не делаем"](prd/articles-library-and-reading.md) | 2026-12-23 |
 | B-27 | Переход к дубликату вне текущего экрана | новая | [PRD библиотеки, "Не делаем"](prd/articles-library-and-reading.md) | 2026-12-23 |
@@ -91,6 +90,7 @@
 | B-15 | Размер шрифта и ширина колонки на экране чтения | готово | [#59](https://github.com/sigmarius/linkbook/issues/59), [PR #61](https://github.com/sigmarius/linkbook/pull/61) | 2026-12-24 |
 | B-16 | Опрос статусов обработки вместе с пагинацией | готово | [#39](https://github.com/sigmarius/linkbook/issues/39), [PR #41](https://github.com/sigmarius/linkbook/pull/41) | 2026-12-23 |
 | B-17 | Пометка "прочитано" и фильтр "непрочитанные" | готово | [#58](https://github.com/sigmarius/linkbook/issues/58), [#60](https://github.com/sigmarius/linkbook/issues/60), [PR #61](https://github.com/sigmarius/linkbook/pull/61) | 2026-12-24 |
+| B-24 | AI-саммари статьи | готово | [PR #70](https://github.com/sigmarius/linkbook/pull/70), [PR #74](https://github.com/sigmarius/linkbook/pull/74), [PR #76](https://github.com/sigmarius/linkbook/pull/76) | 2026-12-30 |
 | B-33 | MCP-доступ к библиотеке | готово | [PR #63](https://github.com/sigmarius/linkbook/pull/63) | 2026-12-25 |
 | B-44 | Кириллица в шрифте интерфейса | готово | [PR #64](https://github.com/sigmarius/linkbook/pull/64) | 2026-12-25 |
 
@@ -202,12 +202,6 @@
 - одна категория на статью или несколько
 - нужны ли рядом свободные теги
 - фильтр списка по категории
-
-### B-24. AI-саммари статьи
-
-Зачем: быстро понять, стоит ли читать сохраненный текст целиком.
-
-Сейчас: после обработки видны заголовок и полный очищенный текст. Саммари нет. Принятый PRD: [ai-article-summary.md](prd/ai-article-summary.md). Решения: ADR 0019-0026. План: [ai-article-summary.md](plans/ai-article-summary.md).
 
 ### B-25. Скрытие прочитанных из основного списка
 
