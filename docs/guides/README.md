@@ -14,3 +14,4 @@
 | [cursor-cli.md](cursor-cli.md) | CLI Cursor / Grok Build: установка, вход, TUI, headless, ACP |
 | [cursor-sdk.md](cursor-sdk.md) | Cursor SDK: когда CLI уже мало, ключ, первый запуск, local и cloud |
 | [linkbook-mcp.md](linkbook-mcp.md) | MCP Linkbook: маршрут `/mcp`, инструменты библиотеки, ресурс статьи, авторизация личным токеном, проверка клиентами и подключение Grok/Cursor |
+| [openrouter-free-summary.md](openrouter-free-summary.md) | Саммари через OpenRouter: ключ с лимитом `$0`, `openrouter/free`, значения `.env` и проверка worker |

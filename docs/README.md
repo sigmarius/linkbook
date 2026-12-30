@@ -17,6 +17,7 @@
 | [guides/cursor-cli.md](guides/cursor-cli.md) | CLI Cursor / Grok Build: установка, вход, TUI, headless, ACP |
 | [guides/cursor-sdk.md](guides/cursor-sdk.md) | Cursor SDK: когда CLI уже мало, ключ, первый запуск, local и cloud |
 | [guides/linkbook-mcp.md](guides/linkbook-mcp.md) | MCP Linkbook: маршрут `/mcp`, инструменты библиотеки, ресурс статьи, авторизация личным токеном, проверка клиентами и подключение Grok/Cursor |
+| [guides/openrouter-free-summary.md](guides/openrouter-free-summary.md) | Саммари через OpenRouter: ключ с лимитом `$0`, `openrouter/free`, значения `.env` и проверка worker |
 | [ralph/](ralph/) | Что такое Ralph Loop, журнал итераций |
 | [prd/](prd/) | PRD фич: что и зачем (вход для research, feature-plan, issues и implement) |
 | [research/](research/) | Отчеты research: варианты, сравнение, источники (под git) |
