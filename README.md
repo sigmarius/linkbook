@@ -18,7 +18,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Саммари статьи считает worker. Адрес, ключ и модель задаются в `.env`: `SUMMARY_API_BASE_URL`, `SUMMARY_API_KEY`, `SUMMARY_MODEL`. Base URL без хвоста `/chat/completions`. Без этих переменных библиотека и чтение работают, на экране чтения будет ошибка "Генерация саммари не настроена." Бесплатные или пробные квоты принадлежат внешнему провайдеру и могут кончиться. Ключ модели читает только worker, не API и не web.
+Саммари статьи считает worker. Адрес, ключ и модель задаются в `.env`: `SUMMARY_API_BASE_URL`, `SUMMARY_API_KEY`, `SUMMARY_MODEL`. Base URL без хвоста `/chat/completions`. Без этих переменных библиотека и чтение работают, на экране чтения будет ошибка "Генерация саммари не настроена." Бесплатные или пробные квоты принадлежат внешнему провайдеру и могут кончиться. Ключ модели читает только worker, не API и не web. Как завести ключ OpenRouter с лимитом `$0` и включить `openrouter/free`: [docs/guides/openrouter-free-summary.md](docs/guides/openrouter-free-summary.md).
 
 Остановка:
 
